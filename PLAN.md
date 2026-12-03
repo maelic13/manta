@@ -108,11 +108,11 @@ two ordered stages:
     and heavy profiling are prepared and live-wire-verified by agents and
     launched by the maintainer.
 14. **Supported platforms and cross-platform Python tooling.** Manta targets
-    `windows`/`linux` × `x64`/`arm64` plus `macos-arm64` (`macos-x64` kept only
-    while cheap and easy). Write all new and migrated development, harness,
-    SPSA, NPS, profiling, and diagnostic tools in portable Python rather than
-    PowerShell `.ps1` scripts so they work across platforms; test on Windows
-    x64 first (current dev host) and fix other platforms on demand.
+    `windows`/`linux` × `x64`/`arm64` plus `macos-arm64` (Intel macOS dropped).
+    Write all new and migrated development, harness, SPSA, NPS, profiling, and
+    diagnostic tools in portable Python rather than PowerShell `.ps1` scripts so
+    they work across platforms; test on Windows x64 first (current dev host)
+    and fix other platforms on demand.
 
 ### Workflow states and capability classes
 
@@ -145,7 +145,7 @@ records only capability classes.)*
 | A.2.1 | RESEARCH | I1 | Remove 18+ stale `-D` build flags, bump version to `1.3.0-dev`, adopt commit-based `id name` and startup banner. |
 | A.2.2 | RESEARCH | I2 | Implement clean `zig build` tier interface (`base`, `sse42`, `avx2`, `pext`, `avx512`, `native`, `arm64`). |
 | A.2.3 | RESEARCH | R2 | Enable LLVM LTO, 64-byte function alignment, investigate pure-Zig LLVM PGO via bitcode, and port `code_compare.py`. |
-| A.2.4 | RESEARCH | I1 | Upgrade CI and tag-driven `release.yml` for the 5 primary platforms (`windows`/`linux` × `x64`/`arm64` + `macos-arm64`; `macos-x64` only if cheap), `ci-ok`, `release-ok`, `documents`, `bench-agreement`, `verify_isa`, unpack-verify, static CRT. |
+| A.2.4 | RESEARCH | I1 | Upgrade CI and tag-driven `release.yml` for the 5 supported platforms (`windows`/`linux` × `x64`/`arm64` + `macos-arm64`), `ci-ok`, `release-ok`, `documents`, `bench-agreement`, `verify_isa`, unpack-verify, static CRT. |
 | A.3.1 | RESEARCH | I2 | Build 4-tier universal x86-64 binary with symbol isolation, single baseline Fathom, and `universal/dispatch.zig` (slow-PEXT AMD guard + `MANTA_ISA`). |
 | A.3.2 | RESEARCH | V | Add `verify_isa.py`, Intel SDE CI tier-selection tests, and pooled-NPS parity gate vs single-tier `pext`. |
 | A.4.1 | RESEARCH | I1 | Adopt pinned Colosseum CLI via portable Python (`tools/colosseum.py` + TOML profiles) with shared `harness_common.py` guards and fastchess/weather-factory backup (verified on Windows x64 first). |
@@ -212,11 +212,11 @@ infrastructure, measurement harnesses, fast board/movegen/SEE foundation, and
       Enable `-flto -fllvm` and `-align-all-functions=6`, benchmark pure-Zig
       bitcode-driven PGO on 5950X, and add normalized instruction diffing for
       Zig compiler upgrades.
-    - **A.2.4 Upgrade CI and tag-driven release workflow (5 primary platforms, `ci-ok`, `release-ok`, `documents`, `verify_isa`, unpack-verify) — `I1`.**
-      Target `(windows, linux) × (x64, arm64)` plus `macos-arm64` (keep
-      `macos-x64` only while cheap/easy), add `documents` job, multi-platform
-      `bench-agreement`, unpacked archive smoke/bench checks, static CRT checks,
-      and `manta-X.Y.Z-<os>-<arch>` archives.
+    - **A.2.4 Upgrade CI and tag-driven release workflow (5 platforms, `ci-ok`, `release-ok`, `documents`, `verify_isa`, unpack-verify) — `I1`.**
+      Target `(windows, linux) × (x64, arm64)` plus `macos-arm64`, add
+      `documents` job, multi-platform `bench-agreement`, unpacked archive
+      smoke/bench checks, static CRT checks, and `manta-X.Y.Z-<os>-<arch>`
+      archives.
 - **A.3 Universal x86-64 binary — `I2`.**
   Ship one fast x86-64 release binary per OS carrying all four PGO tiers.
     - **A.3.1 Multi-tier Zig universal build, symbol isolation, and baseline `universal/dispatch.zig` — `I2`.**

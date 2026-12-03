@@ -13,7 +13,7 @@
     - [ ] **A.2.1** Clean stale v1 build flags, bump to `1.3.0-dev`, commit-based `id name` and startup banner — **RESEARCH / I1**
     - [ ] **A.2.2** Easy Zig build interface and portable CPU tiers (`base`, `sse42`, `avx2`, `pext`, `avx512`, `arm64`) — **RESEARCH / I2**
     - [ ] **A.2.3** LLVM LTO, pure-Zig PGO investigation, 64-byte alignment, and `code_compare.py` — **RESEARCH / R2**
-    - [ ] **A.2.4** Upgrade CI and tag-driven release workflow (5 primary platforms, `ci-ok`, `release-ok`, `documents`, `verify_isa`, unpack-verify) — **RESEARCH / I1**
+    - [ ] **A.2.4** Upgrade CI and tag-driven release workflow (5 platforms, `ci-ok`, `release-ok`, `documents`, `verify_isa`, unpack-verify) — **RESEARCH / I1**
 - [ ] **A.3** Universal x86-64 binary — **I2**
     - [ ] **A.3.1** Multi-tier Zig universal build, symbol isolation, and baseline `universal/dispatch.zig` — **RESEARCH / I2**
     - [ ] **A.3.2** ISA contract verification, Intel SDE selection test in CI, and pooled-NPS parity gate — **RESEARCH / V**

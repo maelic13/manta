@@ -135,7 +135,7 @@ Eliminate Rust-style external `xtask` crates and CMake/Python wrapper sprawl by 
 - `zig build universal` — builds the 4-tier universal x86-64 binary (`A.3.1`).
 - `zig build package`, `zig build verify-isa`, `zig build release-check` — packaging, ISA verification, and release validation.
 - Remove all 18+ stale v1 experiment `-D` flags from [build.zig](../build.zig) (`A.2.1`).
-- **Supported platforms (5 primary):** `(windows, linux) × (x64, arm64)` plus `macos-arm64`. Keep `macos-x64` (Intel macOS) **only** if it remains cheap and easy; drop it immediately if it adds CI or maintenance cost.
+- **Supported platforms (5):** `(windows, linux) × (x64, arm64)` plus `macos-arm64` (Intel macOS `macos-x64` dropped).
 
 ### 6.2 LLVM LTO, Pure-Zig PGO & 64-Byte Function Alignment (`A.2.3`)
 - Enable `-flto` and `-fllvm` for release/tier builds, plus `-C`/`-mllvm -align-all-functions=6` (64-byte function alignment so universal relinking and minor edits cannot shift hot loops off cache lines, avoiding Basilisk `BAS-P20`'s −0.58% shift).
@@ -185,7 +185,7 @@ Manta tracks the **latest stable Zig release** (`0.17.1` today). Deprecated Zig 
 - **Binary & UCI naming:**
   - `id name Manta X.Y.Z` on release; `Manta dev-<yyyymmdd>-<8hex>` (`-m-` if dirty, refused by harnesses) on dev builds — **never** include CPU tier or build kinds in `id name`.
   - Startup info line: `Manta <version> by Miloslav Macurek (<tier>, <kinds>)`.
-  - Release assets (5 primary archives: `windows-x64`, `windows-arm64`, `linux-x64`, `linux-arm64`, `macos-arm64`; `macos-x64` retained only while cheap and easy): `manta-X.Y.Z-{windows-x64,windows-arm64}.zip` and `manta-X.Y.Z-{linux-x64,linux-arm64,macos-arm64}.tar.gz`, each containing one folder with binary, `LICENSE`, `LICENSE-Fathom`, `README.md`, `CHANGELOG.md`.
+  - Release assets (5 archives): `manta-X.Y.Z-{windows-x64,windows-arm64}.zip` and `manta-X.Y.Z-{linux-x64,linux-arm64,macos-arm64}.tar.gz`, each containing one folder with binary, `LICENSE`, `LICENSE-Fathom`, `README.md`, `CHANGELOG.md`.
 - **CI & `release.yml` upgrades:** Keep PR-only CI + tag-driven `release.yml`; add `documents` job, multi-runner `bench-agreement`, `verify-isa`, unpack-then-smoke/bench verification on packaged archives, static CRT verification (`readelf -l` no `INTERP` on Linux), Intel SDE `select` job for universal x86-64 binaries, and single aggregating `ci-ok` / `release-ok` gates.
 
 ---
