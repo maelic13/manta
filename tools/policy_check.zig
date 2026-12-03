@@ -86,6 +86,8 @@ const allowed_reference_files = [_][]const u8{
     "PLAN.md",
     "GUIDE.md",
     "EXPERIMENTS.md",
+    "docs/PROCESS_MIGRATION.md",
+    "docs/DONOR_ARCHITECTURE_RESEARCH.md",
     "docs/HCE_COVERAGE.md",
     "docs/SEARCH_COVERAGE.md",
     "docs/HCE_DATAGEN.md",
