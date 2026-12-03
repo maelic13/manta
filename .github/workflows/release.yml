@@ -86,9 +86,6 @@ jobs:
           - runner: windows-11-arm
             label: windows-arm64
             suffix: windows-arm64.exe
-          - runner: macos-26-intel
-            label: macos-x86-64
-            suffix: macos-x86-64
           - runner: macos-26
             label: macos-arm64
             suffix: macos-arm64
@@ -163,14 +160,14 @@ jobs:
           merge-multiple: true
           path: release-output
 
-      - name: Require six assets and one fingerprint
+      - name: Require five assets and one fingerprint
         shell: bash
         run: |
           set -euo pipefail
           expected="${{ needs.prepare.outputs.expected_nodes }}"
           shopt -s nullglob
           files=(release-output/bench-*.txt)
-          test "${#files[@]}" -eq 6
+          test "${#files[@]}" -eq 5
           for file in "${files[@]}"; do
             value=$(<"$file")
             value=${value%$'\r'}
@@ -190,7 +187,6 @@ jobs:
             "manta-v${version}-linux-arm64" \
             "manta-v${version}-windows-x86-64.exe" \
             "manta-v${version}-windows-arm64.exe" \
-            "manta-v${version}-macos-x86-64" \
             "manta-v${version}-macos-arm64"; do
             test -f "release-output/$asset"
             folder="${asset%.exe}"
@@ -209,7 +205,7 @@ jobs:
             rm -rf "$folder"
           done
           cd dist
-          test "$(ls | wc -l)" -eq 6
+          test "$(ls | wc -l)" -eq 5
           sha256sum ./* | sed 's# \./# #' | tee SHA256SUMS.tmp
           mv SHA256SUMS.tmp SHA256SUMS
           ls -la
