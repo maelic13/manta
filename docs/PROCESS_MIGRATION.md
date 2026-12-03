@@ -98,7 +98,7 @@ Replace rigid [tools/policy_check.zig](../tools/policy_check.zig) in Phase A.1 w
 ### 4.3 Testing, Benchmarks & Fingerprints (`A.4.3`, `A.4.4`, `A.5.4`, `A.6.1`)
 - **Multi-mode Zig suite:** `Debug`, `ReleaseSafe`, `ReleaseFast` across all 6 native OS/arch runners; `uci_runner` transcript tests; `differential_perft`; 41-fixture SEE contract (`tests/data/see-*.tsv`); **0-allocation per-node guard** at 1T & 4T; **search-path perft**; committed small Syzygy fixture (KQvK/KRvK) in CI; long-tier release checks (KBN-K mate drive + WAC band).
 - **`bench 13` fingerprint migration (`A.4.4`):** Migrate Manta's deterministic fingerprint from `bench 6` (`355,879`) to **`bench 13`** over 40 fixed positions + EBF (matching Rarog and Basilisk) once Phase A.4/A.5 stabilizes depth-13 speed. Declared once in `docs/PLAN.md` (`Development head`), verified across all OS/arch targets in CI and across all release assets + universal tiers in `release.yml`.
-- **Two-step pooled NPS + game-position read (`A.4.3`):** `tools/nps_read.py` runs interleaved cycles over 4 clean PGO (or ReleaseFast) builds per arm with `GetSystemTimes` idle guard (`<=15%` CPU) and antivirus warmup:
+- **Two-step pooled NPS + game-position read (`A.4.3`):** `tools/nps_read.py` runs interleaved cycles over 4 clean PGO (or ReleaseFast) builds per arm with a cross-platform idle-host guard (`<=15%` CPU via `GetSystemTimes` on Windows, `/proc/stat` on Linux, `psutil`/OS APIs on macOS) and antivirus warmup:
   - Step 1: 2 cycles (±0.4%), accept ≥ +0.9% / `NO_CHANGE` ≤ +0.1%.
   - Step 2: 6 cycles (±0.3%), accept ≥ +0.5% with CI > 0; reject cycles >1% from arm median.
   - Run on **both** `bench 13` AND a frozen 200-position game cohort (`tools/nps_positions_v1.jsonl` at matched node budget) so memory/prefetch gains hidden by L3-resident `bench 13` (like Basilisk `B.8.10`) are measured accurately.
@@ -109,7 +109,8 @@ Replace rigid [tools/policy_check.zig](../tools/policy_check.zig) in Phase A.1 w
 ## 5. Harnesses, SPRT, Rule 7c SPSA & Live Cross-Engine Measurement
 
 ### 5.1 Colosseum Primary + Fastchess Backup (`A.4.1`)
-- Adopt **Colosseum CLI** (pinned revision + SHA-256 in `tools/colosseum/colosseum.pin.json`) via `tools/colosseum.ps1` and committed TOML profiles as primary harness; keep `tools/sprt.ps1` (fastchess) and `tools/spsa.ps1` (weather-factory) working as backup cross-check through unified `tools/harness_common.ps1` guards.
+- Adopt **Colosseum CLI** (pinned revision + SHA-256 in `tools/colosseum/colosseum.pin.json`) via portable Python (`tools/colosseum.py` and committed TOML profiles) as primary harness; keep fastchess and weather-factory working as backup cross-check through unified `tools/harness_common.py` guards (testing on Windows x64 first, fixing other platforms on demand).
+- **Cross-Platform Python Tooling Rule:** All new and migrated harness, SPSA, pooled-NPS, profiling, and diagnostic scripts (`tools/colosseum.py`, `tools/harness_common.py`, `tools/nps_build_pool.py`, `tools/nps_read.py`, `tools/spsa_*.py`, `tools/diag/*.py`) are written in portable Python rather than PowerShell `.ps1` scripts so Manta can be developed across every supported platform. Verify locally on Windows x64 first; fix other platforms if and when development runs on them.
 - **Shared match contract:** `3+0.03`, Hash 64, 1T, `UHO_Lichess_4852_v1.epd` paired/reversed in random order, **no adjudication** (rules of chess only), 20 ms margin, kept per-slot processes, 14 concurrent games on pinned physical cores excluding CPU 0 (15 slots for SPSA; explicit sibling-free CPU list for 4T — never SMT sibling packing, rejected in Basilisk `B.5.7`), standardized **10 ms opponent clock overhead**, `<=0.5%` fault ceiling, PGN pentanomial recount (`colosseum_recount.py`).
 - **Brackets:** `[0,3]` nElo default; `[0,10]`/`[3,10]` wide only for large justified priors; `[-1.75, 0.25]` removal; 3-case repair ladder (1: exact/confined -> no games; 2: near-zero -> 2,000-game harm read; 3: shared signal -> `[-5,5]`), sized via `spsa_convergence_model.py`. Never extend or counterfactually re-score a stopped SPRT.
 
@@ -134,6 +135,7 @@ Eliminate Rust-style external `xtask` crates and CMake/Python wrapper sprawl by 
 - `zig build universal` — builds the 4-tier universal x86-64 binary (`A.3.1`).
 - `zig build package`, `zig build verify-isa`, `zig build release-check` — packaging, ISA verification, and release validation.
 - Remove all 18+ stale v1 experiment `-D` flags from [build.zig](../build.zig) (`A.2.1`).
+- **Supported platforms (5 primary):** `(windows, linux) × (x64, arm64)` plus `macos-arm64`. Keep `macos-x64` (Intel macOS) **only** if it remains cheap and easy; drop it immediately if it adds CI or maintenance cost.
 
 ### 6.2 LLVM LTO, Pure-Zig PGO & 64-Byte Function Alignment (`A.2.3`)
 - Enable `-flto` and `-fllvm` for release/tier builds, plus `-C`/`-mllvm -align-all-functions=6` (64-byte function alignment so universal relinking and minor edits cannot shift hot loops off cache lines, avoiding Basilisk `BAS-P20`'s −0.58% shift).
@@ -159,6 +161,11 @@ Manta tracks the **latest stable Zig release** (`0.17.1` today). Deprecated Zig 
 
 ### 7.1 Branches, PRs, Squash Messages & GitHub Settings (`A.1.3`)
 - **Trunk workflow:** `master` is the only long-lived branch, always kept on `X.Y.Z-dev` between releases (`1.3.0-dev` right after Phase A starts) and plain `X.Y.Z` on release PRs. Every feature/unit lives on a short-lived branch, merges `master` into the branch before PR review if `master` moved, lands as **one squash commit**, and is deleted.
+- **Standing "Open PR" 4-Step Workflow (to be codified in `AGENTS.md` and `docs/PROCESS.md`):** Whenever the maintainer requests to open or do a PR, execute all four steps automatically without asking:
+  1. **Clean-up:** check `git status`, merge `origin/master` into the branch if `master` moved, remove any stray files, and run scoped local checks (`lint`, doc checks, relevant tests).
+  2. **Push:** `git push -u origin <branch>`.
+  3. **Open PR:** `gh pr create --base master --head <branch>` using the Stockfish/Linux squash title and body contract (zero AI attribution).
+  4. **Watch & auto-fix CI:** monitor all PR checks (`CI` and `Release`) until completion; if any check fails, inspect failed logs, fix cleanly on the branch, verify locally, commit, push, and re-watch until green (never squash-merge unless explicitly asked).
 - **Squash PR message contract (Stockfish / Linux-kernel shape):**
   - **Title:** Short imperative summary of what changed (e.g., `"Rebuild transposition table with XOR-guarded slots"`), with **no** Elo results, phase/leaf IDs, or ledger IDs.
   - **Body:** Plain lines explaining what and why, wrapped at 72 columns.
@@ -178,7 +185,7 @@ Manta tracks the **latest stable Zig release** (`0.17.1` today). Deprecated Zig 
 - **Binary & UCI naming:**
   - `id name Manta X.Y.Z` on release; `Manta dev-<yyyymmdd>-<8hex>` (`-m-` if dirty, refused by harnesses) on dev builds — **never** include CPU tier or build kinds in `id name`.
   - Startup info line: `Manta <version> by Miloslav Macurek (<tier>, <kinds>)`.
-  - Release assets (5 archives, matching Rarog/Basilisk): `manta-X.Y.Z-{windows-x64,windows-arm64}.zip` and `manta-X.Y.Z-{linux-x64,linux-arm64,macos-arm64}.tar.gz` (plus optional `macos-x64` if retained on `macos-26-intel`), each containing one folder with binary, `LICENSE`, `LICENSE-Fathom`, `README.md`, `CHANGELOG.md`.
+  - Release assets (5 primary archives: `windows-x64`, `windows-arm64`, `linux-x64`, `linux-arm64`, `macos-arm64`; `macos-x64` retained only while cheap and easy): `manta-X.Y.Z-{windows-x64,windows-arm64}.zip` and `manta-X.Y.Z-{linux-x64,linux-arm64,macos-arm64}.tar.gz`, each containing one folder with binary, `LICENSE`, `LICENSE-Fathom`, `README.md`, `CHANGELOG.md`.
 - **CI & `release.yml` upgrades:** Keep PR-only CI + tag-driven `release.yml`; add `documents` job, multi-runner `bench-agreement`, `verify-isa`, unpack-then-smoke/bench verification on packaged archives, static CRT verification (`readelf -l` no `INTERP` on Linux), Intel SDE `select` job for universal x86-64 binaries, and single aggregating `ci-ok` / `release-ok` gates.
 
 ---
@@ -187,5 +194,5 @@ Manta tracks the **latest stable Zig release** (`0.17.1` today). Deprecated Zig 
 
 Manta's Phase A process combines the strongest parts of both predecessors while eliminating their documented pain points:
 1. **Rarog's lean-repo discipline + Basilisk's technical contract rigor:** Adopts Rarog's `/local/`, `phase_sweep.py`, `check_freeze.py`, `code_compare.py`, and board-only `GUIDE.md` alongside Basilisk's `docs/DESIGN.md`, `tools/texel/HANDBOOK.md`, changelog-fingerprint check, and clean GPL-3.0-only donor hygiene (avoiding Rarog's AGPL rewrite detour and Basilisk's 940-file remote bloat).
-2. **Unified Zig build & tooling:** Replaces Rust's separate `xtask` crate and Basilisk's CMake+Python glue directly inside `build.zig`, and builds cross-platform Python diagnostics from day 1 (avoiding Basilisk's Phase H.5 rewrite).
+2. **Unified Zig build & cross-platform Python tooling:** Replaces Rust's separate `xtask` crate and Basilisk's CMake+Python glue directly inside `build.zig`, and builds cross-platform Python harness/NPS/SPSA/diagnostic tools from Phase A (tested on Windows x64 first, avoiding Basilisk's Phase H.5 rewrite).
 3. **Pre-avoided dead ends:** Never spends time on SMT sibling packing, ETW PMC counters, 2,000-iter SPSA block resets, single-K Texel on rebuilt HCE, `-mcpu=native` release builds, or unaligned universal relinks.

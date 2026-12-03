@@ -13,12 +13,12 @@
     - [ ] **A.2.1** Clean stale v1 build flags, bump to `1.3.0-dev`, commit-based `id name` and startup banner — **RESEARCH / I1**
     - [ ] **A.2.2** Easy Zig build interface and portable CPU tiers (`base`, `sse42`, `avx2`, `pext`, `avx512`, `arm64`) — **RESEARCH / I2**
     - [ ] **A.2.3** LLVM LTO, pure-Zig PGO investigation, 64-byte alignment, and `code_compare.py` — **RESEARCH / R2**
-    - [ ] **A.2.4** Upgrade CI and tag-driven release workflow (`ci-ok`, `release-ok`, `documents`, `verify_isa`, unpack-verify) — **RESEARCH / I1**
+    - [ ] **A.2.4** Upgrade CI and tag-driven release workflow (5 primary platforms, `ci-ok`, `release-ok`, `documents`, `verify_isa`, unpack-verify) — **RESEARCH / I1**
 - [ ] **A.3** Universal x86-64 binary — **I2**
     - [ ] **A.3.1** Multi-tier Zig universal build, symbol isolation, and baseline `universal/dispatch.zig` — **RESEARCH / I2**
     - [ ] **A.3.2** ISA contract verification, Intel SDE selection test in CI, and pooled-NPS parity gate — **RESEARCH / V**
 - [ ] **A.4** Measurement harnesses, SPSA, NPS pools, profiler, and diagnostic instruments — **I1**
-    - [ ] **A.4.1** Adopt pinned Colosseum CLI with shared guards and fastchess/weather-factory backup — **RESEARCH / I1**
+    - [ ] **A.4.1** Adopt pinned Colosseum CLI in Python (`colosseum.py`) with shared guards and fastchess/weather-factory backup — **RESEARCH / I1**
     - [ ] **A.4.2** Rule 7c single-run SPSA pipeline and gradient-z checkpoint reader — **RESEARCH / I1**
     - [ ] **A.4.3** Two-step pooled-NPS (`bench 13` + 200-position game cohort) and inline-attributing profiler — **RESEARCH / I1**
     - [ ] **A.4.4** `bench 13` fingerprint migration, rate probes, WAC/STS/canary runner, and cross-engine meters — **RESEARCH / I1**
@@ -107,7 +107,7 @@
 ## Phase G — High-thread scaling, NUMA, platforms, and CCRL Top 50
 
 - [ ] **G.1** High-thread (8/16/32T) and NUMA placement (per-node nets/histories, large pages, affinity) — **R2**
-- [ ] **G.2** Platform and product: Chess960 on demand, distributed testing, cross-platform Python harness — **I1**
+- [ ] **G.2** Platform and product: Chess960 on demand and distributed testing — **I1**
 - [ ] **G.3** Frontier scaling (larger nets, data scaling, LTC search fit) and CCRL Top-50 gate — **R3**
 
 ## Phase H — Post-NNUE refinements

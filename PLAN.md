@@ -96,15 +96,23 @@ two ordered stages:
     pre-registered ledger row, full multi-profile qualification, `code_compare.py`
     normalized instruction diff, conditional pooled NPS read, and changelog
     update).
-12. **Clean commits, squash PRs, and `/local/`.** Engine, tooling, and
-    documentation changes go in separate commits on short-lived branches and
-    land via PR as one Stockfish/Linux-style squash commit with zero AI
-    attribution. At each phase close, run `phase_sweep.py` to archive closed
-    phase text and unreferenced study files into `/local/` while keeping the
-    sweep's parent commit SHA in `docs/HISTORY.md`.
+12. **Clean commits, squash PRs, open-PR workflow, and `/local/`.** Engine,
+    tooling, and documentation changes go in separate commits on short-lived
+    branches and land via PR as one Stockfish/Linux-style squash commit with
+    zero AI attribution. When the maintainer asks to open a PR, clean up/verify
+    locally, push, create the PR, and watch/auto-fix CI checks until green. At
+    each phase close, run `phase_sweep.py` to archive closed phase text and
+    unreferenced study files into `/local/` while keeping the sweep's parent
+    commit SHA in `docs/HISTORY.md`.
 13. **Expensive jobs are the maintainer's.** Long matches, SPRTs, SPSA, datagen,
     and heavy profiling are prepared and live-wire-verified by agents and
     launched by the maintainer.
+14. **Supported platforms and cross-platform Python tooling.** Manta targets
+    `windows`/`linux` × `x64`/`arm64` plus `macos-arm64` (`macos-x64` kept only
+    while cheap and easy). Write all new and migrated development, harness,
+    SPSA, NPS, profiling, and diagnostic tools in portable Python rather than
+    PowerShell `.ps1` scripts so they work across platforms; test on Windows
+    x64 first (current dev host) and fix other platforms on demand.
 
 ### Workflow states and capability classes
 
@@ -137,12 +145,12 @@ records only capability classes.)*
 | A.2.1 | RESEARCH | I1 | Remove 18+ stale `-D` build flags, bump version to `1.3.0-dev`, adopt commit-based `id name` and startup banner. |
 | A.2.2 | RESEARCH | I2 | Implement clean `zig build` tier interface (`base`, `sse42`, `avx2`, `pext`, `avx512`, `native`, `arm64`). |
 | A.2.3 | RESEARCH | R2 | Enable LLVM LTO, 64-byte function alignment, investigate pure-Zig LLVM PGO via bitcode, and port `code_compare.py`. |
-| A.2.4 | RESEARCH | I1 | Upgrade CI and tag-driven `release.yml` (`ci-ok`, `release-ok`, `documents`, `bench-agreement`, `verify_isa`, unpack-verify, static CRT). |
+| A.2.4 | RESEARCH | I1 | Upgrade CI and tag-driven `release.yml` for the 5 primary platforms (`windows`/`linux` × `x64`/`arm64` + `macos-arm64`; `macos-x64` only if cheap), `ci-ok`, `release-ok`, `documents`, `bench-agreement`, `verify_isa`, unpack-verify, static CRT. |
 | A.3.1 | RESEARCH | I2 | Build 4-tier universal x86-64 binary with symbol isolation, single baseline Fathom, and `universal/dispatch.zig` (slow-PEXT AMD guard + `MANTA_ISA`). |
 | A.3.2 | RESEARCH | V | Add `verify_isa.py`, Intel SDE CI tier-selection tests, and pooled-NPS parity gate vs single-tier `pext`. |
-| A.4.1 | RESEARCH | I1 | Adopt pinned Colosseum CLI (`tools/colosseum.ps1` + TOML profiles) with shared guards and fastchess/weather-factory backup. |
-| A.4.2 | RESEARCH | I1 | Implement Rule 7c single-run SPSA pipeline, `spsa_read.py`, `spsa_theta_audit.py`, and curvature sweep runner. |
-| A.4.3 | RESEARCH | I1 | Implement two-step pooled-NPS (`bench 13` + 200-position game cohort) and user-mode inline-attributing profiler. |
+| A.4.1 | RESEARCH | I1 | Adopt pinned Colosseum CLI via portable Python (`tools/colosseum.py` + TOML profiles) with shared `harness_common.py` guards and fastchess/weather-factory backup (verified on Windows x64 first). |
+| A.4.2 | RESEARCH | I1 | Implement Rule 7c single-run SPSA pipeline, `spsa_read.py`, `spsa_theta_audit.py`, and curvature sweep runner in portable Python. |
+| A.4.3 | RESEARCH | I1 | Implement two-step pooled-NPS (`nps_build_pool.py`, `nps_read.py` for `bench 13` + 200-position game cohort) and user-mode inline-attributing profiler in Python. |
 | A.4.4 | RESEARCH | I1 | Migrate deterministic fingerprint from `bench 6` to `bench 13` (40 FENs + EBF), rate probes, WAC/STS/canary runner, and cross-engine meters. |
 | A.5.1 | RESEARCH | R3 | Audit board/movegen/SEE and build real-search replay benchmark comparing Manta vs Stockfish, Basilisk, Rarog, and Pawnocchio. |
 | A.5.2 | RESEARCH | I2 | Rebuild board state: drop dead keys/`MoveDelta`, cache `pinned`/`checkers`/`checking_squares`, add Cuckoo repetition, benchmark plain vs compressed PEXT. |
@@ -204,9 +212,11 @@ infrastructure, measurement harnesses, fast board/movegen/SEE foundation, and
       Enable `-flto -fllvm` and `-align-all-functions=6`, benchmark pure-Zig
       bitcode-driven PGO on 5950X, and add normalized instruction diffing for
       Zig compiler upgrades.
-    - **A.2.4 Upgrade CI and tag-driven release workflow (`ci-ok`, `release-ok`, `documents`, `verify_isa`, unpack-verify) — `I1`.**
-      Add `documents` job, multi-platform `bench-agreement`, unpacked archive
-      smoke/bench checks, static CRT checks, and `manta-X.Y.Z-<os>-<arch>` archives.
+    - **A.2.4 Upgrade CI and tag-driven release workflow (5 primary platforms, `ci-ok`, `release-ok`, `documents`, `verify_isa`, unpack-verify) — `I1`.**
+      Target `(windows, linux) × (x64, arm64)` plus `macos-arm64` (keep
+      `macos-x64` only while cheap/easy), add `documents` job, multi-platform
+      `bench-agreement`, unpacked archive smoke/bench checks, static CRT checks,
+      and `manta-X.Y.Z-<os>-<arch>` archives.
 - **A.3 Universal x86-64 binary — `I2`.**
   Ship one fast x86-64 release binary per OS carrying all four PGO tiers.
     - **A.3.1 Multi-tier Zig universal build, symbol isolation, and baseline `universal/dispatch.zig` — `I2`.**
@@ -218,16 +228,17 @@ infrastructure, measurement harnesses, fast board/movegen/SEE foundation, and
       through Alder Lake in CI `select` job, and match single-tier `pext` NPS.
 - **A.4 Measurement harnesses, SPSA, NPS pools, profiler, and diagnostic instruments — `I1`.**
   Stand up Colosseum, Rule 7c SPSA, pooled NPS, inline profiling, and fixed-node
-  diagnostic runners.
-    - **A.4.1 Adopt pinned Colosseum CLI with shared guards and fastchess/weather-factory backup — `I1`.**
-      Add `tools/colosseum.ps1`, committed zero-adjudication TOML configs,
-      shared `harness_common.ps1` guards, `colosseum_recount.py`, and calibrate null.
+  diagnostic runners in portable Python (verified on Windows x64 first).
+    - **A.4.1 Adopt pinned Colosseum CLI in Python (`colosseum.py`) with shared guards and fastchess/weather-factory backup — `I1`.**
+      Add `tools/colosseum.py`, committed zero-adjudication TOML configs,
+      shared `harness_common.py` guards, `colosseum_recount.py`, and calibrate
+      null (tested on Windows x64 first).
     - **A.4.2 Rule 7c single-run SPSA pipeline and gradient-z checkpoint reader — `I1`.**
       Add `spsa_config_to_colosseum.py`, `spsa_read.py`, `spsa_theta_audit.py`,
       `spsa_convergence_model.py`, and zero-game curvature sweep tooling.
     - **A.4.3 Two-step pooled-NPS (`bench 13` + 200-position game cohort) and inline-attributing profiler — `I1`.**
-      Add `nps_build_pool.ps1` and `nps_read.py` with `GetSystemTimes` idle guard,
-      plus DWARF/PDB + `llvm-symbolizer` hotspot profiling (no ETW PMC).
+      Add portable Python `nps_build_pool.py` and `nps_read.py` with idle-host
+      guard, plus DWARF/PDB + `llvm-symbolizer` hotspot profiling (no ETW PMC).
     - **A.4.4 `bench 13` fingerprint migration, rate probes, WAC/STS/canary runner, and cross-engine meters — `I1`.**
       Switch authoritative bench to 40-position `bench 13` + EBF, add `conversion_audit.py`,
       fixed-node WAC/STS/canary runner, and search-rate counters.
@@ -465,9 +476,9 @@ capacity toward CCRL Top 50.
 - **G.1 High-thread (8/16/32T) and NUMA placement (per-node nets/histories, large pages, affinity) — `R2`.**
   Adopt first-touch `PerNode(T)` NUMA allocation (`numa.zig` pattern), large pages,
   and thread-count-aware history/TT scaling at 8/16/32T.
-- **G.2 Platform and product: Chess960 on demand, distributed testing, cross-platform Python harness — `I1`.**
-  Add `UCI_Chess960` (and FRC perft/UCI tests), optional distributed runner support,
-  and pure cross-platform Python harness/SPSA parity for Linux test hosts.
+- **G.2 Platform and product: Chess960 on demand and distributed testing — `I1`.**
+  Add `UCI_Chess960` (and FRC perft/UCI tests) and optional distributed runner
+  support across the supported platform matrix.
 - **G.3 Frontier scaling (larger nets, data scaling, LTC search fit) and CCRL Top-50 gate — `R3`.**
   Scale network capacity and data volume, run an LTC search fit for deep trees,
   and qualify for CCRL Top 50.
