@@ -44,7 +44,7 @@ Rarog discovered on 2026-11-25 that monolithic rule files exceeding ~24 KB are s
 
 | Class | Required Capability | Typical Scope | Primary Gemini Recommendation | Claude Equivalent (Maintainer Ref) |
 |---|---|---|---|---|
-| `R3` | Frontier causal / architecture research | Programme investigations (`B.0`, `C.0`, `E.1`, `F.0`), cluster & NNUE design | **Gemini 4 Neon — XHigh** *(Carbon — XHigh as optional second opinion)* | `Claude: Fable — High` |
+| `R3` | Frontier causal / architecture research | Programme investigations (`B.0`, `C.0`, `D.0`, `F.1`, `G.0`), cluster & NNUE design | **Gemini 4 Neon — XHigh** *(Carbon — XHigh as optional second opinion)* | `Claude: Fable — High` |
 | `R2` | Bounded correctness-sensitive reasoning | Subsystem audits, contract definition, independent reviews, SPSA surface design | **Gemini 4 Neon — High** *(or Carbon — High)* | `Claude: Opus — High` |
 | `I2` | Difficult implementation | Board/SEE rework, search clusters, whole HCE rebuild, SIMD/universal binary, NNUE runtime | **Gemini 4 Neon — High** | `Claude: Opus — High` |
 | `I1` | Well-specified implementation | Tooling scripts, CI workflows, build profiles, exact-fingerprint refactors, ports from written handoffs | **Gemini 4 Neon — Medium** *(Flash — High for simple scripts)* | `Claude: Sonnet — Medium` |
@@ -62,7 +62,7 @@ Every non-trivial report opens with a **one-line recommendation** (what to do ne
 2. `GUIDE.md`: Maintainer's human status board **and nothing else** (adopted from Rarog 2026-11-29). Entirely generated between markers by `tools/diag/guide_board.py`; agents never edit it manually and never orient from it.
 3. `docs/PROCESS.md`: Research packet template, experiment registration template, step lifecycle, donor independence boundary, harness/adjudication/toolchain/NPS/Texel/SPSA/branch/PR/phase-close/release procedures, and runnable commands.
 4. `docs/DESIGN.md` *(adopted from Basilisk)*: Compact engine invariants contract ("The Four Questions" required before any mechanism diff, score/perspective/mate/TB-band definitions, TT contract & concurrency model, endgame scaling & promotion-closure blast radius, bench fingerprint contract, 4 measurement layers, and performance assumptions).
-5. `docs/HISTORY.md`: Completed phases/steps with close dates and verdicts, retired v1 numbering table (`1.x`–`6.5.x` -> `A`–`H`), and phase-close sweep parent commit SHAs. Never a source of next steps.
+5. `docs/HISTORY.md`: Completed phases/steps with close dates and verdicts, retired v1 numbering table (`1.x`–`6.5.x` -> `A`–`I`), and phase-close sweep parent commit SHAs. Never a source of next steps.
 6. `docs/EXPERIMENTS.md` + `docs/experiments/MAN-<area><N>.md`: Split index keeping every row permanently, repeated calibration lessons, open retry map; active entries live in individual files so sessions never load a monolith.
 7. `CHANGELOG.md` & `README.md`: Strictly user-facing (short, plain, one rounded Elo line at release opening; no game counts, error bars, node counts, parameter counts, or internal IDs). `[Unreleased]` grows as user-visible work lands.
 8. **Legacy v1 cleanup (`A.1.2` / `A.1.3`):** Retire [REQUIREMENTS.md](../REQUIREMENTS.md)'s rigid 117-row freeze and fold [ARCHITECTURE.md](../ARCHITECTURE.md)'s dependency DAG into `docs/DESIGN.md` + `tools/diag/check_arch.py`. Move closed v1 plans/ADRs no longer needed by active contracts to `local/` via `phase_sweep.py` while keeping them accessible in Git history (`986b658`).
@@ -121,7 +121,7 @@ Adopt Basilisk/Rarog's Rule 7c SPSA instead of fixed 2,000-iter blocks:
 3. Checkpoint reads at 2,000 and every +1,000 iterations (`tools/spsa_read.py`): exact sign-replay gradient-z test `z = Σ δ·D / √(Σ D²)`; stop when `quiet`; audit movers/rails via `tools/spsa_theta_audit.py` before bake.
 4. Gate theta vs seeds: 6,000-game fixed gate when tune gain read ≥ +10 Elo (95% CI > 0), else `[0,3]` SPRT.
 
-### 5.3 Live Cross-Engine Measurement (`A.5`, `B`, `C`, `E`)
+### 5.3 Live Cross-Engine Measurement (`A.5`, `B`, `C`, `D`, `F`)
 Manta will actively measure against local **Stockfish** (`sf_16` HCE, `sf_11` / `9587eeeb`, `sf_19`), **Rarog**, and **Basilisk** binaries in Colosseum pools, board-replay benchmarks, equal-node/equal-time deficit meters, and `bench`/cohort node-speed profiling (keeping all third-party/reference trees and binaries outside Git).
 
 ---
@@ -142,7 +142,7 @@ Eliminate Rust-style external `xtask` crates and CMake/Python wrapper sprawl by 
 - Investigate pure-Zig LLVM PGO in `A.2.3`: Zig `0.17.1` supports `-femit-llvm-bc` + `-fllvm`, allowing an automated pipeline (emit bitcode -> `clang` `-fprofile-generate` -> train on `bench 13` -> `llvm-profdata merge` -> `clang` `-O3 -fprofile-use` -> link static binary). Benchmark actual pooled NPS gain on 5950X; adopt PGO for releases and universal builds if it beats plain LTO cleanly.
 
 ### 6.3 Universal x86-64 Binary (`A.3.1`, `A.3.2`)
-- **Four x86-64 tiers:** `base` (`x86_64`), `sse42` (`x86_64_v2`), `avx2` (`x86_64_v3` minus `pext`), and `pext` (`x86_64_v3` + fast BMI2 `pext`) — matching Rarog/Basilisk for HCE (`avx512`/`avx512vnni`/`dotprod`/`i8mm` added in Phase F.5 for NNUE SIMD).
+- **Four x86-64 tiers:** `base` (`x86_64`), `sse42` (`x86_64_v2`), `avx2` (`x86_64_v3` minus `pext`), and `pext` (`x86_64_v3` + fast BMI2 `pext`) — matching Rarog/Basilisk for HCE (`avx512`/`avx512vnni`/`dotprod`/`i8mm` added in Phase G.5 for NNUE SIMD).
 - **Build mechanism:** Compile each tier's optimized object (post-LTO/PGO) with 64-byte function alignment, prefix defined global symbols via `llvm-nm` + `llvm-objcopy --redefine-syms` (`manta_<tier>_*`, sharing value-named COMDAT constants), and link with baseline `universal/dispatch.zig` + one baseline Fathom object + static CRT.
 - **Runtime dispatch (`universal/dispatch.zig`):** Reads CPUID/XGETBV OS YMM state, routes AMD family `0x15` and `0x17` to `avx2` (slow-PEXT guard), honors `MANTA_ISA=<tier>` override, and refuses unsupported forced tiers on stdout (`info string ...`) + stderr with exit 1.
 - **Verification:** `tools/diag/verify_isa.py` checks per-tier ISA boundaries and 64-byte alignment of hot functions; GitHub Actions `select` job tests Intel SDE (`9.58.0`) auto-selection and forced-tier refusal across Pentium 4, Nehalem, Sandy Bridge, Ivy Bridge, Haswell, Skylake, Ice Lake, and Alder Lake.
@@ -181,7 +181,7 @@ Manta tracks the **latest stable Zig release** (`0.17.1` today). Deprecated Zig 
   3. GitHub Branch Protection / Ruleset on `master`: require pull request before merging; require linear history; require status checks **`ci-ok`** and **`release-ok`**; block force pushes and deletions.
 
 ### 7.2 Versioning & Release Pipeline (`A.2.4`)
-- **Version ladder:** `1.3.0` (optional Phase A consolidation), `1.4.0` (Phase B search), `1.5.0` (Phase C HCE), `1.6.0` (Phase E Classical #1 milestone), **`2.0.0`** (first Phase F NNUE release).
+- **Version ladder:** `1.3.0` (optional Phase A consolidation), `1.4.0` (optional Phase C search), `1.5.0` (Phase D own-fitted HCE), `1.6.0` (Phase F Classical #1 milestone), **`2.0.0`** (first Phase G NNUE release).
 - **Binary & UCI naming:**
   - `id name Manta X.Y.Z` on release; `Manta dev-<yyyymmdd>-<8hex>` (`-m-` if dirty, refused by harnesses) on dev builds — **never** include CPU tier or build kinds in `id name`.
   - Startup info line: `Manta <version> by Miloslav Macurek (<tier>, <kinds>)`.

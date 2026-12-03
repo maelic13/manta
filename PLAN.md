@@ -15,7 +15,7 @@ roadmap (`0`–`6.5`) is preserved in Git at `git show 986b658:PLAN.md` and
 **Objective.** Build the strongest correct chess engine practical in Zig, in
 two ordered stages:
 
-1. **Stage 1 — Classical (#1 HCE in the world, Phases A–E).** With a
+1. **Stage 1 — Classical (#1 HCE in the world, Phases A–F).** With a
    hand-crafted evaluation only, beat **Stockfish 16 (`Use NNUE=false`)**
    head-to-head at `3+0.03` and `10+0.1` (95% CI excluding zero), beat the
    strongest contemporary HCE engines (**Rarog** and **Basilisk** classical
@@ -23,10 +23,10 @@ two ordered stages:
    head-to-head against **Critter 1.6a, Houdini 3, Rybka 4.1, and Fritz 16**
    at both 1 thread and sibling-free 4 threads (with the pooled four-engine
    95% interval excluding a loss).
-2. **Stage 2 — NNUE (own data only, Phases F–H).** Opened only after Stage 1's
+2. **Stage 2 — NNUE (own data only, Phases G–I).** Opened only after Stage 1's
    classical #1 goal is reached. Train neural networks exclusively on Manta's
    own games, beat the final classical release at STC, LTC, and 4T, and enter
-   **CCRL Top 100** (Phase F) and **CCRL Top 50** (Phase G).
+   **CCRL Top 100** (Phase G) and **CCRL Top 50** (Phase H).
 
 ### Starting point (`v1.2.2`, `986b658`, Zig `0.17.1`)
 
@@ -38,7 +38,7 @@ two ordered stages:
 | Speed (`5950X`, `bench 11`) | `2.222 M` NPS native (`2.161 M` portable `x86-64-v2`) | No LTO, no PGO, no `avx2`/`pext`/universal tiers |
 | Board & SEE (`0.16.0`) | `0.638` geomean vs Basilisk (`0.531` Threshold SEE) | Re-measured under Zig `0.17.1` in `A.5` |
 | HCE throughput | `3.45 M eval/s` (`5950X`) | Scalar full-refresh, 16-entry pawn cache, uncalibrated king danger |
-| Known defects | KBN-K conversion (issue #4); `Syzygy50MoveRule` root bug; no `MultiPV`/`UCI_ShowWDL` | Fixed in `A.6.1` and `C.4.2` |
+| Known defects | KBN-K conversion (issue #4); `Syzygy50MoveRule` root bug; no `MultiPV`/`UCI_ShowWDL` | Fixed in `A.6.1` and `D.3.2` |
 
 ## 2. Operating rules
 
@@ -113,6 +113,10 @@ two ordered stages:
     diagnostic tools in portable Python rather than PowerShell `.ps1` scripts so
     they work across platforms; test on Windows x64 first (current dev host)
     and fix other platforms on demand.
+15. **Iterative Texel refit cycles.** Repeat own-game datagen and `k-phase`
+    Texel refit cycles in Phase D only under a prospectively registered
+    changed-data hypothesis; stop at the first no-gain/failed cycle or once
+    weights converge to the same attractor.
 
 ### Workflow states and capability classes
 
@@ -157,7 +161,7 @@ records only capability classes.)*
 | A.5.3 | RESEARCH | I2 | Rebuild pin-aware SEE and staged legal move generation without duplicate work across stages. |
 | A.5.4 | RESEARCH | V | Verify perft, fuzz, 41 SEE fixtures, exact `bench 13` / differential parity, and pass pooled-NPS gate (`>= 0.95x` Basilisk). |
 | A.6.1 | RESEARCH | I2 | Fix `Syzygy50MoveRule` root bug, clamp negative UCI clocks, add `MultiPV` and `UCI_ShowWDL` plumbing, and add 0-alloc per-node test (1T & 4T). |
-| A.6.2 | RESEARCH | V | Measure 5950X Phase A baselines: pooled NPS, 1T/4T pool vs SF16 HCE / Rarog / Basilisk / 4 classical targets, search & eval deficit meters. |
+| A.6.2 | RESEARCH | V | Measure 5950X Phase A baselines (pooled NPS, 1T/4T pool vs SF16 HCE / Rarog / Basilisk / 4 classical targets, search & eval deficit meters before Phase B HCE structure and Phase C search rebuilds). |
 | A.6.3 | RESEARCH | M | Cut optional `1.3.0` consolidation release (or carry `1.3.0-dev` into Phase B) and run Phase A closing sweep. |
 
 ### Current checkpoint
@@ -169,12 +173,12 @@ records only capability classes.)*
 | Active phase | `Phase A` |
 | Active experiment | `None` |
 | Long job | `None` |
-| Next release | `1.3.0` (optional Phase A consolidation) or `1.4.0` (Phase B search); `2.0.0` is the first NNUE release |
+| Next release | `1.3.0` (optional Phase A consolidation) or `1.4.0` (optional Phase C search); `1.5.0` (Phase D own-fitted HCE); `1.6.0` (Phase F Classical #1); `2.0.0` (Phase G NNUE) |
 
 ### Holds and obligations
 
 - **Null calibration (`natural-v1`):** Superseded and executed under Colosseum setup in `A.4.1`.
-- **KBN-K mate conversion (issue #4):** Tracked defect; resolved in `C.4.2`.
+- **KBN-K mate conversion (issue #4):** Tracked defect; resolved in `D.3.2`.
 - **`Syzygy50MoveRule` root ignore bug:** Tracked defect in `src/engine/syzygy.zig`; resolved in `A.6.1`.
 
 ## Phase A — Process, repository, build/tiers, instruments, board rework, and baselines
@@ -265,240 +269,275 @@ infrastructure, measurement harnesses, fast board/movegen/SEE foundation, and
       Wire configured rule-50 option in root probing, handle negative GUI clocks,
       support `MultiPV` and `UCI_ShowWDL`, and enforce 0-alloc per-node CI test (1T & 4T).
     - **A.6.2 Measure 5950X baselines (pooled NPS, 1T/4T pool vs SF16 HCE/Rarog/Basilisk/targets, deficit meters) — `V`.**
-      Establish exact pre-search-rebuild ratings, speed, conversion, and equal-time
+      Establish exact pre-Phase-B/C ratings, speed, conversion, and equal-time
       search/eval gaps against Stockfish 16 HCE, Rarog, and Basilisk.
     - **A.6.3 Optional consolidation cut (`1.3.0`) and Phase A closing sweep — `M`.**
       Cut `1.3.0` if warranted by Phase A board/build gains, then close Phase A
       with `phase_sweep.py` and `docs/HISTORY.md` record.
 
-## Phase B — Search programme (evaluation frozen)
+## Phase B — HCE structural rebuild and speed (donor seeds, zero Texel)
+
+Rebuild Manta's classical evaluator structure whole in `sf_11` (`9587eeeb`) form
+at exact parity with donor seed weights (zero Texel fitting yet) and eliminate
+evaluation throughput bottlenecks before Phase C fits the search.
+
+- **B.0 HCE structural rebuild investigation and `sf_11` (`9587eeeb`) parity handoff — `R3`.**
+  Measure same-search HCE deficit vs `sf_11` and `sf_16`, audit `sf_11` tables
+  and lazy-eval contract, and specify the 10k+ FEN parity suite.
+- **B.1 Whole HCE rebuild in `sf_11` (`9587eeeb`) form at exact integer parity — `I2`.**
+  Port the complete donor classical evaluation as one dependency-complete unit
+  using donor seeds so Search can tune directly on Stockfish's classical scale.
+    - **B.1.1 Port full `sf_11` HCE behind switch to exact integer parity across 10k+ positions — `I2`.**
+      Match every donor family term and trace field to zero discrepancy against
+      `9587eeeb` while keeping Manta's endgame safety guards.
+    - **B.1.2 Independent review, output-scale check, and seed-value gate — `V`.**
+      `R2` review, check output-scale shift vs `MAN-E19`, gate wide SPRT, retire
+      legacy `MAN-E19`, and keep donor seeds unreleased/disclosed until Phase D
+      replaces all donor weights via own-data fitting.
+- **B.2 Evaluation throughput and Zig/SIMD speed pass — `R3`.**
+  Close evaluation and whole-node throughput against Stockfish 16 HCE and Basilisk.
+    - **B.2.1 Profile rebuilt eval and whole node vs Stockfish 16 HCE, Basilisk, and Rarog — `R3`.**
+      Decompose ns/node gap on game cohorts and rank exact speedups.
+    - **B.2.2 Incremental material/PST, large pawn+material caches, single-pass blockers, early exit, targeted SIMD — `I2`.**
+      Maintain incremental material/PST/phase in board if net-positive, enlarge
+      pawn/king-shelter caches, add material hash, and apply `@Vector` SIMD where faster.
+    - **B.2.3 Pooled and loaded-cohort NPS read and exact-parity gate — `V`.**
+      Verify exact `bench 13` / eval parity and pass pooled NPS + SPRT gate.
+- **B.3 Phase B checkpoint and closing sweep — `M`.**
+  Freeze `sf_11` HCE structure and speed for Phase C search rebuild, record
+  Phase B checkpoint, and close with `phase_sweep.py`.
+
+## Phase C — Search programme (rebuilt HCE frozen)
 
 Rebuild the search whole in `sf_19` shape with a lean quiet move-ordering
-stage, keeping the classical evaluation frozen until Phase B closes.
+stage directly on top of the frozen Phase B `sf_11` HCE, avoiding wasted tuning
+on the retired `MAN-E19` evaluator.
 
-- **B.0 Search programme investigation, deficit decomposition, and scale conversion — `R3`.**
-  Run matched ablation against Stockfish search on Manta's frozen HCE, compute
-  the three-column seed table (`sf_19`, `9587eeeb`, Manta), and design the
-  search clusters.
-- **B.1 Search modularization, fast TT rebuild, and hot-path defect removal — `I2`.**
+- **C.0 Search programme investigation, deficit decomposition, and scale conversion — `R3`.**
+  Run matched ablation against Stockfish search on the Phase B HCE, compute the
+  three-column seed table (`sf_19`, `9587eeeb`, Manta), and design the search
+  clusters.
+- **C.1 Search modularization, fast TT rebuild, and hot-path defect removal — `I2`.**
   Split `baseline.zig` cleanly (`root`, `worker`, `picker`, `history`, `tt`),
   rebuild `tt.zig` (power-of-2/fast-range indexing, prefetch across `makeMove`,
   lock-free low-overhead probes, full-range `static_eval`, parallel clear),
   fix stand-pat order in qsearch and `givesCheck` without `makeMove`, and amortize
   node stop checks.
-- **B.2 Cluster 1: Selectivity core, Stockfish 19 histories, and lean quiet stage — `R3`.**
+- **C.2 Cluster 1: Selectivity core, Stockfish 19 histories, and lean quiet stage — `R3`.**
   Adopt templated `Root`/`PV`/`NonPV` PVS, TT-adjusted eval, raw miss-store,
   correction histories, Stockfish history suite, lean `O(1)` quiet picker,
   move-loop pruning, 1024th LMR, RFP, razoring, and hindsight reductions.
-    - **B.2.1 Design and implement selectivity core, correction histories, and fast quiet stage — `I2`.**
+    - **C.2.1 Design and implement selectivity core, correction histories, and fast quiet stage — `I2`.**
       Implement behind cluster switch with exact `bench 13` OFF parity and
       lean quiet-scoring fast paths avoiding full-sort waste.
-    - **B.2.2 Independent review, diagnostics, curvature sweep, Rule 7c SPSA, and gate — `V`.**
+    - **C.2.2 Independent review, diagnostics, curvature sweep, Rule 7c SPSA, and gate — `V`.**
       `R2` review, fixed-node tree/tactical screens, curvature sweep, Rule 7c
       fit, and `[0,10]` final-PGO SPRT.
-- **B.3 Cluster 2: Null move, ProbCut, singular extensions, IIR, and Cuckoo repetition — `R3`.**
+- **C.3 Cluster 2: Null move, ProbCut, singular extensions, IIR, and Cuckoo repetition — `R3`.**
   Adopt cut-node NMP with verification, ProbCut, graded singular extensions
   (double/triple/negative/multi-cut), IIR, and Cuckoo upcoming repetition.
-    - **B.3.1 Implement pruning, extensions, and upcoming-repetition cluster — `I2`.**
+    - **C.3.1 Implement pruning, extensions, and upcoming-repetition cluster — `I2`.**
       Implement behind cluster switch preserving mate/TB/draw invariants.
-    - **B.3.2 Independent review, diagnostics, curvature sweep, Rule 7c SPSA, and gate — `V`.**
+    - **C.3.2 Independent review, diagnostics, curvature sweep, Rule 7c SPSA, and gate — `V`.**
       `R2` review, diagnostics, curvature sweep, Rule 7c fit, and `[0,3]` SPRT
       (plus LTC direction read).
-- **B.4 Cluster 3: Donor quiescence, SEE integration, and root/aspiration — `R2`.**
+- **C.4 Cluster 3: Donor quiescence, SEE integration, and root/aspiration — `R2`.**
   Adopt fail-soft quiescence with recapture/check exemption and mean/mean-square
   aspiration windows with root LMR and fail-high stop discipline.
-    - **B.4.1 Implement fail-soft quiescence and mean/mean-square aspiration cluster — `I2`.**
+    - **C.4.1 Implement fail-soft quiescence and mean/mean-square aspiration cluster — `I2`.**
       Implement behind cluster switch and verify tactical/endgame canaries.
-    - **B.4.2 Diagnostics, curvature sweep, Rule 7c SPSA, and gate — `V`.**
+    - **C.4.2 Diagnostics, curvature sweep, Rule 7c SPSA, and gate — `V`.**
       Diagnostics, curvature sweep, Rule 7c fit, and `[0,3]` SPRT.
-- **B.5 Search audit, speed pass, joint search SPSA, and switch cleanup — `R2`.**
+- **C.5 Search audit, speed pass, joint search SPSA, and switch cleanup — `R2`.**
   Verify search-path perft, eliminate hot-path overhead, run a full joint fit
   across all live search coordinates, and strip retired cluster switches.
-    - **B.5.1 Search-path perft, independent audit, and profile-driven search speed pass — `I2`.**
+    - **C.5.1 Search-path perft, independent audit, and profile-driven search speed pass — `I2`.**
       Profile against Stockfish/Rarog/Basilisk, optimize hot per-node search paths,
       and qualify via pooled-PGO + cohort NPS reads.
-    - **B.5.2 Joint search Rule 7c SPSA, cluster switch cleanup, and gate — `V`.**
+    - **C.5.2 Joint search Rule 7c SPSA, cluster switch cleanup, and gate — `V`.**
       One joint Rule 7c SPSA over all active search coordinates, gate theta, and
       remove legacy search/cluster OFF arms.
-- **B.6 Search checkpoint, deficit re-measurement, release `1.4.0`, and Phase B closing sweep — `V`.**
-  Re-measure search deficit vs Stockfish search, pool ratings vs classical
-  targets/Rarog/Basilisk, cut `1.4.0`, and close Phase B with `phase_sweep.py`.
+- **C.6 Search checkpoint, deficit re-measurement, and Phase C closing sweep — `V`.**
+  Freeze search for Phase D, re-measure search deficit and pool ratings (with
+  optional disclosed `1.4.0` interim cut, otherwise cut `1.5.0` after Phase D
+  replaces donor seeds), and close Phase C with `phase_sweep.py`.
 
-## Phase C — Classical evaluation (HCE) programme (search frozen)
+## Phase D — HCE own-data refit loops, endgames, nonlinear SPSA, and WDL (search frozen)
 
-Rebuild the classical evaluation whole in `sf_11` (`9587eeeb`) shape at exact
-integer parity, optimize throughput, fix endgame conversion, refit on clean
-objectives, and freeze the search at `1.4.0` during evaluation work.
+Using Phase C's strong search to generate clean self-play labels, replace all
+donor HCE seeds via iterative `k-phase` Texel refit cycles, fix endgame truth
+and KBN-K conversion, tune nonlinear structure constants, and fit WDL/score
+calibration.
 
-- **C.0 Evaluation programme investigation and `sf_11` (`9587eeeb`) rebuild handoff — `R3`.**
-  Measure same-search HCE deficit vs `sf_11` and `sf_16`, audit `sf_11` tables
-  and lazy-eval contract, and specify the parity test suite (10k+ FENs).
-- **C.1 Texel fit pipeline, admissible static objective, own-game corpus, and endgame bracket — `R3`.**
-  Build a trap-free Texel pipeline before touching HCE weights.
-    - **C.1.1 Upgrade played-score Texel tuner, float64 SVD rank check, contracts, and handbook — `I2`.**
+- **D.0 Own-data fitting and endgame programme investigation — `R3`.**
+  Audit Phase B HCE residuals and Phase C self-play label quality (TB win
+  error rate, phase distribution, endgame occurrence) and design the D.1–D.5
+  programme.
+- **D.1 Texel fit pipeline, admissible static objective, and endgame truth bracket — `R3`.**
+  Build a trap-free Texel pipeline before modifying any HCE weight.
+    - **D.1.1 Upgrade played-score Texel tuner, float64 SVD rank check, contracts, and handbook — `I2`.**
       Model exact lazy checkpoint + endgame + rule-50 damping, exclude hard
       verdicts from K calibration, verify float64 full rank, and guard Adam travel.
-    - **C.1.2 Validate `k-phase` / admissible objective against producer bias and generate corpus — `V`.**
+    - **D.1.2 Validate `k-phase` / admissible objective against producer bias — `V`.**
       Confirm `k-phase` objective ranks `sf_11` above baseline on middlegame
-      bands (avoiding self-play producer bias) and generate stratified 1M-game corpus.
-    - **C.1.3 Establish 3-budget (`21k`/`64k`/`190k`) endgame truth and conversion instruments — `I1`.**
+      bands (avoiding self-play producer bias).
+    - **D.1.3 Establish 3-budget (`21k`/`64k`/`190k`) endgame truth and conversion instruments — `I1`.**
       Deploy 2-of-3 budget veto bracket, occurrence counter, and conversion auditor.
-- **C.2 Whole HCE rebuild in `sf_11` (`9587eeeb`) form at exact parity — `I2`.**
-  Port the complete donor classical evaluation as one unit.
-    - **C.2.1 Port full `sf_11` HCE behind switch to exact integer parity across 10k+ positions — `I2`.**
-      Match every donor family term and trace field to zero discrepancy against
-      `9587eeeb` while keeping Manta's endgame safety guards.
-    - **C.2.2 Independent review, seed-value/tree read, `k-phase` fit, margin block if flagged, and gate — `V`.**
-      `R2` review, static/tree distribution check, seed read + `k-phase` refit,
-      optional margin block if flagged, wide SPRT, and `10+0.1` check.
-- **C.3 Evaluation throughput and Zig/SIMD speed pass — `R3`.**
-  Close evaluation and whole-node throughput against Stockfish 16 HCE and Basilisk.
-    - **C.3.1 Profile eval and whole node vs SF16 HCE, Basilisk, and Rarog; design speed pass — `R3`.**
-      Decompose ns/node gap on game cohorts and rank exact speedups.
-    - **C.3.2 Incremental material/PST, large pawn+material caches, single-pass blockers, early exit, targeted SIMD — `I2`.**
-      Maintain incremental material/PST/phase in board if net-positive, enlarge
-      pawn/king-shelter caches, add material hash, and apply `@Vector` SIMD where faster.
-    - **C.3.3 Pooled and loaded-cohort NPS read and gate — `V`.**
-      Verify exact `bench 13` / eval parity and pass pooled NPS + SPRT gate.
-- **C.4 Endgame truth, conversion, winnability, and KBN-K — `R3`.**
+- **D.2 Texel refit loop (Cycle 1): replace all donor seeds on strong-search own data — `V`.**
+  Generate Manta's first strong-search own-game corpus and replace all `sf_11`
+  donor linear weights with Manta's own fitted parameters.
+    - **D.2.1 Generate stratified 1M-game unadjudicated corpus on Phase C head — `V`.**
+      Produce train/validation/frozen-test splits with start-hash separation
+      and verified rules-only game endings.
+    - **D.2.2 Run `k-phase` linear refit, margin block if flagged, and gate — `V`.**
+      Fit free linear terms, bake own-fitted tables (replacing donor seeds), run
+      margin block if static/tree screens flag, and pass SPRT + `10+0.1` check.
+- **D.3 Endgame truth, conversion, winnability, and KBN-K — `R3`.**
   Eliminate Syzygy truth defects and raise conversion in high-occurrence endings.
-    - **C.4.1 Exhaustive Syzygy hard-verdict audit and occurrence-ranked endgame classification — `R3`.**
+    - **D.3.1 Exhaustive Syzygy hard-verdict audit and occurrence-ranked endgame classification — `R3`.**
       Audit all 3–5/6-man endings for false wins/draws, promotion-closure leaks,
       and search-tree occurrence frequency.
-    - **C.4.2 Fix KBN-K (issue #4), generic winnability/floored scaling, and top rook/minor/fortress endings — `I2`.**
+    - **D.3.2 Fix KBN-K (issue #4), generic winnability/floored scaling, and top rook/minor/fortress endings — `I2`.**
       Repair KBN-K drive, apply `SCALE_FLOOR`-guarded scaling, and fix verified
       Group A/B rook and minor-piece endings.
-    - **C.4.3 Occurrence-tiered endgame gate and closure — `V`.**
+    - **D.3.3 Occurrence-tiered endgame gate and closure — `V`.**
       Verify 2-of-3 truth bracket, conversion rate, and pass `[0,3]` SPRT.
-- **C.5 Own-game refit cycles, nonlinear HCE SPSA, and Stockfish-form WDL/score calibration — `R2`.**
-  Optimize linear weights, nonlinear structure constants, and UCI score reporting.
-    - **C.5.1 Fresh corpus on rebuilt head and `k-phase` linear refit — `V`.**
-      Generate fresh corpus on rebuilt head, refit free linear terms cleanly, and gate.
-    - **C.5.2 Nonlinear HCE SPSA (phase limits, lazy thresholds, king danger, complexity/scale) — `V`.**
+- **D.4 Iterative Texel refit loops (Cycle 2+ to convergence) — `V`.**
+  Capture progressive own-data Texel Elo gains until data/weights converge.
+    - **D.4.1 Generate fresh own-game corpus after `D.2`/`D.3`, run `k-phase` refit, and gate — `V`.**
+      Regenerate corpus on the stronger head, run registered `k-phase` refit,
+      and gate against the current accepted head.
+    - **D.4.2 Repeat registered changed-data refit cycles until first no-gain/failed cycle or attractor convergence — `V`.**
+      Continue registered datagen -> refit -> gate cycles while H1 passes,
+      stopping at the first no-gain/failed cycle or convergence to the same
+      attractor.
+- **D.5 Nonlinear HCE SPSA and Stockfish-form WDL/score calibration — `R2`.**
+  Optimize nonlinear structure constants and align UCI score reporting.
+    - **D.5.1 Nonlinear HCE SPSA (phase limits, lazy thresholds, king danger, complexity/scale) — `V`.**
       Tune nonlinear structure/king-danger/lazy parameters via Rule 7c SPSA and gate.
-    - **C.5.3 Fit Stockfish-form `UCI_ShowWDL` and `+100 cp = 50% win` score normalization — `I1`.**
+    - **D.5.2 Fit Stockfish-form `UCI_ShowWDL` and `+100 cp = 50% win` score normalization — `I1`.**
       Fit `a(m)`/`b(m)` WDL cubics over material on own games and calibrate UCI scores.
-- **C.6 Evaluation freeze, checkpoint, release `1.5.0`, and Phase C closing sweep — `V`.**
+- **D.6 Evaluation freeze, checkpoint, release `1.5.0`, and Phase D closing sweep — `V`.**
   Measure eval gap, pool ratings, and SF16 HCE head-to-head; freeze HCE; release
-  `1.5.0`; sweep Phase C.
+  `1.5.0`; sweep Phase D.
 
-## Phase D — Clock, Lazy SMP, tablebases, and lifecycle robustness
+## Phase E — Clock, Lazy SMP, tablebases, and lifecycle robustness
 
 Optimize time allocation, multi-thread scaling, tablebase policy, and long-run
 stability before the final push for #1 HCE.
 
-- **D.1 Time management audit, phase 18–24 clock allocation, and external-engine fit — `R2`.**
+- **E.1 Time management audit, phase 18–24 clock allocation, and external-engine fit — `R2`.**
   Audit clock behavior against `sf_19` (cumulative root-move effort, behind-on-clock
   cut, `increaseDepth`, preserve front-loaded `movestogo`), tune vs external engines
   at `3+0.03` and `10+0.1`, and verify zero forfeits at 1T and 4T.
-- **D.2 Lazy SMP scaling (4T/8T), shared histories, LargePages, and TT coherence — `R2`.**
+- **E.2 Lazy SMP scaling (4T/8T), shared histories, LargePages, and TT coherence — `R2`.**
   Measure TTD and sibling-free 4T/8T scaling vs Stockfish 18, Rarog, and Basilisk;
   share correction/pawn/continuation tables where NPS-justified; add LargePages and
   evaluate TT publication coherence under 16B XOR/packed slots.
-- **D.3 Tablebase policy, Syzygy probe placement, and Fathom vs Pyrrhic/Stockfish audit — `R2`.**
-  Optimize interior/root probe depth, limits, WDL/DTZ alignment with `C.4`
+- **E.3 Tablebase policy, Syzygy probe placement, and Fathom vs Pyrrhic/Stockfish audit — `R2`.**
+  Optimize interior/root probe depth, limits, WDL/DTZ alignment with `D.3`
   recognizers, and evaluate Fathom vs Pawnocchio's Pyrrhic / Stockfish `tbprobe`.
-- **D.4 Cross-platform UCI/lifecycle stress hardening and Phase D closing sweep — `I2`.**
+- **E.4 Cross-platform UCI/lifecycle stress hardening and Phase E closing sweep — `I2`.**
   Fix any Windows/Linux/macOS pipe, ponder, stop, OOM-Hash, or TSan/ThreadSanitizer
-  races, verify release suites, and sweep Phase D.
+  races, verify release suites, and sweep Phase E.
 
-## Phase E — Classical frontier: World #1 HCE gate and release
+## Phase F — Classical frontier: World #1 HCE gate and release
 
 Close any remaining gap to Stockfish 16 HCE, Rarog, and Basilisk, prove #1
 HCE-only standing at STC, LTC, 1T, and 4T, and ship the milestone classical release.
 
-- **E.1 Frontier gap decomposition vs Stockfish 16 HCE, Rarog, and Basilisk (equal-time and equal-node) — `R3`.**
+- **F.1 Frontier gap decomposition vs Stockfish 16 HCE, Rarog, and Basilisk (equal-time and equal-node) — `R3`.**
   Run direct equal-time and equal-node matches plus inline-attributed cohort
   profiling against live Stockfish 16 HCE, Rarog, and Basilisk heads to pinpoint
   every remaining Elo of search, eval, clock, or NPS gap.
-- **E.2 Search-side mechanism pricing and whole-node throughput pass on loaded cohorts — `R3`.**
+- **F.2 Search-side mechanism pricing and whole-node throughput pass on loaded cohorts — `R3`.**
   Price expensive search-side tables/contexts on the clock under the final HCE,
   strip net-negative bookkeeping, and close node-rate parity against SF16 HCE.
-- **E.3 Residual-driven classical improvements beyond the donor and closing joint SPSA fit — `R3`.**
+- **F.3 Residual-driven classical improvements beyond the donor and closing joint SPSA fit — `R3`.**
   Test targeted classical terms/search ideas targeting measured residual bands
   against SF16 HCE/Rarog/Basilisk, then run closing Rule 7c joint search SPSA
   (plus re-test co-adapted eval/search margin interaction).
-- **E.4 World #1 HCE target gate (beat SF16 HCE at STC/LTC, #1 vs Rarog/Basilisk/pool at 1T and 4T) — `V`.**
+- **F.4 World #1 HCE target gate (beat SF16 HCE at STC/LTC, #1 vs Rarog/Basilisk/pool at 1T and 4T) — `V`.**
   Verify statistically positive H2H vs Stockfish 16 HCE at `3+0.03` and `10+0.1`,
   #1 in the HCE frontier field against Rarog and Basilisk, and ≥50% at 1T & 4T
   against Critter 1.6a, Houdini 3, Rybka 4.1, and Fritz 16.
-- **E.5 Classical #1 release (`1.6.0`), originality audit, CCRL submission, and Phase E closing sweep — `M`.**
+- **F.5 Classical #1 release (`1.6.0`), originality audit, CCRL submission, and Phase F closing sweep — `M`.**
   Run originality/licence scan, cut `1.6.0`, lock it as the classical reference
-  for Phase F, submit to public rating lists, and sweep Phase E.
+  for Phase G, submit to public rating lists, and sweep Phase F.
 
-## Phase F — NNUE (own data only)
+## Phase G — NNUE (own data only)
 
-Open only after Phase E succeeds. Train original NNUE networks exclusively on
+Open only after Phase F succeeds. Train original NNUE networks exclusively on
 Manta's own self-play games, keeping the `1.6.0` classical evaluator as fallback
 until NNUE surpasses it cleanly.
 
-- **F.0 NNUE investigation: board events, accumulator, trainer (`net_trainer` vs Bullet), data contract, first architecture — `R3`.**
+- **G.0 NNUE investigation: board events, accumulator, trainer (`net_trainer` vs Bullet), data contract, first architecture — `R3`.**
   Decide accumulator ownership, trainer contract, quantized file format,
   viriformat/skip-in-loader datagen pipeline, and baseline perspective net
   (≥ `768×1024`).
-- **F.1 Behaviour-neutral board events and accumulator scaffolding (zero HCE NPS cost) — `I2`.**
+- **G.1 Behaviour-neutral board events and accumulator scaffolding (zero HCE NPS cost) — `I2`.**
   Record dirty piece/square updates cleanly at make sites without bloating `PositionState`
   or slowing HCE; verify exact `bench 13` and pooled NPS parity.
-- **F.2 Scalar NNUE integration, quantized format contract, integer-exact conformance, and HCE fallback — `I2`.**
+- **G.2 Scalar NNUE integration, quantized format contract, integer-exact conformance, and HCE fallback — `I2`.**
   Implement exact integer scalar inference matching trainer reference on random
   perturbed weights before training any production network.
-- **F.3 Trainer hardening on pilot slice and learning curve sizing F.4 — `I2`.**
+- **G.3 Trainer hardening on pilot slice and learning curve sizing G.4 — `I2`.**
   Validate deterministic training pipeline on pilot data and measure scaling curve
-  to size F.4's corpus.
-- **F.4 Unadjudicated own-game data generation at scale — `V`.**
+  to size G.4's corpus.
+- **G.4 Unadjudicated own-game data generation at scale — `V`.**
   Generate stratified own-game training/val/test corpus with piece-count shaping,
   soft filtering, and manifest hashes.
-    - **F.4.1 Optional classical HCE refit on deep search-visited F.4 data — `V`.**
-      Test refitting frozen `1.6.0` HCE on deep search-visited F.4 labels and ship
+    - **G.4.1 Optional classical HCE refit on deep search-visited G.4 data — `V`.**
+      Test refitting frozen `1.6.0` HCE on deep search-visited G.4 labels and ship
       a classical patch if H1 passes.
-- **F.5 Incremental accumulator updates, Zig SIMD backends (`avx2`/`avx512`/`vnni`/`neon`/`dotprod`), and extended universal binary — `I2`.**
+- **G.5 Incremental accumulator updates, Zig SIMD backends (`avx2`/`avx512`/`vnni`/`neon`/`dotprod`), and extended universal binary — `I2`.**
   Add incremental/finny-table accumulator refresh, Pawnocchio-inspired `@Vector`
   SIMD backends with exact scalar parity, and extend the universal binary with
   `avx512`/`avx512vnni` (and ARM64 `dotprod`/`i8mm`) tiers.
-- **F.6 Baseline nets at `20+0.2`+ and search/WDL re-fit on the network — `V`.**
+- **G.6 Baseline nets at `20+0.2`+ and search/WDL re-fit on the network — `V`.**
   Evaluate baseline nets against a fixed anchor on sibling-free slots, then re-fit
   search margins, correction scales, and `UCI_ShowWDL` for NNUE.
-- **F.7 Architecture ladder: output buckets, king buckets, threat/relation inputs (one axis at a time) — `R3`.**
+- **G.7 Architecture ladder: output buckets, king buckets, threat/relation inputs (one axis at a time) — `R3`.**
   Explore king buckets/mirroring, output buckets, dual/L1/L2 widths, and Pawnocchio/SF-style
   threat or pair features one validated axis at a time.
-- **F.8 Data frontier: on-policy refresh, deduplication, and hard-position mining — `V`.**
+- **G.8 Data frontier: on-policy refresh, deduplication, and hard-position mining — `V`.**
   Refresh training data with strongest Manta NNUE generations until gains saturate.
-- **F.9 NNUE release `2.0.0` (beat Phase E classical #1 release at STC, LTC, and 4T) — `M`.**
+- **G.9 NNUE release `2.0.0` (beat Phase F classical #1 release at STC, LTC, and 4T) — `M`.**
   Qualify across full platform matrix, run originality checks, and release `2.0.0`.
-- **F.10 CCRL Top-100 gate — `V`.**
+- **G.10 CCRL Top-100 gate — `V`.**
   Submit `2.0.0` to CCRL 40/15 and Blitz and verify Top-100 standing.
 
-## Phase G — High-thread scaling, NUMA, platforms, and CCRL Top 50
+## Phase H — High-thread scaling, NUMA, platforms, and CCRL Top 50
 
 Scale memory placement, thread synchronization, platform coverage, and network
 capacity toward CCRL Top 50.
 
-- **G.1 High-thread (8/16/32T) and NUMA placement (per-node nets/histories, large pages, affinity) — `R2`.**
+- **H.1 High-thread (8/16/32T) and NUMA placement (per-node nets/histories, large pages, affinity) — `R2`.**
   Adopt first-touch `PerNode(T)` NUMA allocation (`numa.zig` pattern), large pages,
   and thread-count-aware history/TT scaling at 8/16/32T.
-- **G.2 Platform and product: Chess960 on demand and distributed testing — `I1`.**
+- **H.2 Platform and product: Chess960 on demand and distributed testing — `I1`.**
   Add `UCI_Chess960` (and FRC perft/UCI tests) and optional distributed runner
   support across the supported platform matrix.
-- **G.3 Frontier scaling (larger nets, data scaling, LTC search fit) and CCRL Top-50 gate — `R3`.**
+- **H.3 Frontier scaling (larger nets, data scaling, LTC search fit) and CCRL Top-50 gate — `R3`.**
   Scale network capacity and data volume, run an LTC search fit for deep trees,
   and qualify for CCRL Top 50.
 
-## Phase H — Post-NNUE refinements
+## Phase I — Post-NNUE refinements
 
 Triage and test small (≤5 Elo) refinements only after major NNUE and scaling
 gains land.
 
-- **H.1 Refinement backlog triage on the network head — `R2`.**
+- **I.1 Refinement backlog triage on the network head — `R2`.**
   Re-rank deferred search, clock, and board micro-optimizations against the live
   NNUE head and latest Stockfish `master`.
-- **H.2 Search refinements, one at a time — `R2`.**
+- **I.2 Search refinements, one at a time — `R2`.**
   Gate small search candidates individually at `[0,3]` without early-stopping lean.
-- **H.3 Time-management refinements at LTC against external engines — `R2`.**
+- **I.3 Time-management refinements at LTC against external engines — `R2`.**
   Run cell-by-cell loss analysis on network games and test surprise, defense-window,
   and behind-on-clock refinements at `10+0.1`+.
-- **H.4 Identical-tree throughput on the network head — `R2`.**
+- **I.4 Identical-tree throughput on the network head — `R2`.**
   Profile the NNUE head and capture ≥0.5% identical-tree speedups via pooled NPS.
-- **H.5 High-thread shared search tables and equal-refit donor-form re-reads — `R2`.**
+- **I.5 High-thread shared search tables and equal-refit donor-form re-reads — `R2`.**
   Test shared continuation/pawn histories at ≥8T and both-arm-refitted donor
   departures.
 
@@ -507,18 +546,18 @@ gains land.
 | Meter | Protocol | Owner |
 |---|---|---|
 | Deterministic fingerprint | `bench 6` (`355,879`) until `A.4.4`, then `bench 13` (40 FENs + EBF); verified across all OS/arch targets and universal tiers | `A.4.4`, CI, `release.yml` |
-| Pooled NPS & cohort speed | `tools/nps_read.py` (4 builds/arm, 2-step interleaved `bench 13` + 200-pos game cohort, idle host) | `A.4.3`, `A.5.4`, `B.5.1`, `C.3.3`, `E.2`, `H.4` |
+| Pooled NPS & cohort speed | `tools/nps_read.py` (4 builds/arm, 2-step interleaved `bench 13` + 200-pos game cohort, idle host) | `A.4.3`, `A.5.4`, `B.2.3`, `C.5.1`, `F.2`, `I.4` |
 | Cluster acceptance | Colosseum registered final-PGO SPRT (`[0,3]` default, `[0,10]` wide, `[-1.75,0.25]` removal, `[-5,5]` shared repair), zero adjudication | Every behavioral cluster |
-| Search & Eval deficits | Matched equal-time / equal-node oracle runs against classical & modern Stockfish, plus direct H2H vs Rarog & Basilisk | `A.6.2`, `B.0`, `B.6`, `C.0`, `C.6`, `E.1` |
-| Classical #1 & target gate | Fixed Colosseum pool (`3+0.03` & `10+0.1`, ≥400g/pair, 1T & sibling-free 4T) vs SF16 HCE, Rarog, Basilisk, Critter 1.6a, Houdini 3, Rybka 4.1, Fritz 16 | `E.4` |
-| Endgame & conversion | 3-budget (`21k`/`64k`/`190k`) 2-of-3 truth bracket, `conversion_audit.py` on pool PGNs | `C.1.3`, `C.4.3` |
+| Search & Eval deficits | Matched equal-time / equal-node oracle runs against classical & modern Stockfish, plus direct H2H vs Rarog & Basilisk | `A.6.2`, `B.0`, `C.0`, `C.6`, `D.0`, `D.6`, `F.1` |
+| Classical #1 & target gate | Fixed Colosseum pool (`3+0.03` & `10+0.1`, ≥400g/pair, 1T & sibling-free 4T) vs SF16 HCE, Rarog, Basilisk, Critter 1.6a, Houdini 3, Rybka 4.1, Fritz 16 | `F.4` |
+| Endgame & conversion | 3-budget (`21k`/`64k`/`190k`) 2-of-3 truth bracket, `conversion_audit.py` on pool PGNs | `D.1.3`, `D.3.3` |
 
 ## 4. Release and versioning rules
 
 - Trunk `master` stays on `X.Y.Z-dev` between releases (bumped in the first
   commit after a release) and `X.Y.Z` on release PRs.
 - Classical milestone releases advance minor versions (`1.3.0`–`1.6.0`); **`2.0.0`**
-  is reserved for the first NNUE release (`F.9`).
+  is reserved for the first NNUE release (`G.9`).
 - A release is cut only by pushing a `vX.Y.Z` tag on `master` (or descending
   from `vX.Y.0` for patch releases); `.github/workflows/release.yml` validates
   version/changelog/fingerprint parity, builds all assets, runs `verify_isa` +
