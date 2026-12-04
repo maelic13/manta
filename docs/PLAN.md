@@ -149,7 +149,6 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 
 | Leaf | Workflow state | Class | Current decision |
 |---|---|---|---|
-| A.2.2 | RESEARCH | I2 | Implement clean `zig build` tier interface (`base`, `sse42`, `avx2`, `pext`, `avx512`, `native`, `arm64`). |
 | A.2.3 | RESEARCH | R2 | Enable LLVM LTO, 64-byte function alignment, investigate pure-Zig LLVM PGO via bitcode, and port `code_compare.py`. |
 | A.2.4 | RESEARCH | I1 | Upgrade CI and tag-driven `release.yml` for the 5 supported platforms (`windows`/`linux` × `x64`/`arm64` + `macos-arm64`), `ci-ok`, `release-ok`, `documents`, `bench-agreement`, `verify_isa`, unpack-verify, static CRT. |
 | A.3.1 | RESEARCH | I2 | Build 4-tier universal x86-64 binary with symbol isolation, single baseline Fathom, and `universal/dispatch.zig` (slow-PEXT AMD guard + `MANTA_ISA`). |
@@ -213,9 +212,12 @@ infrastructure, measurement harnesses, fast board/movegen/SEE foundation, and
       bumped version to `1.3.0-dev`, adopted `Manta dev-<yyyymmdd>-<8hex>`
       (`-m-` when dirty) in `id name` (never tier/kinds), and moved tier/kinds
       to the startup line.
-    - **A.2.2 Easy Zig build interface and portable CPU tiers (`base`, `sse42`, `avx2`, `pext`, `avx512`, `arm64`) — `I2`.**
-      Default `zig build` to host's best portable tier (never `-mcpu=native`);
-      separate `avx2` (`x86_64_v3` minus PEXT) from `pext` for slow-PEXT AMD CPUs.
+    - **A.2.2 Easy Zig build interface and portable CPU tiers (`base`, `sse42`, `avx2`, `pext`, `avx512`, `arm64`) — `I2`, CLOSED 2026-12-04.**
+      Replaced `-Dnative`/`-Dportable`/`-Dprofile` with `-Dtier` (default `auto`
+      picking host's best portable tier, never `-mcpu=native`), gated PEXT via
+      `tier_options` so `avx2` (`x86_64_v3` minus PEXT) emits zero `pext`/`pdep`
+      instructions while `pext`/`avx512` enable hardware PEXT, and verified ISA
+      boundaries and exact `bench 6` (`355,879`) across all x86-64 tiers.
     - **A.2.3 LLVM LTO, pure-Zig PGO investigation, 64-byte alignment, and `code_compare.py` — `R2`.**
       Enable `-flto -fllvm` and `-align-all-functions=6`, benchmark pure-Zig
       bitcode-driven PGO on 5950X, and add normalized instruction diffing for

@@ -87,26 +87,26 @@ command:
 zig build
 ```
 
-This defaults to `ReleaseFast`, host-native code generation and
-`-Dprofile=auto`. It keeps the ordinary development executable in
-`zig-out/bin` and also writes a truthful, versioned filename under
-`zig-out/dist`, for example
-`manta-v1.2.2-windows-x86-64-native.exe`.
+This defaults to `ReleaseFast` and `-Dtier=auto`, which selects the host's best
+portable tier (`pext`, `avx2`, `sse42`, `base`, or `arm64`) rather than
+`-mcpu=native`. It keeps the ordinary development executable in `zig-out/bin`
+and writes a versioned filename under `zig-out/dist`, for example
+`manta-v1.3.0-dev-windows-x86-64-pext.exe`.
 
-Build the portable baseline for the current platform with:
+Build an explicit portable tier with:
 
 ```powershell
-zig build -Dportable
+zig build -Dtier=sse42
 ```
 
-`-Dnative` is an explicit spelling of the default and cannot be combined with
-`-Dportable`. `-Dprofile=x86-64` and `-Dprofile=arm64` select the matching
-current baseline. The reserved `avx2`, `pext` and `avx512` profiles fail until
-measured implementations exist. `-Dpgo` likewise fails until the representative
-bench and PGO pipeline exist; no optimization request is silently ignored.
-Manta supports native builds only, so direct `-Dtarget` and `-Dcpu` overrides
-are rejected. Non-default `-Doptimize` modes are available for diagnosis and
-are stated in the canonical filename.
+Supported `-Dtier` values are `auto`, `base` (`x86_64` SSE2), `sse42`
+(`x86_64_v2`), `avx2` (`x86_64_v3` without PEXT for slow-PEXT AMD Zen 1/2 and
+Excavator CPUs), `pext` (`x86_64_v3` + fast BMI2 PEXT), `avx512` (`x86_64_v4` +
+fast BMI2 PEXT), `native` (explicit host microarchitecture), and `arm64`. `-Dpgo`
+fails until the measured PGO pipeline exists; no optimization request is silently
+ignored. Manta supports native host builds only, so direct `-Dtarget` and `-Dcpu`
+overrides are rejected. Non-default `-Doptimize` modes are available for
+diagnosis and are stated in the canonical filename.
 
 `zig build fmt` (and `zig build lint`) checks canonical formatting and parses
 every repository Zig source. Repository rules, status-board sync, local

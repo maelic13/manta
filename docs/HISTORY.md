@@ -61,6 +61,14 @@ monoliths are preserved at `git show 986b658:REQUIREMENTS.md` and
   releases, never tier/kinds), moved `<tier>, <kinds>` onto the startup banner,
   and updated UCI transcripts, `tools/ci/release_smoke.py`, and `docs/UCI.md`
   (`bench 6` unchanged at `355,879`).
+- **2026-12-04 — `A.2.2` CLOSED:** Replaced `-Dnative`/`-Dportable`/`-Dprofile`
+  with `-Dtier=auto|base|sse42|avx2|pext|avx512|native|arm64` in `build.zig`
+  and `build_support/artifact.zig` (defaulting `zig build` to the host's best
+  portable tier with AMD Family 15h/17h slow-PEXT guard, never `-mcpu=native`),
+  gated `src/chess/attacks.zig` PEXT behind `tier_options.use_pext`, updated
+  CI/release workflows and harness scripts, and mechanically verified ISA
+  boundaries (`llvm-objdump`) and exact `bench 6` (`355,879`) across all x86-64
+  tiers.
 
 ## 4. Phase-close sweep parent commit SHAs
 
