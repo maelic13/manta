@@ -136,15 +136,15 @@ class CheckRulesTests(unittest.TestCase):
             },
         )
 
-        hits_legacy_docs = dict(
+        hits_docs = dict(
             check_rules.triggered_modules(
-                modules, ["REQUIREMENTS.md", "ARCHITECTURE.md"]
+                modules, ["docs/DESIGN.md", "docs/PLAN.md"]
             )
         )
-        self.assertEqual(set(hits_legacy_docs), {"docs/rules/documents.md"})
+        self.assertEqual(set(hits_docs), {"docs/rules/documents.md"})
         self.assertEqual(
-            hits_legacy_docs["docs/rules/documents.md"],
-            ["ARCHITECTURE.md", "REQUIREMENTS.md"],
+            hits_docs["docs/rules/documents.md"],
+            ["docs/DESIGN.md", "docs/PLAN.md"],
         )
 
         hits_spsa_cfg = dict(
@@ -156,13 +156,17 @@ class CheckRulesTests(unittest.TestCase):
         )
 
         hits_exp = dict(
-            check_rules.triggered_modules(modules, ["EXPERIMENTS.md", "tools/colosseum.py"])
+            check_rules.triggered_modules(
+                modules,
+                ["docs/EXPERIMENTS.md", "docs/experiments/MAN-S99.md", "tools/colosseum.py"],
+            )
         )
         self.assertEqual(
             set(hits_exp),
             {
                 "docs/rules/measurement.md",
                 "docs/rules/gating.md",
+                "docs/rules/documents.md",
                 "docs/rules/evidence.md",
             },
         )
