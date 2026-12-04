@@ -1,0 +1,11 @@
+# Rating gauntlet against a fixed field under Manta's zero-adjudication policy.
+
+extend = "common.toml"
+command = ["tournament", "run"]
+
+[options]
+concurrency = 14
+
+base-ms = 3000
+increment-ms = 30
+margin-ms = 20

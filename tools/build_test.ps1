@@ -47,9 +47,9 @@
     Expose tune-only parameter registries for SPSA binaries.
 
 .PARAMETER BenchDepth
-    Depth for the verification bench. Default 6, the depth every recorded
-    fingerprint names (plain `bench` searches to depth 13). Lower it for a quicker smoke test; the node count is only a
-    fingerprint, so any depth is fine as long as it is recorded.
+    Depth for the verification bench. Default 13, the authoritative fingerprint
+    depth (`bench 13 1`). Lower it for a quicker local smoke test; the node
+    count is recorded alongside its depth.
 
 .PARAMETER TestEnginesDir
     Destination directory. Default: tools\test_engines
@@ -78,7 +78,7 @@ param(
     [switch]$Pgo,
     [switch]$Tune,
     [switch]$BuildOnly,
-    [int]$BenchDepth = 6,
+    [int]$BenchDepth = 13,
     [string]$TestEnginesDir = "$PSScriptRoot\test_engines",
     [string]$SourceRoot = ""
 )

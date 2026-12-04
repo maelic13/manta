@@ -7,8 +7,10 @@ const search = @import("../search/root.zig");
 pub const version = "manta-search-bench-v1";
 /// Plain `bench` searches this deep, long enough for a stable speed reading.
 pub const default_depth: u16 = 13;
-/// The depth every recorded node-count fingerprint refers to (`bench 6 1`).
-pub const fingerprint_depth: u16 = 6;
+/// The authoritative deterministic node-count fingerprint depth (`bench 13 1`).
+pub const fingerprint_depth: u16 = 13;
+/// Historical depth-6 fingerprint depth retained for archived MAN-S30..S37 ablation tests.
+pub const legacy_depth6_fingerprint_depth: u16 = 6;
 pub const max_repeats: u16 = 16;
 pub const hash_bytes: usize = 16 * 1024 * 1024;
 pub const position_count = positions.len;

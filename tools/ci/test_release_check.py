@@ -8,8 +8,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import release_check
 from release_check import CheckError
 
-README = "Manta 1.2.2 searches `355,879` nodes on every supported system.\n"
-PLAN = "One-thread depth-6 bench is `355,879` nodes.\n"
+README = "Manta 1.2.2 searches `40,577,257` nodes on every supported system.\n"
+PLAN = "One-thread depth-13 bench is `40,577,257` nodes.\n"
 CHANGELOG = (
     "# Changelog\n\n## [Unreleased]\n\n## [1.2.2] - 2026-11-24\n\n"
     "A patch.\n\n### Highlights\n\n- The point.\n\n### Changed\n\n- A detail.\n\n"
@@ -65,7 +65,7 @@ class ReleaseCheckTests(unittest.TestCase):
             root = write_tree(temp)
             notes = root / "notes.md"
             message = release_check.check(root, "v1.2.2", "HEAD", notes)
-            self.assertIn("bench 6 declared 355879", message)
+            self.assertIn("bench 13 declared 40577257", message)
             self.assertEqual(notes.read_text(encoding="utf-8"), NOTES)
 
     def test_each_defect_is_refused(self):
@@ -86,7 +86,7 @@ class ReleaseCheckTests(unittest.TestCase):
                 "v1.2.2",
             ),
             "fingerprint mismatch": (
-                dict(plan="One-thread depth-6 bench is `123,456` nodes.\n"),
+                dict(plan="One-thread depth-13 bench is `123,456` nodes.\n"),
                 "v1.2.2",
             ),
         }
@@ -151,10 +151,10 @@ class ReleaseCheckTests(unittest.TestCase):
             (root / "PLAN.md").unlink()
             (root / "docs").mkdir()
             (root / "docs" / "PLAN.md").write_text(PLAN, encoding="utf-8")
-            self.assertEqual(release_check.declared_fingerprint(root), 355879)
+            self.assertEqual(release_check.declared_fingerprint(root), 40577257)
 
             (root / "PLAN.md").write_text("One-thread depth-6 bench is `999,999` nodes.\n", encoding="utf-8")
-            self.assertEqual(release_check.declared_fingerprint(root), 355879)
+            self.assertEqual(release_check.declared_fingerprint(root), 40577257)
 
 
 if __name__ == "__main__":

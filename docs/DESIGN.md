@@ -137,8 +137,8 @@ flowchart TD
 
 ### Deterministic fingerprint and measurement layers (`src/engine/bench.zig`)
 - Bench contract `manta-search-bench-v1`: `default_depth = 13`,
-  `fingerprint_depth = 6` (`355,879` nodes until `A.4.4` migrates to 40-position
-  `bench 13`), `hash_bytes = 16 MiB`.
+  `fingerprint_depth = 13` (`40,577,257` nodes, EBF `2.832`; legacy depth-6
+  ablation tests retain `legacy_depth6_fingerprint_depth = 6`), `hash_bytes = 16 MiB`.
 - Exact bench parity is a provenance fingerprint, **never** proof of behavioral
   identity (eval activation, terminal checks, time control, and path-dependent
   state can alter play at identical `bench`).

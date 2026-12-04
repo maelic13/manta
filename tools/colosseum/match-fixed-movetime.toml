@@ -1,0 +1,16 @@
+# Fixed-movetime diagnostic match: keeps speed, removes clock management; never promotes.
+
+extend = "common.toml"
+command = ["match"]
+
+[options]
+games = 2000
+concurrency = 14
+
+a-movetime-ms = 100
+a-margin-ms = 20
+b-movetime-ms = 100
+b-margin-ms = 20
+
+a-option = ["Hash=64", "Threads=1"]
+b-option = ["Hash=64", "Threads=1"]

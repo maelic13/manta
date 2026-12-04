@@ -6,7 +6,7 @@
       and `build.zig.zon`); CHANGELOG.md has a dated, non-empty
       `## [X.Y.Z] - YYYY-MM-DD` section opening with a summary and a
       `### Highlights` list; README.md and docs/PLAN.md agree on the declared
-      `bench 6` fingerprint; HEAD is on the release line (see `line`).
+      `bench 13` fingerprint; HEAD is on the release line (see `line`).
       With --notes, the release page's text is written there: the unwrapped
       summary, the unwrapped highlights, and a link to the full CHANGELOG at
       the tag.
@@ -15,7 +15,7 @@
       patch (Z > 0) whose commit descends from the `vX.Y.0` tag on REF: a
       patch cut on a branch from the release while REF holds later work.
   fingerprint
-      Prints the declared `bench 6` node count after checking that README.md
+      Prints the declared `bench 13` node count after checking that README.md
       and docs/PLAN.md agree on it.
   version
       Prints the declared package version after checking that
@@ -37,7 +37,7 @@ VERSION_ZIG = re.compile(r'pub const current = "(\d+\.\d+\.\d+(?:-dev)?)";')
 ZON_VERSION = re.compile(r'\.version = "(\d+\.\d+\.\d+(?:-dev)?)",')
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 README_BENCH = re.compile(r"Manta \d+\.\d+\.\d+ searches `(\d{1,3}(?:,\d{3})*)` nodes")
-PLAN_BENCH = re.compile(r"One-thread depth-6 bench is `(\d{1,3}(?:,\d{3})*)` nodes")
+PLAN_BENCH = re.compile(r"One-thread depth-13 bench is `(\d{1,3}(?:,\d{3})*)` nodes")
 CHANGELOG_URL = "https://github.com/maelic13/manta/blob/{tag}/CHANGELOG.md"
 HIGHLIGHTS = "### Highlights"
 LIST_ITEM = re.compile(r"\s*(?:[-*+]|\d+\.)\s")
@@ -81,7 +81,7 @@ def resolve_plan(root: Path) -> Path:
 
 
 def declared_fingerprint(root: Path) -> int:
-    """Declared bench-6 node count, checked across README.md and docs/PLAN.md (or PLAN.md)."""
+    """Declared bench-13 node count, checked across README.md and docs/PLAN.md (or PLAN.md)."""
     readme = (root / "README.md").read_text(encoding="utf-8")
     readme_matches = README_BENCH.findall(readme)
     if len(readme_matches) != 1:
@@ -95,14 +95,14 @@ def declared_fingerprint(root: Path) -> int:
     plan_matches = PLAN_BENCH.findall(plan)
     if len(plan_matches) != 1:
         raise CheckError(
-            f"{plan_label} must declare one `One-thread depth-6 bench is \\`N\\` nodes` fingerprint "
+            f"{plan_label} must declare one `One-thread depth-13 bench is \\`N\\` nodes` fingerprint "
             f"(found {len(plan_matches)})"
         )
     readme_nodes = int(readme_matches[0].replace(",", ""))
     plan_nodes = int(plan_matches[0].replace(",", ""))
     if readme_nodes != plan_nodes:
         raise CheckError(
-            f"README.md declares bench-6 {readme_nodes}, but {plan_label} declares {plan_nodes}"
+            f"README.md declares bench-13 {readme_nodes}, but {plan_label} declares {plan_nodes}"
         )
     return readme_nodes
 
@@ -234,7 +234,7 @@ def check(root: Path, tag: str, base: str, notes: Path | None) -> str:
         notes.write_text(page, encoding="utf-8")
     return (
         f"release check {tag}: both version sources read {version}, CHANGELOG section "
-        f"dated with highlights, bench 6 declared {nodes}, {where}"
+        f"dated with highlights, bench 13 declared {nodes}, {where}"
     )
 
 

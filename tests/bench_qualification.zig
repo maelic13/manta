@@ -125,7 +125,7 @@ test "optimized safety and production modes preserve the accepted MAN-S36 finger
     // and the prospectively frozen candidate report; do not relabel MAN-S30.
     const report = bench.runWithFeatures(
         .{},
-        .{ .depth = bench.fingerprint_depth },
+        .{ .depth = bench.legacy_depth6_fingerprint_depth },
         &clock,
         &control,
         &thread,
@@ -140,6 +140,31 @@ test "optimized safety and production modes preserve the accepted MAN-S36 finger
     // `355,879`. It is a diagnostic tree-shape contract, not the evidence that
     // promoted any of them.
     try std.testing.expectEqual(@as(u64, 355_879), report.fingerprint_nodes);
+}
+
+test "optimized safety and production modes preserve the accepted bench 13 fingerprint" {
+    if (builtin.mode == .debug) return;
+    var hash = try manta.engine.runtime.HashResource.init(
+        std.testing.allocator,
+        bench.hash_bytes / (1024 * 1024),
+    );
+    defer hash.deinit(std.testing.allocator);
+    var thread = manta.search.types.ThreadState.init();
+    var ordering: manta.search.ordering.State = .{};
+    var control: manta.search.types.NeverStop = .{};
+    var clock = IncrementingClock{};
+    const report = bench.runWithFeatures(
+        .{},
+        .{ .depth = bench.fingerprint_depth },
+        &clock,
+        &control,
+        &thread,
+        &hash.table,
+        &ordering,
+    );
+    try std.testing.expect(!report.cancelled and !report.failed);
+    try std.testing.expectEqual(@as(u64, 40_577_257), report.fingerprint_nodes);
+    try std.testing.expectEqual(@as(u64, 2_832), report.geomean_ebf_milli);
 }
 
 test "disabling the MAN-S36 core reconstructs the superseded MAN-S35 tree" {
@@ -168,7 +193,7 @@ test "disabling the MAN-S36 core reconstructs the superseded MAN-S35 tree" {
             .settled_mate_stop = false,
             .pv_table_refusal = false,
         },
-        .{ .depth = bench.fingerprint_depth },
+        .{ .depth = bench.legacy_depth6_fingerprint_depth },
         &clock,
         &control,
         &thread,
@@ -192,7 +217,7 @@ test "archived depth-authority cluster reproduces the MAN-S21 fingerprint" {
     var clock = IncrementingClock{};
     const report = runArchived(
         .{ .depth_authority_sync = true },
-        .{ .depth = bench.fingerprint_depth },
+        .{ .depth = bench.legacy_depth6_fingerprint_depth },
         &clock,
         &control,
         &thread,
@@ -229,7 +254,7 @@ test "default-off candidate heads build and search" {
         var clock = IncrementingClock{};
         const report = runArchived(
             candidate[0],
-            .{ .depth = bench.fingerprint_depth },
+            .{ .depth = bench.legacy_depth6_fingerprint_depth },
             &clock,
             &control,
             &thread,
@@ -266,7 +291,7 @@ test "disabling MAN-S30 staging reconstructs the archived MAN-S29 fingerprint" {
             .settled_mate_stop = false,
             .pv_table_refusal = false,
         },
-        .{ .depth = bench.fingerprint_depth },
+        .{ .depth = bench.legacy_depth6_fingerprint_depth },
         &clock,
         &control,
         &thread,
@@ -302,7 +327,7 @@ test "disabling MAN-S35 mate windows reconstructs the superseded MAN-S34 tree" {
             .settled_mate_stop = false,
             .pv_table_refusal = false,
         },
-        .{ .depth = bench.fingerprint_depth },
+        .{ .depth = bench.legacy_depth6_fingerprint_depth },
         &clock,
         &control,
         &thread,
@@ -340,7 +365,7 @@ test "MAN-S33 singular exclusion horizon builds on the current production head" 
             .settled_mate_stop = false,
             .pv_table_refusal = false,
         },
-        .{ .depth = bench.fingerprint_depth },
+        .{ .depth = bench.legacy_depth6_fingerprint_depth },
         &clock,
         &control,
         &thread,
@@ -378,7 +403,7 @@ test "MAN-R02 stability aspiration builds on the MAN-S29 picker it was qualified
             .settled_mate_stop = false,
             .pv_table_refusal = false,
         },
-        .{ .depth = bench.fingerprint_depth },
+        .{ .depth = bench.legacy_depth6_fingerprint_depth },
         &clock,
         &control,
         &thread,
@@ -402,7 +427,7 @@ test "archived main-selectivity cluster reproduces the rejected MAN-S20 fingerpr
     var clock = IncrementingClock{};
     const report = runArchived(
         .{ .depth_authority_sync = false, .main_selectivity_sync = true },
-        .{ .depth = bench.fingerprint_depth },
+        .{ .depth = bench.legacy_depth6_fingerprint_depth },
         &clock,
         &control,
         &thread,
@@ -426,7 +451,7 @@ test "evaluation qsearch cluster switch restores the accepted MAN-S17 fingerprin
     var clock = IncrementingClock{};
     const report = runArchived(
         .{ .depth_authority_sync = false, .main_selectivity_sync = false, .eval_qsearch_sync = false },
-        .{ .depth = bench.fingerprint_depth },
+        .{ .depth = bench.legacy_depth6_fingerprint_depth },
         &clock,
         &control,
         &thread,
@@ -450,7 +475,7 @@ test "rejected MAN-S18 switch retains its qualified diagnostic fingerprint" {
     var clock = IncrementingClock{};
     const report = runArchived(
         .{ .depth_authority_sync = false, .main_selectivity_sync = false, .eval_qsearch_sync = false, .lmr_synchronization = true },
-        .{ .depth = bench.fingerprint_depth },
+        .{ .depth = bench.legacy_depth6_fingerprint_depth },
         &clock,
         &control,
         &thread,
@@ -474,7 +499,7 @@ test "continuation-history switch restores the accepted MAN-S15 fingerprint" {
     var clock = IncrementingClock{};
     const report = runArchived(
         .{ .depth_authority_sync = false, .main_selectivity_sync = false, .eval_qsearch_sync = false, .lmr_synchronization = false, .continuation_history = false },
-        .{ .depth = bench.fingerprint_depth },
+        .{ .depth = bench.legacy_depth6_fingerprint_depth },
         &clock,
         &control,
         &thread,
@@ -498,7 +523,7 @@ test "capture-history switch preserves the rejected MAN-S16 fingerprint" {
     var clock = IncrementingClock{};
     const report = runArchived(
         .{ .depth_authority_sync = false, .main_selectivity_sync = false, .eval_qsearch_sync = false, .lmr_synchronization = false, .capture_history = true, .continuation_history = false },
-        .{ .depth = bench.fingerprint_depth },
+        .{ .depth = bench.legacy_depth6_fingerprint_depth },
         &clock,
         &control,
         &thread,
@@ -522,7 +547,7 @@ test "dynamic LMR switch restores the accepted MAN-S13 fingerprint" {
     var clock = IncrementingClock{};
     const report = runArchived(
         .{ .depth_authority_sync = false, .main_selectivity_sync = false, .eval_qsearch_sync = false, .lmr_synchronization = false, .capture_history = false, .dynamic_lmr = false, .continuation_history = false },
-        .{ .depth = bench.fingerprint_depth },
+        .{ .depth = bench.legacy_depth6_fingerprint_depth },
         &clock,
         &control,
         &thread,
@@ -546,7 +571,7 @@ test "LMR reply-feedback switch reproduces the archived MAN-S14 candidate finger
     var clock = IncrementingClock{};
     const report = runArchived(
         .{ .depth_authority_sync = false, .main_selectivity_sync = false, .eval_qsearch_sync = false, .lmr_synchronization = false, .capture_history = false, .dynamic_lmr = false, .continuation_history = false, .lmr_reply_feedback = true },
-        .{ .depth = bench.fingerprint_depth },
+        .{ .depth = bench.legacy_depth6_fingerprint_depth },
         &clock,
         &control,
         &thread,
@@ -570,7 +595,7 @@ test "contextual-history switch restores the accepted MAN-S12 fingerprint" {
     var clock = IncrementingClock{};
     const report = runArchived(
         .{ .depth_authority_sync = false, .main_selectivity_sync = false, .eval_qsearch_sync = false, .lmr_synchronization = false, .capture_history = false, .dynamic_lmr = false, .contextual_history = false },
-        .{ .depth = bench.fingerprint_depth },
+        .{ .depth = bench.legacy_depth6_fingerprint_depth },
         &clock,
         &control,
         &thread,
@@ -605,7 +630,7 @@ test "depth-authority family switch restores the accepted MAN-S07 fingerprint" {
             .probcut = false,
             .contextual_history = false,
         },
-        .{ .depth = bench.fingerprint_depth },
+        .{ .depth = bench.legacy_depth6_fingerprint_depth },
         &clock,
         &control,
         &thread,
@@ -639,7 +664,7 @@ test "ProbCut switch restores the accepted MAN-S11 fingerprint" {
             .probcut = false,
             .contextual_history = false,
         },
-        .{ .depth = bench.fingerprint_depth },
+        .{ .depth = bench.legacy_depth6_fingerprint_depth },
         &clock,
         &control,
         &thread,
@@ -675,7 +700,7 @@ test "shallow-selectivity family switch restores the accepted MAN-S10 fingerprin
             .probcut = false,
             .contextual_history = false,
         },
-        .{ .depth = bench.fingerprint_depth },
+        .{ .depth = bench.legacy_depth6_fingerprint_depth },
         &clock,
         &control,
         &thread,
@@ -710,7 +735,7 @@ test "parked razoring component retains its own qualified diagnostic fingerprint
             .probcut = false,
             .contextual_history = false,
         },
-        .{ .depth = bench.fingerprint_depth },
+        .{ .depth = bench.legacy_depth6_fingerprint_depth },
         &clock,
         &control,
         &thread,
@@ -748,7 +773,7 @@ test "search-context switch preserves the accepted MAN-S07 fingerprint" {
             .probcut = false,
             .contextual_history = false,
         },
-        .{ .depth = bench.fingerprint_depth },
+        .{ .depth = bench.legacy_depth6_fingerprint_depth },
         &clock,
         &control,
         &thread,
@@ -788,7 +813,7 @@ test "parked MAN-S08 switch retains its qualified diagnostic fingerprint" {
             .probcut = false,
             .contextual_history = false,
         },
-        .{ .depth = bench.fingerprint_depth },
+        .{ .depth = bench.legacy_depth6_fingerprint_depth },
         &clock,
         &control,
         &thread,
@@ -826,7 +851,7 @@ test "qsearch SEE switch restores the accepted MAN-S04 fingerprint" {
             .probcut = false,
             .contextual_history = false,
         },
-        .{ .depth = bench.fingerprint_depth },
+        .{ .depth = bench.legacy_depth6_fingerprint_depth },
         &clock,
         &control,
         &thread,
@@ -866,7 +891,7 @@ test "rejected MAN-S06 switches retain their qualified diagnostic fingerprint" {
             .probcut = false,
             .contextual_history = false,
         },
-        .{ .depth = bench.fingerprint_depth },
+        .{ .depth = bench.legacy_depth6_fingerprint_depth },
         &clock,
         &control,
         &thread,
