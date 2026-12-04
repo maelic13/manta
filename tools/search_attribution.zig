@@ -16,7 +16,6 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const manta = @import("manta");
-const search_build_options = @import("search_build_options");
 
 const chess = manta.chess;
 const search = manta.search;
@@ -177,23 +176,7 @@ fn measure(
     var counters: search.diagnostics.Counters = .{};
     const started_ns = clock.nowNs();
     const result = search.baseline.runWithFeatures(
-        .{
-            .correction_history = search_build_options.correction_history,
-            .aspiration = search_build_options.stability_aspiration,
-            .live_history_staging = search_build_options.live_history_staging,
-            .nonroot_check_extension = search_build_options.nonroot_check_extension,
-            .mate_windows = search_build_options.mate_windows,
-            .selective_core = search_build_options.selective_core,
-            .core_history = search_build_options.core_history,
-            .core_lmr = search_build_options.core_lmr,
-            .core_move_pruning = search_build_options.core_move_pruning,
-            .core_node_pruning = search_build_options.core_node_pruning,
-            .core_aspiration = search_build_options.core_aspiration,
-            .core_qs_checks = search_build_options.core_qs_checks,
-            .singular_exclusion_horizon = search_build_options.singular_exclusion_horizon,
-            .pv_table_refusal = search_build_options.pv_table_refusal,
-            .qsearch_tactical_generation = search_build_options.qsearch_tactical_generation,
-        },
+        .{},
         &position,
         harness.binding(),
         .{ .depth = depth },

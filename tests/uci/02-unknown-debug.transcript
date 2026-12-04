@@ -1,6 +1,6 @@
 # Unknown commands are explained, ignored, and never make the shell unresponsive.
 @phase 1.2
-> Manta {{VERSION}} by Miloslav Macurek
+> Manta {{VERSION}} by Miloslav Macurek ({{BUILD_INFO}})
 < frobnicate payload
 > info string unknown command "frobnicate" ignored
 < isready
@@ -23,7 +23,7 @@
 
 # Oversized input is drained as one rejection and cannot prefix the next command.
 @phase 1.2
-> Manta {{VERSION}} by Miloslav Macurek
+> Manta {{VERSION}} by Miloslav Macurek ({{BUILD_INFO}})
 ! send-oversized-line
 > info string invalid input: line exceeds 65536 bytes
 < isready

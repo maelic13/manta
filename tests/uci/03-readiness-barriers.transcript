@@ -1,6 +1,6 @@
 # isready is prompt during search but acknowledges an earlier ordered barrier.
 @phase 4.2
-> Manta {{VERSION}} by Miloslav Macurek
+> Manta {{VERSION}} by Miloslav Macurek ({{BUILD_INFO}})
 < ucinewgame
 < isready
 > readyok

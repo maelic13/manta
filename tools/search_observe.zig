@@ -1,7 +1,6 @@
 //! Deterministic fixed-depth search-observation report; never a strength gate.
 const std = @import("std");
 const manta = @import("manta");
-const search_build_options = @import("search_build_options");
 
 const chess = manta.chess;
 const search = manta.search;
@@ -63,23 +62,7 @@ fn observe(
     var control: search.types.NeverStop = .{};
     var counters: search.diagnostics.Counters = .{};
     const result = search.baseline.runWithFeatures(
-        .{
-            .correction_history = search_build_options.correction_history,
-            .aspiration = search_build_options.stability_aspiration,
-            .live_history_staging = search_build_options.live_history_staging,
-            .nonroot_check_extension = search_build_options.nonroot_check_extension,
-            .mate_windows = search_build_options.mate_windows,
-            .selective_core = search_build_options.selective_core,
-            .core_history = search_build_options.core_history,
-            .core_lmr = search_build_options.core_lmr,
-            .core_move_pruning = search_build_options.core_move_pruning,
-            .core_node_pruning = search_build_options.core_node_pruning,
-            .core_aspiration = search_build_options.core_aspiration,
-            .core_qs_checks = search_build_options.core_qs_checks,
-            .singular_exclusion_horizon = search_build_options.singular_exclusion_horizon,
-            .pv_table_refusal = search_build_options.pv_table_refusal,
-            .qsearch_tactical_generation = search_build_options.qsearch_tactical_generation,
-        },
+        .{},
         &position,
         harness.binding(),
         .{ .depth = case.depth },
@@ -116,16 +99,8 @@ fn validate(
         return error.NodeTypeAccounting;
     if (counters.searched_main_moves + counters.searched_quiescence_moves != sum(counters.searched_by_source))
         return error.MoveSourceAccounting;
-    if (comptime search_build_options.live_history_staging) {
-        if (counters.live_history_quiet_stages > counters.live_history_staged_nodes)
-            return error.LiveHistoryStageAccounting;
-    } else if (counters.live_history_staged_nodes != 0 or
-        counters.live_history_tacticals_generated != 0 or
-        counters.live_history_quiet_stages != 0 or
-        counters.live_history_quiets_generated != 0)
-    {
+    if (counters.live_history_quiet_stages > counters.live_history_staged_nodes)
         return error.LiveHistoryStageAccounting;
-    }
     if (counters.main_cutoffs + counters.quiescence_cutoffs != sum(counters.fail_high_by_index) or
         counters.main_cutoffs + counters.quiescence_cutoffs != sum(counters.cutoffs_by_source))
     {
@@ -342,23 +317,7 @@ fn compareDisabled(
     var control: search.types.NeverStop = .{};
     var disabled: search.diagnostics.Disabled = .{};
     const result = search.baseline.runWithFeatures(
-        .{
-            .correction_history = search_build_options.correction_history,
-            .aspiration = search_build_options.stability_aspiration,
-            .live_history_staging = search_build_options.live_history_staging,
-            .nonroot_check_extension = search_build_options.nonroot_check_extension,
-            .mate_windows = search_build_options.mate_windows,
-            .selective_core = search_build_options.selective_core,
-            .core_history = search_build_options.core_history,
-            .core_lmr = search_build_options.core_lmr,
-            .core_move_pruning = search_build_options.core_move_pruning,
-            .core_node_pruning = search_build_options.core_node_pruning,
-            .core_aspiration = search_build_options.core_aspiration,
-            .core_qs_checks = search_build_options.core_qs_checks,
-            .singular_exclusion_horizon = search_build_options.singular_exclusion_horizon,
-            .pv_table_refusal = search_build_options.pv_table_refusal,
-            .qsearch_tactical_generation = search_build_options.qsearch_tactical_generation,
-        },
+        .{},
         &position,
         harness.binding(),
         .{ .depth = case.depth },
@@ -672,7 +631,7 @@ test "fixed observation suite has complete behavior-neutral accounting" {
     // `-Dselective-core=false`; the core's own accounting is asserted by the
     // substrate tests. Re-deriving these expectations for the core is review
     // work, and weakening them here would only hide that it has not been done.
-    if (search_build_options.selective_core) return error.SkipZigTest;
+    if (comptime (search.types.Features{}).selective_core) return error.SkipZigTest;
     var hash = try manta.engine.runtime.HashResource.init(std.testing.allocator, 1);
     defer hash.deinit(std.testing.allocator);
     var thread = search.types.ThreadState.init();
@@ -809,8 +768,5 @@ test "fixed observation suite has complete behavior-neutral accounting" {
     try std.testing.expectEqual(@as(u64, 0), capture_exact);
     try std.testing.expectEqual(@as(u64, 0), capture_cutoff);
     for (expectations) |count| try std.testing.expect(count != 0);
-    if (search_build_options.stability_aspiration)
-        try std.testing.expect(aspiration_searches != 0)
-    else
-        try std.testing.expectEqual(@as(u64, 0), aspiration_searches);
+    try std.testing.expectEqual(@as(u64, 0), aspiration_searches);
 }

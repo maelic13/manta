@@ -1,6 +1,5 @@
 //! Controller-owned search workers, immutable jobs, and joined lifecycle.
 const std = @import("std");
-const search_build_options = @import("search_build_options");
 const chess = @import("../chess/root.zig");
 const eval = @import("../eval/root.zig");
 const search = @import("../search/root.zig");
@@ -630,11 +629,7 @@ fn runJob(active: *Active) void {
                 .clock => maybe_budget,
                 .movetime_ms => null,
             } else null;
-            const timing = time.Control(
-                Clock,
-                search_build_options.root_confidence_time,
-                search_build_options.integrated_time,
-            ){
+            const timing = time.Control(Clock, false, true){
                 .clock = &clock,
                 .cancel_epoch = active.cancel_epoch,
                 .ponderhit_epoch = active.ponderhit_epoch,
@@ -657,11 +652,7 @@ fn runJob(active: *Active) void {
                     null,
             };
             if (active.helper_count == 0) {
-                const Control = SearchControl(
-                    Clock,
-                    search_build_options.root_confidence_time,
-                    search_build_options.integrated_time,
-                );
+                const Control = SearchControl(Clock, false, true);
                 var control = Control{ .active = active, .timing = timing };
                 const result = executeSearch(
                     active,
@@ -676,11 +667,7 @@ fn runJob(active: *Active) void {
                 active.time_telemetry = control.timing.telemetry();
                 active.completion = .{ .normal = result };
             } else {
-                const Control = SmpMainControl(
-                    Clock,
-                    search_build_options.root_confidence_time,
-                    search_build_options.integrated_time,
-                );
+                const Control = SmpMainControl(Clock, false, true);
                 var control = Control{
                     .main = .{ .active = active, .timing = timing },
                     .node_limit = spec.limits.nodes,
@@ -694,13 +681,10 @@ fn runJob(active: *Active) void {
                     &control,
                     .{ .advance_table_generation = false },
                 );
-                const final_smp: time.SmpEvidence = if (comptime search_build_options.integrated_time)
-                    .{
-                        .helper_instability_events = active.helper_instability_events.swap(0, .acq_rel),
-                        .helper_count = @intCast(active.helper_count),
-                    }
-                else
-                    .{};
+                const final_smp: time.SmpEvidence = .{
+                    .helper_instability_events = active.helper_instability_events.swap(0, .acq_rel),
+                    .helper_count = @intCast(active.helper_count),
+                };
                 control.main.timing.finish(result.termination, final_smp);
                 active.time_telemetry = control.main.timing.telemetry();
                 active.completion = .{ .normal = result };
@@ -752,11 +736,7 @@ fn runHelper(active: *Active, helper: *Helper) void {
         .clock => maybe_budget,
         .movetime_ms => null,
     } else null;
-    const Control = HelperSearchControl(
-        Clock,
-        search_build_options.root_confidence_time,
-        search_build_options.integrated_time,
-    );
+    const Control = HelperSearchControl(Clock, false, true);
     var control = Control{
         .active = active,
         .node_limit = spec.limits.nodes,
@@ -813,24 +793,7 @@ fn executeSearch(
     const Binding = eval.contract.Binding(eval.hce.Hce, eval.trace.Disabled);
     const binding = Binding{ .evaluator = &evaluator, .state = &evaluator_state, .sink = &sink };
     var observer: search.diagnostics.Disabled = .{};
-    const features: search.types.Features = .{
-        .correction_history = search_build_options.correction_history,
-        .aspiration = search_build_options.stability_aspiration,
-        .live_history_staging = search_build_options.live_history_staging,
-        .nonroot_check_extension = search_build_options.nonroot_check_extension,
-        .mate_windows = search_build_options.mate_windows,
-        .selective_core = search_build_options.selective_core,
-        .core_history = search_build_options.core_history,
-        .core_lmr = search_build_options.core_lmr,
-        .core_move_pruning = search_build_options.core_move_pruning,
-        .core_node_pruning = search_build_options.core_node_pruning,
-        .core_aspiration = search_build_options.core_aspiration,
-        .core_qs_checks = search_build_options.core_qs_checks,
-        .singular_exclusion_horizon = search_build_options.singular_exclusion_horizon,
-        .pv_table_refusal = search_build_options.pv_table_refusal,
-        .qsearch_tactical_generation = search_build_options.qsearch_tactical_generation,
-        .search_evidence_observation = search_build_options.search_evidence_observation,
-    };
+    const features: search.types.Features = .{};
     if (execution) |worker_execution| return search.baseline.runRestrictedWorkerWithTablebaseAndParams(
         features,
         position,

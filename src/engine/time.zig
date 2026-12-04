@@ -22,16 +22,15 @@ const maximum_reserve_share_permille: u64 = 250;
 const maximum_dynamic_factor: u64 = 2200;
 const ponder_credit_permille: u64 = 750;
 
-pub const tune_enabled = search_build_options.tune and search_build_options.integrated_time;
+pub const tune_enabled = search_build_options.tune;
 
-// Production consumes the sole nearest-integer bake of MAN-T04's complete
-// theta. The explicit integrated-time-off arm reconstructs the pre-fit policy.
-const horizon_scale_default = if (search_build_options.integrated_time) 1034 else 1000;
-const increment_credit_default = if (search_build_options.integrated_time) 957 else 1000;
-const maximum_ratio_default = if (search_build_options.integrated_time) 4291 else 4000;
-const stability_response_default = if (search_build_options.integrated_time) 1036 else 1000;
-const score_response_default = if (search_build_options.integrated_time) 1049 else 1000;
-const effort_response_default = if (search_build_options.integrated_time) 1046 else 1000;
+// Production consumes the sole nearest-integer bake of MAN-T04's complete theta.
+const horizon_scale_default = 1034;
+const increment_credit_default = 957;
+const maximum_ratio_default = 4291;
+const stability_response_default = 1036;
+const score_response_default = 1049;
+const effort_response_default = 1046;
 
 pub const ParamId = enum {
     horizon_scale,
@@ -666,10 +665,7 @@ test "movetime and clock budgets preserve overhead and hard ordering" {
     // The 1.1.1 reserve binds here: ten moves share one second, so one of them
     // may not take half of it. The fitted ratio still sets the ceiling
     // whenever the clock is long relative to a move's share.
-    const expected_clock: Budget = if (search_build_options.integrated_time)
-        .{ .optimum_ms = 117, .maximum_ms = 270 }
-    else
-        .{ .optimum_ms = 118, .maximum_ms = 271 };
+    const expected_clock: Budget = .{ .optimum_ms = 117, .maximum_ms = 270 };
     try std.testing.expectEqual(expected_clock, clock);
     try std.testing.expect(clock.maximum_ms <= 990);
 }
@@ -698,17 +694,14 @@ test "time parameter registry is complete bounded and default exact" {
 test "integrated-time policy is the sole rounded MAN-T04 bake" {
     // SCORE-030: the compile-time candidate owns the completed SPSA theta;
     // disabling it reconstructs the exact untuned policy for the game gate.
-    const expected: Params = if (search_build_options.integrated_time)
-        .{
-            .horizon_scale = 1034,
-            .increment_credit = 957,
-            .maximum_ratio = 4291,
-            .stability_response = 1036,
-            .score_response = 1049,
-            .effort_response = 1046,
-        }
-    else
-        .{};
+    const expected: Params = .{
+        .horizon_scale = 1034,
+        .increment_credit = 957,
+        .maximum_ratio = 4291,
+        .stability_response = 1036,
+        .score_response = 1049,
+        .effort_response = 1046,
+    };
     try std.testing.expectEqual(expected, Params{});
 }
 
@@ -1133,9 +1126,9 @@ test "integrated telemetry exposes bounded factors and completed stop reason" {
     }));
     control.finish(.depth_limit, .{ .helper_count = 3 });
     const snapshot = control.telemetry().?;
-    const expected_stability: u64 = if (search_build_options.integrated_time) 1310 else 1300;
-    const expected_score: u64 = if (search_build_options.integrated_time) 1419 else 1400;
-    const expected_effort: u64 = if (search_build_options.integrated_time) 1156 else 1150;
+    const expected_stability: u64 = 1310;
+    const expected_score: u64 = 1419;
+    const expected_effort: u64 = 1156;
     try std.testing.expectEqual(expected_stability, snapshot.factors.stability_permille);
     try std.testing.expectEqual(expected_score, snapshot.factors.score_permille);
     try std.testing.expectEqual(expected_effort, snapshot.factors.effort_permille);

@@ -1,6 +1,6 @@
 # Integrated clock allocation is invariant across the qualified 1/2/4/8-worker pool.
 @phase 6.3
-> Manta {{VERSION}} by Miloslav Macurek
+> Manta {{VERSION}} by Miloslav Macurek ({{BUILD_INFO}})
 < setoption name Threads value 1
 < position startpos
 < go wtime 10000 btime 10000 depth 4

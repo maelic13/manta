@@ -3,7 +3,7 @@
 # line that opens the report precedes the first row rather than following the
 # last one.
 @phase 4.3
-> Manta {{VERSION}} by Miloslav Macurek
+> Manta {{VERSION}} by Miloslav Macurek ({{BUILD_INFO}})
 < setoption name Hash value 1
 < bench 1 1
 > {{EMPTY}}
@@ -28,7 +28,7 @@
 
 # Multiple repeats omit per-position detail and preserve run-one identity.
 @phase 4.3
-> Manta {{VERSION}} by Miloslav Macurek
+> Manta {{VERSION}} by Miloslav Macurek ({{BUILD_INFO}})
 < bench 1 2
 > {{EMPTY}}
 > run 1/2  nodes {{U64}}  time {{U64}}ms  nps {{U64}}
@@ -50,7 +50,7 @@
 # A single-pass bench streams one row per completed position, so the cancelled
 # line may be preceded by any number of rows depending on when the stop lands.
 @phase 4.3
-> Manta {{VERSION}} by Miloslav Macurek
+> Manta {{VERSION}} by Miloslav Macurek ({{BUILD_INFO}})
 < bench 6 1
 < stop
 > info string bench cancelled run 1/1 positions {{U64}}/40 nodes {{U64}}

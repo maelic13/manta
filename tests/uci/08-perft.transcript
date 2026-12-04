@@ -1,6 +1,6 @@
 # Perft is a separate diagnostic mode with sorted root records and no bestmove.
 @phase 4.2
-> Manta {{VERSION}} by Miloslav Macurek
+> Manta {{VERSION}} by Miloslav Macurek ({{BUILD_INFO}})
 < position startpos
 < go perft 1
 > info string perft move a2a3 nodes 1

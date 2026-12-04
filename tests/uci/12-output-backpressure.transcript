@@ -1,6 +1,6 @@
 # A blocked presenter cannot prevent urgent shutdown.
 @phase 1.2
-> Manta {{VERSION}} by Miloslav Macurek
+> Manta {{VERSION}} by Miloslav Macurek ({{BUILD_INFO}})
 ! block-stdout
 < frobnicate
 < quit
@@ -8,7 +8,7 @@
 ---
 # Search progress is droppable, but a completed search must survive a slow reader.
 @phase 6.3
-> Manta {{VERSION}} by Miloslav Macurek
+> Manta {{VERSION}} by Miloslav Macurek ({{BUILD_INFO}})
 ! block-stdout
 < position startpos
 < go movetime 150
@@ -26,7 +26,7 @@
 # Streamed bench rows are required lines, so forty short reports exceed the pipe and the queue on
 # every supported platform while the command mailbox never fills.
 @phase 6.3
-> Manta {{VERSION}} by Miloslav Macurek
+> Manta {{VERSION}} by Miloslav Macurek ({{BUILD_INFO}})
 ! block-stdout
 < bench 1
 ! sleep 25ms

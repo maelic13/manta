@@ -182,6 +182,7 @@ fn validatePlaceholders(line: []const u8) ParseError!void {
         const placeholder = line[start .. end + 2];
         const allowed = [_][]const u8{
             "{{VERSION}}",
+            "{{BUILD_INFO}}",
             "{{OPTION_DECLARATIONS}}",
             "{{U64}}",
             "{{I64}}",

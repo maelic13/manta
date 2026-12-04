@@ -144,6 +144,35 @@ pub fn artifactName(
     );
 }
 
+/// Format the startup-banner details (`<tier>, <kinds>`).
+/// This string appears on the startup banner and never in UCI `id name`.
+pub fn buildInfo(
+    allocator: std.mem.Allocator,
+    configuration: Configuration,
+    optimize: std.lang.Optimize,
+    tune: bool,
+) std.mem.Allocator.Error![]u8 {
+    var out: std.ArrayList(u8) = .empty;
+    errdefer out.deinit(allocator);
+
+    try out.appendSlice(allocator, configuration.profile.tag());
+    try out.appendSlice(allocator, ", ");
+    try out.appendSlice(allocator, switch (configuration.mode) {
+        .native => "native",
+        .portable => "portable",
+    });
+    switch (optimize) {
+        .fast => {},
+        .debug => try out.appendSlice(allocator, ", debug"),
+        .safe => try out.appendSlice(allocator, ", release-safe"),
+        .small => try out.appendSlice(allocator, ", release-small"),
+    }
+    if (configuration.pgo) try out.appendSlice(allocator, ", pgo");
+    if (tune) try out.appendSlice(allocator, ", tune");
+
+    return out.toOwnedSlice(allocator);
+}
+
 fn validVersion(version: []const u8) bool {
     if (version.len == 0) return false;
     for (version) |character| {
@@ -265,4 +294,33 @@ test "artifact versions reject path syntax" {
             .fast,
         ),
     );
+}
+
+test "build info lists tier and non-default build kinds for the startup banner" {
+    const portable = try buildInfo(
+        std.testing.allocator,
+        .{ .mode = .portable, .profile = .x86_64, .pgo = false },
+        .fast,
+        false,
+    );
+    defer std.testing.allocator.free(portable);
+    try std.testing.expectEqualStrings("x86-64, portable", portable);
+
+    const debug_tune = try buildInfo(
+        std.testing.allocator,
+        .{ .mode = .native, .profile = .arm64, .pgo = false },
+        .debug,
+        true,
+    );
+    defer std.testing.allocator.free(debug_tune);
+    try std.testing.expectEqualStrings("arm64, native, debug, tune", debug_tune);
+
+    const safe_pgo = try buildInfo(
+        std.testing.allocator,
+        .{ .mode = .portable, .profile = .pext, .pgo = true },
+        .safe,
+        false,
+    );
+    defer std.testing.allocator.free(safe_pgo);
+    try std.testing.expectEqualStrings("pext, portable, release-safe, pgo", safe_pgo);
 }
