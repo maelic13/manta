@@ -1,0 +1,71 @@
+# Manta experiment ledger
+
+Compact decision index for tuning, playing-strength, and performance evidence.
+Per-experiment registrations live in `docs/experiments/MAN-<area><N>.md`;
+templates and registration/freeze procedures live in [PROCESS.md](PROCESS.md).
+Full v1 (`0`–`6.5`) run prose is preserved in Git at `git show 986b658:EXPERIMENTS.md`.
+
+## 1. Evidence and zero-adjudication boundary
+
+- Register every candidate, baseline, hypothesis, setup, seed, bounds, cap,
+  stop rule, and verbatim command **before** building or running games.
+- Only a clean H1 SPRT promotes a prospectively registered candidate (`H0`
+  rejects; a cap stop or maintainer stop is unresolved and never promotes).
+- Measured games end **only by the rules of chess**: ADR-0071 (`natural-v1`)
+  removed resignation, draw-count, and move-cap adjudication on `2026-09-12`.
+  Results across operational-boundary changes are **not comparable** without an
+  identical-binary null calibration (executed under Colosseum setup in `A.4.1`).
+
+## 2. Active Phase A–I experiment index
+
+| ID | Leaf | Summary | Disposition |
+|---|---|---|---|
+| — | — | *(No Phase A–I experiments registered yet)* | — |
+
+## 3. Manta 1 production baseline (`v1.2.2`, `986b658`)
+
+| Area | Baseline state | Evidence |
+|---|---|---|
+| Classical evaluation | `MAN-E19` fitted structural HCE | H1 over prior evaluator after 1,932 games (`+50.09 ± 15.49` nElo) |
+| One-thread search | `MAN-S29` complete rounded search fit | H1 over `MAN-S19` after 4,596 games (`+22.49 ± 10.04` nElo) |
+| Clock policy | `MAN-T05` complete rounded time fit | `+24.48 ± 10.52` nElo (4,188 games; accepted by maintainer waiver) |
+| SMP | `MAN-R03` main-authoritative lazy SMP | 4T vs 1T H1 after 194 games (`+187.72 ± 48.89` nElo) |
+| Move ordering | `MAN-S30` live-history staged picker | H1 over `MAN-S29` after 8,752 games (`+13.19 ± 7.28` nElo) |
+| Qsearch generation | `MAN-S34` tactical-only non-check qsearch | H1 over `MAN-S30` after 1,614 games (`+59.77 ± 16.95` nElo) |
+| Mate windows | `MAN-S35` complete non-root window clip | Stopped neutral at 1,998 games (`+4.00 ± 9.32` Elo; maintainer exception) |
+| Selective search | `MAN-S36` coordinated selective-search core | H1 over `MAN-S35` after 670 games (`+108.68 ± 17.86` Elo) |
+| PV verification | `MAN-S37` principal-node TT refusal | Stopped neutral at 2,442 games (`-1.42 ± 10.11` Elo; maintainer retention) |
+| Deterministic identity | One-thread depth-6 bench (`bench 6 1`) | `355,879` nodes (`359,045` before `MAN-S37`; migrating to `bench 13` in `A.4.4`) |
+
+## 4. Cumulative and tuning history (`v1.0.0`–`v1.2.2`)
+
+| ID | Scope and outcome |
+|---|---|
+| `MAN-C01` | Final Phase-5 `MAN-E19`/`MAN-S29` vs Phase-5.0, 1T `3+0.03` `[5,20]`: H1 after 126 games (`+459.61 ± 60.66` nElo) |
+| `MAN-C02` | Final `MAN-T05` 4T vs Phase-5 `MAN-S29` 1T, `3+0.03` `[5,20]`: H1 after 150 games (`+305.51 ± 55.60` nElo) |
+| `MAN-C04` | `1.1.1` vs `1.1.0` (issue #4 + clock reserve), `[-5,0]`: H1 after 3,026 games (`+14.71 ± 8.58` Elo) |
+| `MAN-C05` | `1.2.0` vs `1.1.0` shipping head, `[-5,0]`: H1 after 2,760 games (`+16.38 ± 9.09` Elo) |
+| `MAN-C06` | `1.2.1` vs `1.2.0` (Zig `0.17.0` speed-up), `[3,10]`: H1 after 1,094 games (`+40.52 ± 15.59` Elo) |
+| `MAN-S26`–`MAN-S29` | `MAN-S26` sensitivity pilot (4,096g, not promoted); `MAN-S27` withdrawn; `MAN-S28` 10-coord 64,000g SPSA; `MAN-S29` promoted |
+| `MAN-T01`–`MAN-T05` | `T01`/`T02` invalid, `T03` withdrawn; `T04` 6-coord 32,000g WF fit; `T05` promoted by maintainer waiver |
+
+## 5. Rejected or parked hypotheses and open retry map
+
+| ID or area | Verdict | Reopen only when |
+|---|---|---|
+| `MAN-S14` singular-extension family | Rejected and disabled | Re-derived inside `Phase C` (`C.3`) under `sf_19` singular extension cluster |
+| `MAN-S16` capture history | Rejected and disabled | Re-derived inside `Phase C` (`C.2`) under `sf_19` history cluster |
+| `MAN-S18` LMR synchronization | Rejected (`H0`) | Superseded by `MAN-S36`; archived vote switch stays off |
+| `MAN-S20` main selectivity | Rejected (`H0`) | Re-derived inside `Phase C` (`C.2`/`C.3`) as complete cluster; archived switch stays off |
+| `MAN-S21` extension/depth authority | Exhausted cap without H1 | Re-derived inside `Phase C` (`C.3`); archived switch stays off |
+| `MAN-S23` / `MAN-S24` correction selectivity | Deterministically refuted / unopened | Structural correction-history cluster in `Phase C` (`C.2`) |
+| `MAN-S25` pawn-structure correction history | Rejected (`H0`) | Re-derived inside `Phase C` (`C.2`) with multi-table correction histories |
+| `MAN-E20` context-weighted space | Static fit failed validation floor | Replaced by whole `sf_11` HCE rebuild (`Phase B`) and `k-phase` refits (`Phase D`) |
+| `MAN-E21` shelter-moderated king danger | Rejected (`H0` at `-9.31 ± 7.98` nElo) | Replaced by `sf_11` king-danger structure (`Phase B`) and nonlinear SPSA (`D.5.1`) |
+| `MAN-R01` root-uncertainty time consumer | Rejected (`H0`) | Phase `E.1` time management audit |
+| `MAN-R02` stability-gated aspiration | Exhausted 16,000-game cap | Archived stability switch stays off; mean/mean-square aspiration in `C.4` |
+| `MAN-S31` isolated check-extension removal | Rejected by judgment (7,958 games, `-3.08 ± 7.63` nElo) | Only under unified extension policy (`Phase C`) |
+| `MAN-S33` half-depth singular horizon | Stopped inconclusive (6,640 games, `+1.24 ± 8.36` nElo) | Re-derived under `Phase C` (`C.3`) singular verification |
+| Colosseum harness | Parked in v1 | Reopened and adopted in `A.4.1` via `tools/colosseum.py` |
+| Classical HCE refitting | Paused in v1 | Reopened in `Phase D` (`D.1`–`D.4`) on Phase `C` strong-search own games |
+| Pre-NNUE search/time SPSA | Closed in v1 | Reopened inside `Phase C` clusters (`C.2`–`C.5`) and `Phase E` (`E.1`) |

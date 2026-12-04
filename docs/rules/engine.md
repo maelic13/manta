@@ -10,7 +10,7 @@
 
 ## 2. Architecture and hot-path contracts
 
-- Enforce Manta's strict inward dependency DAG (`ARCHITECTURE.md`, folding into `docs/DESIGN.md` + `tools/diag/check_arch.py` in `A.1.2`/`A.1.3`):
+- Enforce Manta's strict inward dependency DAG (`docs/DESIGN.md`; also enforced by `tools/policy_check.zig` and `tools/diag/check_arch.py` once added in `A.1.3`):
   `chess -> score -> eval -> search -> engine -> uci -> main`.
 - Every search consumer shares the accepted evidence and depth contract; never add a private depth, ordering, or evaluation policy beside it.
 - **Hot-path bans:** zero heap allocation, formatting, I/O, locks, avoidable copies, or avoidable shared atomics in ordinary node, move-generation, search, or evaluation hot paths.
@@ -28,7 +28,7 @@
   3. **Qualify & Pin:** update `build_support/zig_version.zig`, `build.zig.zon`, `.github/actions/setup-zig/action.yml`, and `tools/ci/install-zig.{ps1,sh}` (verified SHA-256s); pass `zig build lint`, `zig build check`, and `Debug`/`ReleaseSafe`/`ReleaseFast` tests at the exact fingerprint.
   4. **Code Compare (`tools/diag/code_compare.py`, once added in `A.2.3`):** disassemble clean builds on both compilers and compare normalized instructions; if instructions match, skip timed NPS reads.
   5. **Conditional Speed Read:** a Zig minor or LLVM major upgrade owes a controlled pooled-NPS read even at an identical fingerprint; compiler patch releases owe no games. Never let a compiler step fall between an SPRT's arms unless explicitly declared.
-  6. **Record:** update the checkpoint in `PLAN.md` (`docs/PLAN.md`) and add one `[Unreleased]` line in `CHANGELOG.md` (`Building from source requires Zig <version>.`).
+  6. **Record:** update the checkpoint in `docs/PLAN.md` and add one `[Unreleased]` line in `CHANGELOG.md` (`Building from source requires Zig <version>.`).
 
 ## 4. Verification, invariants, and deterministic fingerprints
 

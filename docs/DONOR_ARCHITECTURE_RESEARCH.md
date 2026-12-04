@@ -1,6 +1,6 @@
 # Donor & Zig Architecture Research
 
-This report documents the technical foundation behind Manta's Phase A–I roadmap in [PLAN.md](../PLAN.md): donor selection (primary and secondary), an audit of Manta's `v1.2.2` baseline (`986b658`), and the technical strategy to reach **#1 in the world among HCE-only chess engines** (surpassing Stockfish 16 HCE, Rarog, and Basilisk) before transitioning to NNUE.
+This report documents the technical foundation behind Manta's Phase A–I roadmap in [PLAN.md](PLAN.md): donor selection (primary and secondary), an audit of Manta's `v1.2.2` baseline (`986b658`), and the technical strategy to reach **#1 in the world among HCE-only chess engines** (surpassing Stockfish 16 HCE, Rarog, and Basilisk) before transitioning to NNUE.
 
 ---
 

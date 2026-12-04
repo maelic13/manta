@@ -11,7 +11,7 @@ Build the strongest correct chess engine practical in Zig:
 
 ## 2. Orientation & state
 
-- Orient from `PLAN.md` (migrating to `docs/PLAN.md` in `A.1.2`) `### Active workflow register` and `### Current checkpoint` (via `python tools/diag/plan_leaf.py` once added in `A.1.3`).
+- Orient from `docs/PLAN.md` `### Active workflow register` and `### Current checkpoint` (via `python tools/diag/plan_leaf.py` once added in `A.1.3`).
 - Never orient from `GUIDE.md` (generated human status board) or historical summaries.
 - Read only active slices and bounded `rg` hits; never reread whole historical documents unnecessarily.
 
@@ -24,9 +24,9 @@ Read every triggered module in full before acting in its scope; when unsure whet
 | [research.md](docs/rules/research.md) | Investigating a leaf, auditing donors, designing mechanisms or clusters, or proposing experiments. | `src/**`, `analysis/**`, `docs/DONOR_ARCHITECTURE_RESEARCH.md`, `docs/HCE_*.md`, `docs/SEARCH_*.md`, `config/**` |
 | [engine.md](docs/rules/engine.md) | Editing Zig source, build files, tests, or upgrading the Zig toolchain. | `src/**`, `tests/**`, `build.zig`, `build.zig.zon`, `build_support/**`, `zlint.json` |
 | [measurement.md](docs/rules/measurement.md) | Running, configuring, or auditing benchmarks, profiling, pooled NPS, SPSA, or match harnesses. | `tools/**`, `config/**` |
-| [gating.md](docs/rules/gating.md) | Designing, registering, sizing, running, or judging SPRTs, SPSA fits, or release strength gates. | `src/**`, `EXPERIMENTS.md`, `docs/EXPERIMENTS.md`, `docs/experiments/**`, `tools/spsa*`, `tools/spsa_configs/**`, `tools/sprt*`, `tools/colosseum*`, `tools/colosseum/**` |
-| [documents.md](docs/rules/documents.md) | Updating the roadmap, status board, process/design docs, history, changelog, README, or cutting a release. | `PLAN.md`, `GUIDE.md`, `REQUIREMENTS.md`, `ARCHITECTURE.md`, `CHANGELOG.md`, `README.md`, `AGENTS.md`, `docs/**` |
-| [evidence.md](docs/rules/evidence.md) | Recording experiment registrations or verdicts, archiving closed phases, handling external/donor files, or managing PR/CI provenance. | `EXPERIMENTS.md`, `docs/EXPERIMENTS.md`, `docs/experiments/**`, `analysis/**`, `.gitignore`, `.github/**`, `tools/diag/**` |
+| [gating.md](docs/rules/gating.md) | Designing, registering, sizing, running, or judging SPRTs, SPSA fits, or release strength gates. | `src/**`, `docs/EXPERIMENTS.md`, `docs/experiments/**`, `tools/spsa*`, `tools/spsa_configs/**`, `tools/sprt*`, `tools/colosseum*`, `tools/colosseum/**` |
+| [documents.md](docs/rules/documents.md) | Updating the roadmap, status board, process/design docs, history, changelog, README, or cutting a release. | `GUIDE.md`, `CHANGELOG.md`, `README.md`, `AGENTS.md`, `docs/**` |
+| [evidence.md](docs/rules/evidence.md) | Recording experiment registrations or verdicts, archiving closed phases, handling external/donor files, or managing PR/CI provenance. | `docs/EXPERIMENTS.md`, `docs/experiments/**`, `analysis/**`, `.gitignore`, `.github/**`, `tools/diag/**` |
 
 ## 4. Work classification, scope & workflow states
 
@@ -41,7 +41,7 @@ Read every triggered module in full before acting in its scope; when unsure whet
 
 ## 5. Capability classes & model mapping
 
-`PLAN.md` (and future `docs/PLAN.md`) and `GUIDE.md` record only capability classes, never model names. This file owns the model mapping:
+`docs/PLAN.md` and `GUIDE.md` record only capability classes, never model names. This file owns the model mapping:
 
 | Class | Required Capability | Typical Scope | Primary Gemini Recommendation | Claude Equivalent (Maintainer Ref) |
 |---|---|---|---|---|
@@ -81,5 +81,5 @@ Read every triggered module in full before acting in its scope; when unsure whet
 ## 9. Keeping these rules small
 
 - A new rule goes into the module whose trigger covers the work; only invariants whose breach does damage on any task enter this file.
-- **Budgets:** `18,000` bytes (CRLF) and `200` lines for `AGENTS.md`, `18,000` bytes (CRLF) per module, and `18,000` bytes (CRLF) for `PLAN.md`'s `### Active workflow register`. Never import a module from this file (`@path` or Antigravity `@`-includes); reference modules by path only.
+- **Budgets:** `18,000` bytes (CRLF) and `200` lines for `AGENTS.md`, `18,000` bytes (CRLF) per module, and `18,000` bytes (CRLF) for `docs/PLAN.md`'s `### Active workflow register`. Never import a module from this file (`@path` or Antigravity `@`-includes); reference modules by path only.
 - When over budget, move or compress rules first; raising a budget is a maintainer decision recorded here with its reason. Run `python tools/diag/check_rules.py` after any rule edit.

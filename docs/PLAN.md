@@ -3,11 +3,14 @@
 This is the forward roadmap: what will be done, in what order, why, and what
 decides each step. It does not record history or research essays. The
 process-migration specification lives in
-[PROCESS_MIGRATION.md](docs/PROCESS_MIGRATION.md), the donor and architecture
+[PROCESS_MIGRATION.md](PROCESS_MIGRATION.md), the donor and architecture
 research lives in
-[DONOR_ARCHITECTURE_RESEARCH.md](docs/DONOR_ARCHITECTURE_RESEARCH.md), the
-maintainer's status board lives in [GUIDE.md](GUIDE.md), and the retired `1.x`
-roadmap (`0`–`6.5`) is preserved in Git at `git show 986b658:PLAN.md` and
+[DONOR_ARCHITECTURE_RESEARCH.md](DONOR_ARCHITECTURE_RESEARCH.md), the
+maintainer's status board lives in [GUIDE.md](../GUIDE.md), recurring procedures
+live in [PROCESS.md](PROCESS.md), live engine invariants in
+[DESIGN.md](DESIGN.md), experiment records in [EXPERIMENTS.md](EXPERIMENTS.md),
+closed work in [HISTORY.md](HISTORY.md), and the retired `1.x` roadmap
+(`0`–`6.5`) is preserved in Git at `git show 986b658:PLAN.md` and
 `git show 986b658:GUIDE.md`.
 
 ## 1. Objective and gates
@@ -136,13 +139,12 @@ contradiction, and return the leaf to `RESEARCH`.
 | `M` | Mechanical / documentation / provenance | Ledger rows, phase-close sweeps, `HISTORY.md`, `CHANGELOG.md`, release cuts |
 | `V` | Verification / measurement | Qualification runs, pooled NPS, gate prep, calibration |
 
-Model recommendations live in [AGENTS.md](AGENTS.md).
+Model recommendations live in [AGENTS.md](../AGENTS.md).
 
 ### Active workflow register
 
 | Leaf | Workflow state | Class | Current decision |
 |---|---|---|---|
-| A.1.2 | RESEARCH | M | Migrate `PLAN.md` to `docs/PLAN.md`, create `docs/PROCESS.md`, `docs/DESIGN.md`, `docs/HISTORY.md`, and split `docs/EXPERIMENTS.md` + `docs/experiments/`. |
 | A.1.3 | RESEARCH | I1 | Add `/local/` root, `phase_sweep.py`, unified doc/freeze/citation/disposition/arch checkers, PR template/docs, and retire legacy `tools/policy_check.zig`. |
 | A.2.1 | RESEARCH | I1 | Remove 18+ stale `-D` build flags, bump version to `1.3.0-dev`, adopt commit-based `id name` and startup banner. |
 | A.2.2 | RESEARCH | I2 | Implement clean `zig build` tier interface (`base`, `sse42`, `avx2`, `pext`, `avx512`, `native`, `arm64`). |
@@ -192,7 +194,7 @@ infrastructure, measurement harnesses, fast board/movegen/SEE foundation, and
       Core `AGENTS.md` (≤18,000 B, ≤200 lines, Gemini + Claude tier table,
       no `CLAUDE.md`/`.claude/`) plus 6 triggered modules (`research`, `engine`,
       `measurement`, `gating`, `documents`, `evidence`) enforced in CI.
-    - **A.1.2 Migrate roadmap, ledger, `PROCESS.md`, `DESIGN.md`, and `HISTORY.md` into `docs/` — `M`.**
+    - **A.1.2 Migrate roadmap, ledger, `PROCESS.md`, `DESIGN.md`, and `HISTORY.md` into `docs/` — `M`, CLOSED 2026-12-04.**
       Move `PLAN.md` to `docs/PLAN.md`, add `docs/PROCESS.md`, `docs/DESIGN.md`,
       `docs/HISTORY.md` (with `1.x`–`6.5.x` number map), split `EXPERIMENTS.md`,
       and retire/archive legacy `REQUIREMENTS.md`/`ARCHITECTURE.md` monoliths.
@@ -583,8 +585,8 @@ Target structure established in Phase `A.1`:
 ### Reusable research prompt
 
 > Investigate `<PLAN leaf>` as research, not implementation. Read `AGENTS.md`,
-> triggered rules, `PLAN.md`, `EXPERIMENTS.md`, `HISTORY.md`, linked analyses,
-> and relevant source; measured evidence outranks roadmap assumptions. Read
+> triggered rules, `docs/PLAN.md`, `docs/EXPERIMENTS.md`, `docs/DESIGN.md`,
+> `docs/HISTORY.md`, linked analyses, and relevant source; measured evidence outranks roadmap assumptions. Read
 > Stockfish (primary) and Pawnocchio (secondary Zig structure; AGPL engines for
 > ideas only, never code or constants) at named commits for mechanism,
 > population, and interaction, never blind transcription. State the exact

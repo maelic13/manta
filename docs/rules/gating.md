@@ -1,7 +1,7 @@
 # Rules: Cluster Gating, SPRT, and Conditional SPSA
 
 **Trigger:** Designing, registering, sizing, running, or judging SPRTs, SPSA fits, or release strength gates.
-**Paths:** `src/**`, `EXPERIMENTS.md`, `docs/EXPERIMENTS.md`, `docs/experiments/**`, `tools/spsa*`, `tools/spsa_configs/**`, `tools/sprt*`, `tools/colosseum*`, `tools/colosseum/**`
+**Paths:** `src/**`, `docs/EXPERIMENTS.md`, `docs/experiments/**`, `tools/spsa*`, `tools/spsa_configs/**`, `tools/sprt*`, `tools/colosseum*`, `tools/colosseum/**`
 
 ## 1. Cluster gating and failure-stop rule
 
@@ -11,7 +11,7 @@
 
 ## 2. Authoritative SPRT and promotion discipline
 
-- A retained production-executable candidate requires the registered one-thread SPRT specified by its `PLAN.md` (`docs/PLAN.md`) step (or an exact speed optimization).
+- A retained production-executable candidate requires the registered one-thread SPRT specified by its `docs/PLAN.md` step (or an exact speed optimization).
 - **Exact identity vs playing candidate:** a candidate claiming behavior identity must reproduce the accepted `bench` fingerprint, PV, and results; a diagnosed legal deterministic mismatch reclassifies it as a playing candidate rather than rejecting it for strength. Documentation, tests, and disabled diagnostics require no games.
 - **One authoritative gate per claim:** prospectively select one time control and thread scope for the claim and run one authoritative SPRT under the accepted clock policy. Fixed-node games may diagnose quality per node but never promote a candidate, and the same change is not automatically re-gated at several time controls or thread counts.
 - **Brackets:**
