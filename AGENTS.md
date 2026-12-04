@@ -63,7 +63,7 @@ Read every triggered module in full before acting in its scope; when unsure whet
 - `master` is the sole trunk. Deliver work in bigger coherent chunks (e.g., a complete parent step or dependency-complete cluster per short-lived branch and PR rather than micro-PRs per sub-leaf). Merge `master` in before PR if it moved, commit in small verified steps without asking, and separate engine commits from tooling or documentation commits.
 - Never amend, push, delete a remote branch, open or merge a PR, or rewrite history unless explicitly asked.
 - **Standing "Open PR" 4-step workflow** (when the maintainer asks to open or do a PR, execute all four steps without asking):
-  1. **Clean-up:** check `git status`, merge `origin/master` if `master` moved, remove stray files, and run scoped local checks (`zig build lint`, doc checks, relevant tests).
+  1. **Clean-up:** check `git status`, merge `origin/master` if `master` moved, run scoped local checks (`zig build lint`, doc checks, relevant tests), and remove stray files plus unneeded build artifacts (`zig-out/`, `.zig-cache/`, stray executables).
   2. **Push:** `git push -u origin <branch>`.
   3. **Open PR:** `gh pr create --base master --head <branch>` using the squash contract below.
   4. **Watch & auto-fix CI:** watch PR checks until completion; on failure, inspect logs, fix cleanly on the branch, verify locally, commit, push, and re-watch until green (never merge unless asked).

@@ -207,8 +207,9 @@ release lands as an ad-hoc between-units PR:
   separate from tooling/docs), and merge via PR as one Stockfish/Linux-style
   squash commit with **zero AI attribution**.
 - **Standing "Open PR" 4-step workflow:** when asked to open/do a PR: (1) clean
-  up (`git status`, merge `origin/master` if moved, remove stray files, run
-  scoped local checks), (2) `git push -u origin <branch>`, (3) `gh pr create
+  up (`git status`, merge `origin/master` if moved, run scoped local checks,
+  and remove stray files plus unneeded build artifacts in `zig-out/` and
+  `.zig-cache/`), (2) `git push -u origin <branch>`, (3) `gh pr create
   --base master --head <branch>` using the squash contract, (4) watch and
   auto-fix CI until green (never merge unless asked).
 - **Phase-close sweep (`tools/diag/phase_sweep.py`):** at
