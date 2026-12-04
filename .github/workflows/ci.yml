@@ -22,6 +22,7 @@ jobs:
       - name: Check out
         uses: actions/checkout@v7
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Set up Zig
@@ -32,16 +33,22 @@ jobs:
         shell: bash
         run: test "$(zig version)" = "0.17.1"
 
-      - name: Format, AST, policy and lint
+      - name: Format and AST lint
         run: zig build lint
 
       - name: Test CI release scripts
         run: python3 -m unittest discover -s tools/ci -p "test_*.py" -v
 
-      - name: Check agent rules and diagnostic scripts
+      - name: Check rules, documents, architecture, and provenance
         run: |
           python3 tools/diag/check_rules.py
           python3 tools/diag/guide_board.py --check
+          python3 tools/diag/check_guide.py
+          python3 tools/diag/check_freeze.py
+          python3 tools/diag/check_dispositions.py
+          python3 tools/diag/check_citations.py
+          python3 tools/diag/check_arch.py
+          python3 tools/diag/phase_sweep.py --links
           python3 -m unittest discover -s tools/diag -p "test_*.py" -v
 
       - name: Compile all roots
