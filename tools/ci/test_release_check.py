@@ -145,6 +145,17 @@ class ReleaseCheckTests(unittest.TestCase):
             with self.assertRaises(CheckError):
                 release_check.engine_version(write_tree(temp, version_zig="1.2.3-dev", zon="1.2.2"))
 
+    def test_declared_fingerprint_prefers_docs_plan(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = write_tree(temp)
+            (root / "PLAN.md").unlink()
+            (root / "docs").mkdir()
+            (root / "docs" / "PLAN.md").write_text(PLAN, encoding="utf-8")
+            self.assertEqual(release_check.declared_fingerprint(root), 355879)
+
+            (root / "PLAN.md").write_text("One-thread depth-6 bench is `999,999` nodes.\n", encoding="utf-8")
+            self.assertEqual(release_check.declared_fingerprint(root), 355879)
+
 
 if __name__ == "__main__":
     unittest.main()

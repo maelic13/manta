@@ -72,8 +72,16 @@ def engine_version(root: Path) -> str:
     return zig_match.group(1)
 
 
+def resolve_plan(root: Path) -> Path:
+    """Prefer docs/PLAN.md once migrated; fall back to root PLAN.md."""
+    docs_plan = root / "docs" / "PLAN.md"
+    if docs_plan.is_file():
+        return docs_plan
+    return root / "PLAN.md"
+
+
 def declared_fingerprint(root: Path) -> int:
-    """Declared bench-6 node count, checked across README.md and PLAN.md."""
+    """Declared bench-6 node count, checked across README.md and docs/PLAN.md (or PLAN.md)."""
     readme = (root / "README.md").read_text(encoding="utf-8")
     readme_matches = README_BENCH.findall(readme)
     if len(readme_matches) != 1:
@@ -81,18 +89,20 @@ def declared_fingerprint(root: Path) -> int:
             f"README.md must declare one `Manta X.Y.Z searches \\`N\\` nodes` fingerprint "
             f"(found {len(readme_matches)})"
         )
-    plan = (root / "PLAN.md").read_text(encoding="utf-8")
+    plan_path = resolve_plan(root)
+    plan_label = plan_path.relative_to(root).as_posix()
+    plan = plan_path.read_text(encoding="utf-8")
     plan_matches = PLAN_BENCH.findall(plan)
     if len(plan_matches) != 1:
         raise CheckError(
-            f"PLAN.md must declare one `One-thread depth-6 bench is \\`N\\` nodes` fingerprint "
+            f"{plan_label} must declare one `One-thread depth-6 bench is \\`N\\` nodes` fingerprint "
             f"(found {len(plan_matches)})"
         )
     readme_nodes = int(readme_matches[0].replace(",", ""))
     plan_nodes = int(plan_matches[0].replace(",", ""))
     if readme_nodes != plan_nodes:
         raise CheckError(
-            f"README.md declares bench-6 {readme_nodes}, but PLAN.md declares {plan_nodes}"
+            f"README.md declares bench-6 {readme_nodes}, but {plan_label} declares {plan_nodes}"
         )
     return readme_nodes
 

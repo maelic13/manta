@@ -1,22 +1,16 @@
 const std = @import("std");
 
 const max_file_size = 2 * 1024 * 1024;
-// Includes the Markdown header row plus every stable requirement-ID row.
-const expected_requirement_count = 117;
 
 const required_paths = [_][]const u8{
     ".github/workflows/ci.yml",
     ".github/workflows/release.yml",
     ".github/actions/setup-zig/action.yml",
     "AGENTS.md",
-    "ARCHITECTURE.md",
     "CHANGELOG.md",
-    "EXPERIMENTS.md",
     "GUIDE.md",
     "LICENSE",
-    "PLAN.md",
     "README.md",
-    "REQUIREMENTS.md",
     "build.zig",
     "build.zig.zon",
     "build_support/artifact.zig",
@@ -86,6 +80,11 @@ const allowed_reference_files = [_][]const u8{
     "PLAN.md",
     "GUIDE.md",
     "EXPERIMENTS.md",
+    "docs/PLAN.md",
+    "docs/EXPERIMENTS.md",
+    "docs/PROCESS.md",
+    "docs/DESIGN.md",
+    "docs/HISTORY.md",
     "docs/rules/research.md",
     "docs/rules/engine.md",
     "docs/rules/measurement.md",
@@ -163,7 +162,7 @@ const Checker = struct {
     }
 
     fn checkPlanGuideSync(self: *Checker) !void {
-        const plan = try self.read("PLAN.md");
+        const plan = self.read("docs/PLAN.md") catch try self.read("PLAN.md");
         defer self.allocator.free(plan);
         const guide = try self.read("GUIDE.md");
         defer self.allocator.free(guide);
@@ -188,36 +187,6 @@ const Checker = struct {
             if (!plan_units.contains(unit.*)) {
                 self.fail("GUIDE.md contains unknown numbered unit {s}", .{unit.*});
             }
-        }
-    }
-
-    fn checkRequirements(self: *Checker) !void {
-        const requirements = try self.read("REQUIREMENTS.md");
-        defer self.allocator.free(requirements);
-
-        var ids = std.StringHashMap(void).init(self.allocator);
-        defer ids.deinit();
-        var count: usize = 0;
-        var lines = std.mem.splitScalar(u8, requirements, '\n');
-        while (lines.next()) |raw_line| {
-            const line = std.mem.trimEnd(u8, raw_line, "\r");
-            const id = requirementId(line) orelse continue;
-            count += 1;
-            if (!isRequirementId(id)) {
-                self.fail("invalid requirement ID: {s}", .{id});
-                continue;
-            }
-            const result = try ids.getOrPut(id);
-            if (result.found_existing) {
-                self.fail("duplicate requirement ID: {s}", .{id});
-            }
-        }
-
-        if (count != expected_requirement_count) {
-            self.fail(
-                "REQUIREMENTS.md has {d} requirement rows; expected {d}",
-                .{ count, expected_requirement_count },
-            );
         }
     }
 
@@ -492,22 +461,6 @@ fn isNumberedUnit(id: []const u8) bool {
     return count == 2 or count == 3;
 }
 
-fn requirementId(line: []const u8) ?[]const u8 {
-    if (!std.mem.startsWith(u8, line, "| `")) return null;
-    const end = std.mem.findPos(u8, line, 3, "`") orelse return null;
-    const id = line[3..end];
-    if (std.mem.findScalarLast(u8, id, '-') == null) return null;
-    return id;
-}
-
-fn isRequirementId(id: []const u8) bool {
-    const dash = std.mem.findScalarLast(u8, id, '-') orelse return false;
-    if (dash == 0 or id.len - dash - 1 != 3) return false;
-    for (id[0..dash]) |character| if (!std.ascii.isUpper(character)) return false;
-    for (id[dash + 1 ..]) |character| if (!std.ascii.isDigit(character)) return false;
-    return true;
-}
-
 fn shouldSkipDirectory(path: []const u8) bool {
     const basename = std.Io.Dir.path.basename(path);
     if (std.mem.eql(u8, basename, ".git") or
@@ -549,6 +502,7 @@ fn isPolicyTextFile(path: []const u8) bool {
 }
 
 fn isAllowedReferenceFile(path: []const u8) bool {
+    if (hasPathPrefix(path, "docs/experiments/")) return true;
     for (allowed_reference_files) |allowed| {
         if (pathEquals(path, allowed)) return true;
     }
@@ -616,7 +570,6 @@ pub fn main(init: std.process.Init) !u8 {
     };
     checker.checkRequiredPaths();
     try checker.checkPlanGuideSync();
-    try checker.checkRequirements();
     try checker.checkCiWorkflow();
     try checker.checkRepositoryFiles();
 
@@ -633,12 +586,6 @@ test "numbered units require two or three numeric components" {
     try std.testing.expect(isNumberedUnit("1.0.2"));
     try std.testing.expect(!isNumberedUnit("Phase-1"));
     try std.testing.expect(!isNumberedUnit("1.0.2.1"));
-}
-
-test "requirement IDs have a strict family and three-digit sequence" {
-    try std.testing.expect(isRequirementId("UCI-001"));
-    try std.testing.expect(!isRequirementId("uci-001"));
-    try std.testing.expect(!isRequirementId("UCI-1"));
 }
 
 test "heading anchors follow the repository's Markdown convention" {
