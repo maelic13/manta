@@ -7,9 +7,11 @@ const zig_version = @import("build_support/zig_version.zig");
 pub fn build(b: *std.Build) void {
     zig_version.requireExact(builtin.zig_version_string);
 
-    const native = b.option(bool, "native", "Optimize for this host (the default)") orelse false;
-    const portable = b.option(bool, "portable", "Use the supported platform baseline") orelse false;
-    const profile = b.option([]const u8, "profile", "Select a curated Manta build profile") orelse "auto";
+    const tier = b.option(
+        []const u8,
+        "tier",
+        "Select CPU tier: auto (host best portable), base, sse42, avx2, pext, avx512, native, arm64",
+    ) orelse "auto";
     const pgo = b.option(bool, "pgo", "Use the measured PGO pipeline when available") orelse false;
     const tune = b.option(
         bool,
@@ -17,19 +19,17 @@ pub fn build(b: *std.Build) void {
         "Expose tune-only search and time parameters through UCI for SPSA",
     ) orelse false;
     if (b.option([]const u8, "target", "Cross-compilation is not supported") != null or
-        b.option([]const u8, "cpu", "Use -Dprofile instead of raw CPU features") != null)
+        b.option([]const u8, "cpu", "Use -Dtier instead of raw CPU features") != null)
     {
-        buildFatal("cross-target and raw CPU overrides are unsupported; build natively and use -Dprofile", .{});
+        buildFatal("cross-target and raw CPU overrides are unsupported; build natively and use -Dtier", .{});
     }
 
-    const mode: artifact.Mode = if (portable) .portable else .native;
-    const target = b.resolveTargetQuery(artifact.targetQuery(mode, b.graph.host.result.cpu.arch));
+    const host_cpu = b.graph.host.result.cpu;
     const configuration = artifact.resolve(.{
-        .native = native,
-        .portable = portable,
-        .profile = profile,
+        .tier = tier,
         .pgo = pgo,
-    }, target.result.cpu.arch) catch |err| buildConfigurationError(b, err, profile);
+    }, host_cpu) catch |err| buildConfigurationError(b, err, tier);
+    const target = b.resolveTargetQuery(artifact.targetQuery(configuration.tier, host_cpu.arch));
     const optimize = b.option(
         std.lang.Optimize,
         "optimize",
@@ -42,6 +42,7 @@ pub fn build(b: *std.Build) void {
         b.allocator,
         version,
         target.result.os.tag,
+        target.result.cpu.arch,
         configuration,
         optimize,
     ) catch |err| buildFatal("cannot name build artifact: {s}", .{@errorName(err)});
@@ -60,6 +61,12 @@ pub fn build(b: *std.Build) void {
     const search_build_options = b.addOptions();
     search_build_options.addOption(bool, "tune", tune);
     const search_build_options_module = search_build_options.createModule();
+    const tier_options = b.addOptions();
+    tier_options.addOption(bool, "use_pext", configuration.use_pext);
+    const tier_options_module = tier_options.createModule();
+    const host_tier_options = b.addOptions();
+    host_tier_options.addOption(bool, "use_pext", artifact.hostHasFastPext(host_cpu));
+    const host_tier_options_module = host_tier_options.createModule();
     const omit_frame_pointer: ?bool = if (optimize == .fast and
         target.result.cpu.arch == .x86_64) true else null;
 
@@ -70,6 +77,7 @@ pub fn build(b: *std.Build) void {
         .omit_frame_pointer = omit_frame_pointer,
         .imports = &.{
             .{ .name = "search_build_options", .module = search_build_options_module },
+            .{ .name = "tier_options", .module = tier_options_module },
         },
     });
 
@@ -147,6 +155,9 @@ pub fn build(b: *std.Build) void {
             .root_source_file = b.path("src/chess/root.zig"),
             .target = target,
             .optimize = optimize,
+            .imports = &.{
+                .{ .name = "tier_options", .module = tier_options_module },
+            },
         }),
     });
     // Tests embedded in the library module are not collected when `manta` is
@@ -158,6 +169,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .imports = &.{
             .{ .name = "search_build_options", .module = search_build_options_module },
+            .{ .name = "tier_options", .module = tier_options_module },
         },
     });
     // This root re-parses the library facade instead of importing the `manta`
@@ -216,6 +228,7 @@ pub fn build(b: *std.Build) void {
         .omit_frame_pointer = omit_frame_pointer,
         .imports = &.{
             .{ .name = "search_build_options", .module = transcript_search_build_options.createModule() },
+            .{ .name = "tier_options", .module = tier_options_module },
         },
     });
     attachFathom(b, transcript_manta);
@@ -277,6 +290,7 @@ pub fn build(b: *std.Build) void {
         .optimize = .fast,
         .imports = &.{
             .{ .name = "search_build_options", .module = search_build_options_module },
+            .{ .name = "tier_options", .module = host_tier_options_module },
         },
     });
     const differential_perft = b.addExecutable(.{
@@ -640,21 +654,16 @@ pub fn build(b: *std.Build) void {
     generate_kpk_step.dependOn(&run_kpk_generator.step);
 }
 
-fn buildConfigurationError(_: *std.Build, err: artifact.ResolveError, profile: []const u8) noreturn {
+fn buildConfigurationError(_: *std.Build, err: artifact.ResolveError, tier: []const u8) noreturn {
     switch (err) {
-        error.ConflictingModes => buildFatal("-Dnative and -Dportable cannot be combined", .{}),
-        error.UnknownProfile => buildFatal(
-            "unknown profile '{s}'; use auto, x86-64, arm64, avx2, pext or avx512",
-            .{profile},
+        error.UnknownTier => buildFatal(
+            "unknown tier '{s}'; use auto, base, sse42, avx2, pext, avx512, native or arm64",
+            .{tier},
         ),
         error.UnsupportedArchitecture => buildFatal("Manta currently supports only x86-64 and ARM64", .{}),
-        error.ProfileTargetMismatch => buildFatal("profile '{s}' does not match this host architecture", .{profile}),
-        error.ProfileNotAvailable => buildFatal(
-            "profile '{s}' is reserved but not implemented; optimized ISA profiles arrive in Phase 10",
-            .{profile},
-        ),
+        error.TierTargetMismatch => buildFatal("tier '{s}' does not match this host architecture", .{tier}),
         error.PgoNotAvailable => buildFatal(
-            "-Dpgo is not available until Manta has the representative Phase 4.3 bench and measured PGO pipeline",
+            "-Dpgo is not available until the measured PGO pipeline is implemented",
             .{},
         ),
     }
