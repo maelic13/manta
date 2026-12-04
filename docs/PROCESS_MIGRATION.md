@@ -1,6 +1,6 @@
 # Manta Process Migration & Improvement Specification
 
-This document compares Manta's current `v1.2.2` development process (`986b658`, Zig `0.17.1`) against **Rarog** (2026-12-03, post-D.18, `f7ee461`) and **Basilisk** (2026-12-03, `1.11.0` + Phase C), and specifies every change required to match and improve upon their workflow. Execution is staged into clean PR-sized deliverables across Phase A in [PLAN.md](../PLAN.md).
+This document compares Manta's current `v1.2.2` development process (`986b658`, Zig `0.17.1`) against **Rarog** (2026-12-03, post-D.18, `f7ee461`) and **Basilisk** (2026-12-03, `1.11.0` + Phase C), and specifies every change required to match and improve upon their workflow. Execution is staged into clean PR-sized deliverables across Phase A in [PLAN.md](PLAN.md).
 
 ---
 
@@ -58,14 +58,14 @@ Every non-trivial report opens with a **one-line recommendation** (what to do ne
 ## 3. Document Architecture, Ownership & Phase-Close Archival
 
 ### 3.1 Document Ownership (`A.1.2`)
-1. `docs/PLAN.md` (migrated from root [PLAN.md](../PLAN.md) in `A.1.2`): Strictly forward-facing roadmap, operating rules, `### Active workflow register` (sole agent orientation source via `python tools/diag/plan_leaf.py`), `### Current checkpoint` (sole authoritative declaration of `Development head` fingerprint and `Released baseline`), `### Holds and obligations`, open phases, 1–2 sentence closed-phase summaries, protocols, release rules, and reusable research/implementation prompts.
+1. `docs/PLAN.md` (migrated from root `PLAN.md` in `A.1.2`): Strictly forward-facing roadmap, operating rules, `### Active workflow register` (sole agent orientation source via `python tools/diag/plan_leaf.py`), `### Current checkpoint` (sole authoritative declaration of `Development head` fingerprint and `Released baseline`), `### Holds and obligations`, open phases, 1–2 sentence closed-phase summaries, protocols, release rules, and reusable research/implementation prompts.
 2. `GUIDE.md`: Maintainer's human status board **and nothing else** (adopted from Rarog 2026-11-29). Entirely generated between markers by `tools/diag/guide_board.py`; agents never edit it manually and never orient from it.
 3. `docs/PROCESS.md`: Research packet template, experiment registration template, step lifecycle, donor independence boundary, harness/adjudication/toolchain/NPS/Texel/SPSA/branch/PR/phase-close/release procedures, and runnable commands.
 4. `docs/DESIGN.md` *(adopted from Basilisk)*: Compact engine invariants contract ("The Four Questions" required before any mechanism diff, score/perspective/mate/TB-band definitions, TT contract & concurrency model, endgame scaling & promotion-closure blast radius, bench fingerprint contract, 4 measurement layers, and performance assumptions).
 5. `docs/HISTORY.md`: Completed phases/steps with close dates and verdicts, retired v1 numbering table (`1.x`–`6.5.x` -> `A`–`I`), and phase-close sweep parent commit SHAs. Never a source of next steps.
 6. `docs/EXPERIMENTS.md` + `docs/experiments/MAN-<area><N>.md`: Split index keeping every row permanently, repeated calibration lessons, open retry map; active entries live in individual files so sessions never load a monolith.
 7. `CHANGELOG.md` & `README.md`: Strictly user-facing (short, plain, one rounded Elo line at release opening; no game counts, error bars, node counts, parameter counts, or internal IDs). `[Unreleased]` grows as user-visible work lands.
-8. **Legacy v1 cleanup (`A.1.2` / `A.1.3`):** Retire [REQUIREMENTS.md](../REQUIREMENTS.md)'s rigid 117-row freeze and fold [ARCHITECTURE.md](../ARCHITECTURE.md)'s dependency DAG into `docs/DESIGN.md` + `tools/diag/check_arch.py`. Move closed v1 plans/ADRs no longer needed by active contracts to `local/` via `phase_sweep.py` while keeping them accessible in Git history (`986b658`).
+8. **Legacy v1 cleanup (`A.1.2` / `A.1.3`):** Retire `REQUIREMENTS.md`'s rigid 117-row freeze and fold `ARCHITECTURE.md`'s dependency DAG into `docs/DESIGN.md` + `tools/diag/check_arch.py`. Move closed v1 plans/ADRs no longer needed by active contracts to `local/` via `phase_sweep.py` while keeping them accessible in Git history (`986b658`).
 
 ### 3.2 `/local/` Boundary & Phase-Close Sweep (`A.1.3`)
 - **Single untracked root:** Add `/local/` to `.gitignore`, mirroring the tracked tree layout (`local/docs/archive/`, `local/analysis/artifacts/`, `local/tools/results/`, `local/hybrid/`, `local/refs/`). Consolidate raw run outputs (`tools/results/`, `artifacts/`, etc.) into `local/` so stray tool writes surface in `git status`.
@@ -87,7 +87,7 @@ Every non-trivial report opens with a **one-line recommendation** (what to do ne
 - **Independent reviews:** Run dedicated `R2` reviews before diagnosing/gating major rewrites (board rebuild, search clusters, whole HCE rebuild).
 
 ### 4.2 Automated Document & Provenance Checkers (`A.1.3`)
-Replace rigid [tools/policy_check.zig](../tools/policy_check.zig) in Phase A.1 with modular Python checks run in CI's `documents` job and locally before PRs:
+Replace rigid `tools/policy_check.zig` (retired in `A.1.3`) in Phase A.1 with modular Python checks run in CI's `documents` job and locally before PRs:
 1. `check_guide.py` — combines Rarog's board-only `GUIDE.md`, dead-path, indentation, and `Development head` fingerprint sync checks with Basilisk's 64-char title cap, strict ordering (`(ANY TIME)`/`(REOPENED)`/`(EXTENDED)`), parent-tick consistency, and `CHANGELOG.md [Unreleased]` moved-fingerprint enforcement.
 2. `check_rules.py` — enforces 18 KB / 200-line budgets, trigger parity, and `--triggered`.
 3. `check_freeze.py` — walks commits on the branch above `master` and fails if an experiment registration adds a prediction and a non-`open` disposition in the same commit, or mixes registration and result in one `analysis/` commit.

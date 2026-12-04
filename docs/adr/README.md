@@ -2,8 +2,8 @@
 
 These records define and refine Manta's architecture. ADRs 0001–0012
 established the Phase-0.2 design; later records state their current status and
-close their owning evidence steps. They are read with [`ARCHITECTURE.md`](../../ARCHITECTURE.md) and
-[`REQUIREMENTS.md`](../../REQUIREMENTS.md).
+close their owning evidence steps. They are read with [DESIGN.md](../DESIGN.md)
+(legacy `ARCHITECTURE.md` and `REQUIREMENTS.md` are preserved at `986b658`).
 
 | ADR | Decision |
 |---|---|

@@ -1,0 +1,2 @@
+# Legacy experiment entries exempt from leading-word disposition sync (one MAN ID per line).
+# This list only shrinks: an exempt entry conforming on both sides must be removed.

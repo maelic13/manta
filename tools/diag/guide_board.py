@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Generate GUIDE.md's status board from PLAN.md (or docs/PLAN.md).
+"""Generate GUIDE.md's status board from docs/PLAN.md (with root PLAN.md fallback).
 
-PLAN.md is the single source of truth for step titles, capability classes, and
-statuses. GUIDE.md renders the generated board between BEGIN and END markers so
-the two cannot drift.
+docs/PLAN.md is the single source of truth for step titles, capability classes,
+and statuses. GUIDE.md renders the generated board between BEGIN and END markers
+so the two cannot drift.
 
 What PLAN must look like (the grammar this reads):
 
@@ -36,10 +36,11 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 DEFAULT_GUIDE = ROOT / "GUIDE.md"
 
 BEGIN = (
-    "<!-- board: generated from PLAN.md by "
-    "`python tools/diag/guide_board.py`; edit PLAN, never this block -->"
+    "<!-- board: generated from docs/PLAN.md by "
+    "`python tools/diag/guide_board.py`; edit docs/PLAN.md, never this block -->"
 )
 END = "<!-- end of generated board -->"
+REGISTER_HEADING = "### Active workflow register"
 
 PHASE = re.compile(r"^## Phase ([A-Z]) — (.+)$")
 STEP = re.compile(r"^ *- \*\*([A-Z]\.\d+(?:\.\d+){0,2}) ")
@@ -69,17 +70,31 @@ def _bold_run(lines: list[str], i: int) -> str:
     while joined.count("**") < 2:
         j += 1
         if j >= len(lines) or not lines[j].strip():
-            raise PlanError(f"PLAN.md:{i + 1}: step head's bold run never closes")
+            raise PlanError(f"docs/PLAN.md:{i + 1}: step head's bold run never closes")
         joined += " " + lines[j].strip()
     start = joined.index("**") + 2
     return joined[start : joined.index("**", start)]
+
+
+def _register_lines(lines: list[str]) -> list[str]:
+    """Return lines belonging to the `### Active workflow register` section."""
+    starts = [i for i, line in enumerate(lines) if line.rstrip() == REGISTER_HEADING]
+    if not starts:
+        return []
+    start = starts[0] + 1
+    end = len(lines)
+    for j in range(start, len(lines)):
+        if re.match(r"#{1,3} ", lines[j]):
+            end = j
+            break
+    return lines[start:end]
 
 
 def parse_plan(plan_text: str) -> list[dict]:
     """Return the phases in order with summary (if closed) and parsed steps."""
     lines = plan_text.split("\n")
     register: dict[str, tuple[str, str]] = {}
-    for line in lines:
+    for line in _register_lines(lines):
         m = REGISTER_ROW.match(line)
         if m and m.group(2) not in ("Workflow state",):
             register[m.group(1)] = (m.group(2), m.group(3))
@@ -123,21 +138,21 @@ def parse_plan(plan_text: str) -> list[dict]:
         sid = m.group(1)
         if sid[0] != current["letter"]:
             raise PlanError(
-                f"PLAN.md:{i + 1}: step {sid} under Phase {current['letter']}"
+                f"docs/PLAN.md:{i + 1}: step {sid} under Phase {current['letter']}"
             )
         if sid in seen:
-            raise PlanError(f"PLAN.md:{i + 1}: step {sid} defined twice")
+            raise PlanError(f"docs/PLAN.md:{i + 1}: step {sid} defined twice")
         seen.add(sid)
         bold = _bold_run(lines, i)
         rest = bold[len(sid) + 1 :]
         if " — " not in rest:
-            raise PlanError(f"PLAN.md:{i + 1}: step {sid} head lacks ' — <class>'")
+            raise PlanError(f"docs/PLAN.md:{i + 1}: step {sid} head lacks ' — <class>'")
         title, field = rest.split(" — ", 1)
         done = DONE.search(field)
         cls = CLASS.search(field)
         if not done and not cls:
             raise PlanError(
-                f"PLAN.md:{i + 1}: step {sid} head names no capability class"
+                f"docs/PLAN.md:{i + 1}: step {sid} head names no capability class"
             )
         current["steps"].append(
             {
@@ -154,7 +169,7 @@ def parse_plan(plan_text: str) -> list[dict]:
 def register_order(plan_text: str) -> list[str]:
     """The leaves of the active workflow register, in its row order."""
     order: list[str] = []
-    for line in plan_text.split("\n"):
+    for line in _register_lines(plan_text.split("\n")):
         m = REGISTER_ROW.match(line)
         if (
             m
@@ -177,11 +192,10 @@ def build_board(plan_text: str) -> str:
     for k, s in enumerate(items):
         if now is not None:
             break
-        depth = s["id"].count(".")
         has_children = k + 1 < len(items) and items[k + 1]["id"].startswith(
             s["id"] + "."
         )
-        if s["status"] is None and not (depth == 1 and has_children):
+        if s["status"] is None and not has_children:
             now = s
     out: list[str] = []
     if now:
@@ -230,7 +244,7 @@ def board_problems(guide_text: str, plan_text: str) -> list[str]:
         return [str(e)]
     if block != want:
         return [
-            "GUIDE.md's board is stale against PLAN.md: run "
+            "GUIDE.md's board is stale against docs/PLAN.md: run "
             "`python tools/diag/guide_board.py`"
         ]
     return []
@@ -355,11 +369,11 @@ def self_test() -> int:
 
 def main() -> int:
     ap = argparse.ArgumentParser(
-        description="Generate GUIDE.md's board from PLAN.md (or docs/PLAN.md)."
+        description="Generate GUIDE.md's board from docs/PLAN.md."
     )
     ap.add_argument("--check", action="store_true", help="exit 1 if the board is stale")
     ap.add_argument("--self-test", action="store_true")
-    ap.add_argument("--plan", type=pathlib.Path, help="override PLAN.md path")
+    ap.add_argument("--plan", type=pathlib.Path, help="override docs/PLAN.md path")
     ap.add_argument("--guide", type=pathlib.Path, help="override GUIDE.md path")
     args = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")

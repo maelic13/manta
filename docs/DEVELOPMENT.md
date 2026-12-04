@@ -108,10 +108,13 @@ Manta supports native builds only, so direct `-Dtarget` and `-Dcpu` overrides
 are rejected. Non-default `-Doptimize` modes are available for diagnosis and
 are stated in the canonical filename.
 
-`zig build fmt` checks canonical formatting and parses every repository Zig
-source. `zig build policy` checks required files, local Markdown links and
-anchors, PLAN/GUIDE step synchronization, requirement IDs, dependency
-direction and public-reference policy. Both are included in `zig build lint`.
+`zig build fmt` (and `zig build lint`) checks canonical formatting and parses
+every repository Zig source. Repository rules, status-board sync, local
+Markdown links/anchors, prediction freezes, disposition parity, citation
+reachability, and Zig dependency direction are checked by the Python scripts
+under `tools/diag/` (`check_rules.py`, `guide_board.py --check`,
+`check_guide.py`, `check_freeze.py`, `check_dispositions.py`,
+`check_citations.py`, `check_arch.py`, `phase_sweep.py --links`).
 `zig build test` also builds Manta and drives every currently active canonical
 UCI transcript as a real child process with bounded waits.
 

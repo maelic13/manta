@@ -17,13 +17,9 @@
         "tools",
         "zlint.json",
         "AGENTS.md",
-        "ARCHITECTURE.md",
         "CHANGELOG.md",
-        "EXPERIMENTS.md",
         "GUIDE.md",
         "LICENSE",
-        "PLAN.md",
         "README.md",
-        "REQUIREMENTS.md",
     },
 }

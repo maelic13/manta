@@ -3,11 +3,14 @@
 This is the forward roadmap: what will be done, in what order, why, and what
 decides each step. It does not record history or research essays. The
 process-migration specification lives in
-[PROCESS_MIGRATION.md](docs/PROCESS_MIGRATION.md), the donor and architecture
+[PROCESS_MIGRATION.md](PROCESS_MIGRATION.md), the donor and architecture
 research lives in
-[DONOR_ARCHITECTURE_RESEARCH.md](docs/DONOR_ARCHITECTURE_RESEARCH.md), the
-maintainer's status board lives in [GUIDE.md](GUIDE.md), and the retired `1.x`
-roadmap (`0`–`6.5`) is preserved in Git at `git show 986b658:PLAN.md` and
+[DONOR_ARCHITECTURE_RESEARCH.md](DONOR_ARCHITECTURE_RESEARCH.md), the
+maintainer's status board lives in [GUIDE.md](../GUIDE.md), recurring procedures
+live in [PROCESS.md](PROCESS.md), live engine invariants in
+[DESIGN.md](DESIGN.md), experiment records in [EXPERIMENTS.md](EXPERIMENTS.md),
+closed work in [HISTORY.md](HISTORY.md), and the retired `1.x` roadmap
+(`0`–`6.5`) is preserved in Git at `git show 986b658:PLAN.md` and
 `git show 986b658:GUIDE.md`.
 
 ## 1. Objective and gates
@@ -83,23 +86,27 @@ two ordered stages:
    `[0,3]` SPRT).
 9. **Measurement discipline and cross-engine reads.** Theory truth, conversion,
    tree shape, NPS, and Elo have no fixed exchange rate. Measure speed via
-   two-step interleaved pooled reads (`bench 13` + 200-position game cohort)
-   on an idle host. Use live Stockfish, Rarog, and Basilisk binaries for real
-   differential, board-replay, equal-node, and pool measurements.
+   two-step interleaved reads (`bench 13` + 200-position game cohort; verify
+   PGO image determinism before pooling identical copies, and migrate from
+   `nps_read.py` to `colosseum-cli nps` on demand once durable `--positions-file`
+   ships) on an idle host. Use live Stockfish, Rarog, and Basilisk binaries for
+   real differential, board-replay, equal-node, and pool measurements.
 10. **Freeze predictions before exposure.** Commit experiment registrations
     before building or running them; append calibration afterwards without
     rewriting the prediction.
 11. **Latest stable Zig.** Manta tracks the **latest stable Zig release**
     (`0.17.1` today). Deprecated APIs, compatibility shims, and suboptimal
     patterns are forbidden. New stable Zig releases land as ad-hoc between-units
-    PRs following the 6-step upgrade protocol (release-note & feature survey,
-    pre-registered ledger row, full multi-profile qualification, `code_compare.py`
-    normalized instruction diff, conditional pooled NPS read, and changelog
-    update).
-12. **Clean commits, squash PRs, open-PR workflow, and `/local/`.** Engine,
-    tooling, and documentation changes go in separate commits on short-lived
-    branches and land via PR as one Stockfish/Linux-style squash commit with
-    zero AI attribution. When the maintainer asks to open a PR, clean up/verify
+    PRs following the 6-step upgrade protocol (release-note & minor-feature
+    survey, pre-registered ledger row, full multi-profile qualification,
+    `code_compare.py` normalized instruction diff across plain and PGO builds,
+    conditional NPS read only when instructions differ, and changelog update).
+12. **Clean commits, chunked squash PRs, open-PR workflow, and `/local/`.** Deliver
+    work in bigger coherent chunks (e.g., a complete parent step or
+    dependency-complete cluster per short-lived branch and PR rather than
+    micro-PRs). Separate engine, tooling, and documentation commits inside the
+    branch, and land via PR as one Stockfish/Linux-style squash commit with zero
+    AI attribution. When the maintainer asks to open a PR, clean up/verify
     locally, push, create the PR, and watch/auto-fix CI checks until green. At
     each phase close, run `phase_sweep.py` to archive closed phase text and
     unreferenced study files into `/local/` while keeping the sweep's parent
@@ -127,35 +134,31 @@ interactions, invariants, falsifiers, and gate rules are fixed in research; if a
 premise proves false during implementation, keep instrumentation, log the
 contradiction, and return the leaf to `RESEARCH`.
 
-| Class | Required Capability | Typical Scope | Primary Gemini Tier | Claude Reference |
-|---|---|---|---|---|
-| `R3` | Frontier causal / architecture research | Programme investigations, cluster & NNUE architecture design | `Gemini 4 Neon — XHigh` *(Carbon — XHigh optional 2nd opinion)* | `Fable — High` |
-| `R2` | Bounded correctness-sensitive reasoning | Audits, contracts, independent reviews, SPSA surfaces | `Gemini 4 Neon — High` *(or Carbon — High)* | `Opus — High` |
-| `I2` | Difficult implementation | Board/SEE, search clusters, whole HCE rebuild, SIMD, universal binary, NNUE | `Gemini 4 Neon — High` | `Opus — High` |
-| `I1` | Well-specified implementation | Tooling, CI workflows, build tiers, exact-fingerprint refactors, written ports | `Gemini 4 Neon — Medium` *(Flash — High for simple scripts)* | `Sonnet — Medium` |
-| `M` | Mechanical / documentation / provenance | Ledger rows, phase-close sweeps, `HISTORY.md`, `CHANGELOG.md`, release cuts | `Gemini Flash — Medium` *(or Neon — Low)* | `Sonnet — Medium` |
-| `V` | Verification / measurement | Qualification runs, pooled NPS, gate prep, calibration | `Gemini 4 Neon — Medium` *(or Flash — High)* | `Sonnet — High` |
+| Class | Required Capability | Typical Scope |
+|---|---|---|
+| `R3` | Frontier causal / architecture research | Programme investigations, cluster & NNUE architecture design |
+| `R2` | Bounded correctness-sensitive reasoning | Audits, contracts, independent reviews, SPSA surfaces |
+| `I2` | Difficult implementation | Board/SEE, search clusters, whole HCE rebuild, SIMD, universal binary, NNUE |
+| `I1` | Well-specified implementation | Tooling, CI workflows, build tiers, exact-fingerprint refactors, written ports |
+| `M` | Mechanical / documentation / provenance | Ledger rows, phase-close sweeps, `HISTORY.md`, `CHANGELOG.md`, release cuts |
+| `V` | Verification / measurement | Qualification runs, pooled NPS, gate prep, calibration |
 
-*(Once `A.1.1` lands, `AGENTS.md` owns the model-mapping table and this plan
-records only capability classes.)*
+Model recommendations live in [AGENTS.md](../AGENTS.md).
 
 ### Active workflow register
 
 | Leaf | Workflow state | Class | Current decision |
 |---|---|---|---|
-| A.1.1 | READY_FOR_IMPLEMENTATION | I1 | First step after plan reset: split `AGENTS.md` into ≤18 KB / ≤200-line agent-agnostic core + 6 `docs/rules/*.md` modules and add `check_rules.py`. |
-| A.1.2 | RESEARCH | M | Migrate `PLAN.md` to `docs/PLAN.md`, create `docs/PROCESS.md`, `docs/DESIGN.md`, `docs/HISTORY.md`, and split `docs/EXPERIMENTS.md` + `docs/experiments/`. |
-| A.1.3 | RESEARCH | I1 | Add `/local/` root, `phase_sweep.py`, unified doc/freeze/citation/disposition/arch checkers, PR template/docs, and retire legacy `tools/policy_check.zig`. |
 | A.2.1 | RESEARCH | I1 | Remove 18+ stale `-D` build flags, bump version to `1.3.0-dev`, adopt commit-based `id name` and startup banner. |
 | A.2.2 | RESEARCH | I2 | Implement clean `zig build` tier interface (`base`, `sse42`, `avx2`, `pext`, `avx512`, `native`, `arm64`). |
 | A.2.3 | RESEARCH | R2 | Enable LLVM LTO, 64-byte function alignment, investigate pure-Zig LLVM PGO via bitcode, and port `code_compare.py`. |
 | A.2.4 | RESEARCH | I1 | Upgrade CI and tag-driven `release.yml` for the 5 supported platforms (`windows`/`linux` × `x64`/`arm64` + `macos-arm64`), `ci-ok`, `release-ok`, `documents`, `bench-agreement`, `verify_isa`, unpack-verify, static CRT. |
 | A.3.1 | RESEARCH | I2 | Build 4-tier universal x86-64 binary with symbol isolation, single baseline Fathom, and `universal/dispatch.zig` (slow-PEXT AMD guard + `MANTA_ISA`). |
 | A.3.2 | RESEARCH | V | Add `verify_isa.py`, Intel SDE CI tier-selection tests, and pooled-NPS parity gate vs single-tier `pext`. |
-| A.4.1 | RESEARCH | I1 | Adopt pinned Colosseum CLI via portable Python (`tools/colosseum.py` + TOML profiles) with shared `harness_common.py` guards and fastchess/weather-factory backup (verified on Windows x64 first). |
-| A.4.2 | RESEARCH | I1 | Implement Rule 7c single-run SPSA pipeline, `spsa_read.py`, `spsa_theta_audit.py`, and curvature sweep runner in portable Python. |
-| A.4.3 | RESEARCH | I1 | Implement two-step pooled-NPS (`nps_build_pool.py`, `nps_read.py` for `bench 13` + 200-position game cohort) and user-mode inline-attributing profiler in Python. |
-| A.4.4 | RESEARCH | I1 | Migrate deterministic fingerprint from `bench 6` to `bench 13` (40 FENs + EBF), rate probes, WAC/STS/canary runner, and cross-engine meters. |
+| A.4.1 | RESEARCH | I1 | Adopt pinned `colosseum-cli` `0.5.0` via portable Python (`tools/colosseum.py` (planned) + TOML profiles; re-pin `0.6.0` on demand once released) with shared `harness_common.py` guards and fastchess/weather-factory backup (verified on Windows x64 first). |
+| A.4.2 | RESEARCH | I1 | Implement Rule 7c single-run SPSA pipeline, `spsa_read.py` (migrate to `colosseum-cli spsa read --json` on demand once `0.6.0` ships), `spsa_theta_audit.py`, and curvature sweep runner in portable Python. |
+| A.4.3 | RESEARCH | I1 | Implement two-step NPS reads (`bench 13` + 200-position game cohort; check PGO determinism first, migrate to `colosseum-cli nps` + `host-load` on demand once `0.6.0`+ ships) and user-mode inline-attributing profiler in Python. |
+| A.4.4 | RESEARCH | I1 | Migrate deterministic fingerprint from `bench 6` to `bench 13` (40 FENs + EBF), rate probes, WAC/STS/canary runner (preferring `colosseum-cli suite`), and cross-engine meters. |
 | A.5.1 | RESEARCH | R3 | Audit board/movegen/SEE and build real-search replay benchmark comparing Manta vs Stockfish, Basilisk, Rarog, and Pawnocchio. |
 | A.5.2 | RESEARCH | I2 | Rebuild board state: drop dead keys/`MoveDelta`, cache `pinned`/`checkers`/`checking_squares`, add Cuckoo repetition, benchmark plain vs compressed PEXT. |
 | A.5.3 | RESEARCH | I2 | Rebuild pin-aware SEE and staged legal move generation without duplicate work across stages. |
@@ -169,7 +172,7 @@ records only capability classes.)*
 | Item | Value |
 |---|---|
 | Released baseline | `1.2.2` (`v1.2.2`, `bench 6` = `355,879`) |
-| Development head | `986b658` (`plan-reset` branch; Zig `0.17.1`; `bench 6` = `355,879`, migrating to `bench 13` in `A.4.4`) |
+| Development head | `4a067ad` (`master`; Zig `0.17.1`; `bench 6` = `355,879`, migrating to `bench 13` in `A.4.4`) |
 | Active phase | `Phase A` |
 | Active experiment | `None` |
 | Long job | `None` |
@@ -187,22 +190,22 @@ Implement the full development workflow, native Zig build/tier/universal
 infrastructure, measurement harnesses, fast board/movegen/SEE foundation, and
 5950X baselines in clean PR-sized chunks.
 
-- **A.1 Agent rules, document architecture, and repository workflow — `R2`.**
+- **A.1 Agent rules, document architecture, and repository workflow — `R2`, CLOSED 2026-12-04.**
   Split rules under strict 18 KB budgets, establish forward-only document
   ownership, configure `/local/` separation, and align GitHub PR/branch rules.
-    - **A.1.1 Single agent-agnostic `AGENTS.md`, modular `docs/rules/`, and `check_rules.py` — `I1`.**
-      Core `AGENTS.md` (≤18,000 B, ≤200 lines, Gemini + Claude tier table,
+    - **A.1.1 Single agent-agnostic `AGENTS.md`, modular `docs/rules/`, and `check_rules.py` — `I1`, CLOSED 2026-12-04.**
+      Core `AGENTS.md` (≤18,000 B, ≤200 lines, capability-class model table,
       no `CLAUDE.md`/`.claude/`) plus 6 triggered modules (`research`, `engine`,
       `measurement`, `gating`, `documents`, `evidence`) enforced in CI.
-    - **A.1.2 Migrate roadmap, ledger, `PROCESS.md`, `DESIGN.md`, and `HISTORY.md` into `docs/` — `M`.**
+    - **A.1.2 Migrate roadmap, ledger, `PROCESS.md`, `DESIGN.md`, and `HISTORY.md` into `docs/` — `M`, CLOSED 2026-12-04.**
       Move `PLAN.md` to `docs/PLAN.md`, add `docs/PROCESS.md`, `docs/DESIGN.md`,
       `docs/HISTORY.md` (with `1.x`–`6.5.x` number map), split `EXPERIMENTS.md`,
       and retire/archive legacy `REQUIREMENTS.md`/`ARCHITECTURE.md` monoliths.
-    - **A.1.3 Set up `/local/`, `phase_sweep.py`, doc checkers, and GitHub PR/branch rules — `I1`.**
+    - **A.1.3 Set up `/local/`, `phase_sweep.py`, doc checkers, and GitHub PR/branch rules — `I1`, CLOSED 2026-12-04.**
       Consolidate `.gitignore` around `/local/`, deploy `check_guide.py`,
       `check_freeze.py`, `check_dispositions.py`, `check_citations.py`,
-      `check_arch.py`, `plan_leaf.py`, `phase_sweep.py`, and configure squash-only
-      PRs + `ci-ok`/`release-ok` branch protection + local PR refspec.
+      `check_arch.py`, `plan_leaf.py`, `phase_sweep.py`, add `.github/pull_request_template.md`,
+      wire checkers into CI, and retire legacy `policy_check.zig`.
 - **A.2 Build ergonomics, CPU tiers, LTO/PGO, CI, and Zig upgrade pipeline — `I2`.**
   Deliver single-command Zig builds across portable CPU tiers with LTO/PGO and
   upgraded CI/release verification.
@@ -233,19 +236,26 @@ infrastructure, measurement harnesses, fast board/movegen/SEE foundation, and
 - **A.4 Measurement harnesses, SPSA, NPS pools, profiler, and diagnostic instruments — `I1`.**
   Stand up Colosseum, Rule 7c SPSA, pooled NPS, inline profiling, and fixed-node
   diagnostic runners in portable Python (verified on Windows x64 first).
-    - **A.4.1 Adopt pinned Colosseum CLI in Python (`colosseum.py`) with shared guards and fastchess/weather-factory backup — `I1`.**
-      Add `tools/colosseum.py`, committed zero-adjudication TOML configs,
-      shared `harness_common.py` guards, `colosseum_recount.py`, and calibrate
-      null (tested on Windows x64 first).
+    - **A.4.1 Adopt pinned Colosseum CLI (`0.5.0`) in Python (`colosseum.py`) with shared guards and fastchess/weather-factory backup — `I1`.**
+      Pin released `colosseum-cli 0.5.0` first (upgrading to `0.6.0` on demand
+      once ready), add `tools/colosseum.py` (planned), committed zero-adjudication TOML
+      configs, shared `harness_common.py` guards, `colosseum_recount.py`, and
+      calibrate null (tested on Windows x64 first).
     - **A.4.2 Rule 7c single-run SPSA pipeline and gradient-z checkpoint reader — `I1`.**
-      Add `spsa_config_to_colosseum.py`, `spsa_read.py`, `spsa_theta_audit.py`,
-      `spsa_convergence_model.py`, and zero-game curvature sweep tooling.
-    - **A.4.3 Two-step pooled-NPS (`bench 13` + 200-position game cohort) and inline-attributing profiler — `I1`.**
+      Add `spsa_config_to_colosseum.py`, `spsa_read.py` (replaced by
+      `colosseum-cli spsa read --json` + thin threshold check on demand once
+      `0.6.0` ships), `spsa_theta_audit.py`, `spsa_convergence_model.py`, and
+      zero-game curvature sweep tooling.
+    - **A.4.3 Two-step NPS reads (`bench 13` + 200-position game cohort) and inline-attributing profiler — `I1`.**
       Add portable Python `nps_build_pool.py` and `nps_read.py` with idle-host
-      guard, plus DWARF/PDB + `llvm-symbolizer` hotspot profiling (no ETW PMC).
+      guard (verifying whether Zig PGO builds are deterministic single images
+      before pooling copies, and migrating to `colosseum-cli nps` + `host-load`
+      on demand once `0.6.0`+ ships), plus DWARF/PDB + `llvm-symbolizer`
+      hotspot profiling (no ETW PMC).
     - **A.4.4 `bench 13` fingerprint migration, rate probes, WAC/STS/canary runner, and cross-engine meters — `I1`.**
-      Switch authoritative bench to 40-position `bench 13` + EBF, add `conversion_audit.py`,
-      fixed-node WAC/STS/canary runner, and search-rate counters.
+      Switch authoritative bench to 40-position `bench 13` + EBF, add
+      `conversion_audit.py`, fixed-node WAC/STS/canary checks (using
+      `colosseum-cli suite` where applicable), and search-rate counters.
 - **A.5 Board, move generation, and SEE rework — `R3`.**
   Eliminate the `0.638` board/SEE deficit so board speed never bottlenecks
   search or HCE.
@@ -546,7 +556,7 @@ gains land.
 | Meter | Protocol | Owner |
 |---|---|---|
 | Deterministic fingerprint | `bench 6` (`355,879`) until `A.4.4`, then `bench 13` (40 FENs + EBF); verified across all OS/arch targets and universal tiers | `A.4.4`, CI, `release.yml` |
-| Pooled NPS & cohort speed | `tools/nps_read.py` (4 builds/arm, 2-step interleaved `bench 13` + 200-pos game cohort, idle host) | `A.4.3`, `A.5.4`, `B.2.3`, `C.5.1`, `F.2`, `I.4` |
+| Pooled NPS & cohort speed | `tools/nps_read.py` (planned; 2-step interleaved `bench 13` + 200-pos game cohort, idle host; `colosseum-cli nps` once `0.6.0`+ ships) | `A.4.3`, `A.5.4`, `B.2.3`, `C.5.1`, `F.2`, `I.4` |
 | Cluster acceptance | Colosseum registered final-PGO SPRT (`[0,3]` default, `[0,10]` wide, `[-1.75,0.25]` removal, `[-5,5]` shared repair), zero adjudication | Every behavioral cluster |
 | Search & Eval deficits | Matched equal-time / equal-node oracle runs against classical & modern Stockfish, plus direct H2H vs Rarog & Basilisk | `A.6.2`, `B.0`, `C.0`, `C.6`, `D.0`, `D.6`, `F.1` |
 | Classical #1 & target gate | Fixed Colosseum pool (`3+0.03` & `10+0.1`, ≥400g/pair, 1T & sibling-free 4T) vs SF16 HCE, Rarog, Basilisk, Critter 1.6a, Houdini 3, Rybka 4.1, Fritz 16 | `F.4` |
@@ -585,8 +595,8 @@ Target structure established in Phase `A.1`:
 ### Reusable research prompt
 
 > Investigate `<PLAN leaf>` as research, not implementation. Read `AGENTS.md`,
-> triggered rules, `PLAN.md`, `EXPERIMENTS.md`, `HISTORY.md`, linked analyses,
-> and relevant source; measured evidence outranks roadmap assumptions. Read
+> triggered rules, `docs/PLAN.md`, `docs/EXPERIMENTS.md`, `docs/DESIGN.md`,
+> `docs/HISTORY.md`, linked analyses, and relevant source; measured evidence outranks roadmap assumptions. Read
 > Stockfish (primary) and Pawnocchio (secondary Zig structure; AGPL engines for
 > ideas only, never code or constants) at named commits for mechanism,
 > population, and interaction, never blind transcription. State the exact

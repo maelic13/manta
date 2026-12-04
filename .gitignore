@@ -1,3 +1,6 @@
+# Single untracked mirror root for local runs, logs, binaries, donor trees, and swept phase archives
+/local/
+
 # Zig build artifacts
 .zig-cache/
 zig-cache/
