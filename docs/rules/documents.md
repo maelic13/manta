@@ -24,7 +24,7 @@ Keep every fact in one owning document so updates cannot drift:
 
 - When finishing a step or ticket, update `docs/PLAN.md`, regenerate `GUIDE.md` via `python tools/diag/guide_board.py`, and update `docs/EXPERIMENTS.md`, `docs/DESIGN.md`, or ADRs when their contract or evidence changes.
 - Record which verification gates actually ran. Report outcomes faithfully: any failed gate, skipped check, or unverified claim is stated as such, never smoothed over.
-- Documentation-only edits require formatting and document/policy checks (`zig build lint`, `check_rules.py`, `guide_board.py --check`, and any applicable doc checkers).
+- Documentation-only edits require formatting and document/provenance checks (`zig build lint`, `check_rules.py`, `guide_board.py --check`, `check_guide.py`, `check_freeze.py`, `check_dispositions.py`, `check_citations.py`, `check_arch.py`, `phase_sweep.py --links`).
 
 ## 4. Versioning and release rules
 

@@ -47,6 +47,12 @@ monoliths are preserved at `git show 986b658:REQUIREMENTS.md` and
   `src/` invariants), `docs/HISTORY.md`, split `EXPERIMENTS.md` into
   `docs/EXPERIMENTS.md` + `docs/experiments/`, and retired legacy root
   `REQUIREMENTS.md` and `ARCHITECTURE.md` (preserved at `986b658` / `4a067ad`).
+- **2026-12-04 — `A.1.3` / `A.1` CLOSED:** Added `/local/` to `.gitignore`,
+  `analysis/README.md`, `.github/pull_request_template.md`, and modular Python
+  checkers (`plan_leaf.py`, `check_guide.py`, `check_freeze.py`,
+  `check_dispositions.py`, `check_citations.py`, `check_arch.py`,
+  `phase_sweep.py` with unit tests), wired them into CI, and retired legacy
+  `tools/policy_check.zig`.
 
 ## 4. Phase-close sweep parent commit SHAs
 

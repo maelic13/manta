@@ -149,14 +149,13 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 
 | Leaf | Workflow state | Class | Current decision |
 |---|---|---|---|
-| A.1.3 | RESEARCH | I1 | Add `/local/` root, `phase_sweep.py`, unified doc/freeze/citation/disposition/arch checkers, PR template/docs, and retire legacy `tools/policy_check.zig`. |
 | A.2.1 | RESEARCH | I1 | Remove 18+ stale `-D` build flags, bump version to `1.3.0-dev`, adopt commit-based `id name` and startup banner. |
 | A.2.2 | RESEARCH | I2 | Implement clean `zig build` tier interface (`base`, `sse42`, `avx2`, `pext`, `avx512`, `native`, `arm64`). |
 | A.2.3 | RESEARCH | R2 | Enable LLVM LTO, 64-byte function alignment, investigate pure-Zig LLVM PGO via bitcode, and port `code_compare.py`. |
 | A.2.4 | RESEARCH | I1 | Upgrade CI and tag-driven `release.yml` for the 5 supported platforms (`windows`/`linux` × `x64`/`arm64` + `macos-arm64`), `ci-ok`, `release-ok`, `documents`, `bench-agreement`, `verify_isa`, unpack-verify, static CRT. |
 | A.3.1 | RESEARCH | I2 | Build 4-tier universal x86-64 binary with symbol isolation, single baseline Fathom, and `universal/dispatch.zig` (slow-PEXT AMD guard + `MANTA_ISA`). |
 | A.3.2 | RESEARCH | V | Add `verify_isa.py`, Intel SDE CI tier-selection tests, and pooled-NPS parity gate vs single-tier `pext`. |
-| A.4.1 | RESEARCH | I1 | Adopt pinned `colosseum-cli` `0.5.0` via portable Python (`tools/colosseum.py` + TOML profiles; re-pin `0.6.0` on demand once released) with shared `harness_common.py` guards and fastchess/weather-factory backup (verified on Windows x64 first). |
+| A.4.1 | RESEARCH | I1 | Adopt pinned `colosseum-cli` `0.5.0` via portable Python (`tools/colosseum.py` (planned) + TOML profiles; re-pin `0.6.0` on demand once released) with shared `harness_common.py` guards and fastchess/weather-factory backup (verified on Windows x64 first). |
 | A.4.2 | RESEARCH | I1 | Implement Rule 7c single-run SPSA pipeline, `spsa_read.py` (migrate to `colosseum-cli spsa read --json` on demand once `0.6.0` ships), `spsa_theta_audit.py`, and curvature sweep runner in portable Python. |
 | A.4.3 | RESEARCH | I1 | Implement two-step NPS reads (`bench 13` + 200-position game cohort; check PGO determinism first, migrate to `colosseum-cli nps` + `host-load` on demand once `0.6.0`+ ships) and user-mode inline-attributing profiler in Python. |
 | A.4.4 | RESEARCH | I1 | Migrate deterministic fingerprint from `bench 6` to `bench 13` (40 FENs + EBF), rate probes, WAC/STS/canary runner (preferring `colosseum-cli suite`), and cross-engine meters. |
@@ -191,7 +190,7 @@ Implement the full development workflow, native Zig build/tier/universal
 infrastructure, measurement harnesses, fast board/movegen/SEE foundation, and
 5950X baselines in clean PR-sized chunks.
 
-- **A.1 Agent rules, document architecture, and repository workflow — `R2`.**
+- **A.1 Agent rules, document architecture, and repository workflow — `R2`, CLOSED 2026-12-04.**
   Split rules under strict 18 KB budgets, establish forward-only document
   ownership, configure `/local/` separation, and align GitHub PR/branch rules.
     - **A.1.1 Single agent-agnostic `AGENTS.md`, modular `docs/rules/`, and `check_rules.py` — `I1`, CLOSED 2026-12-04.**
@@ -202,11 +201,11 @@ infrastructure, measurement harnesses, fast board/movegen/SEE foundation, and
       Move `PLAN.md` to `docs/PLAN.md`, add `docs/PROCESS.md`, `docs/DESIGN.md`,
       `docs/HISTORY.md` (with `1.x`–`6.5.x` number map), split `EXPERIMENTS.md`,
       and retire/archive legacy `REQUIREMENTS.md`/`ARCHITECTURE.md` monoliths.
-    - **A.1.3 Set up `/local/`, `phase_sweep.py`, doc checkers, and GitHub PR/branch rules — `I1`.**
+    - **A.1.3 Set up `/local/`, `phase_sweep.py`, doc checkers, and GitHub PR/branch rules — `I1`, CLOSED 2026-12-04.**
       Consolidate `.gitignore` around `/local/`, deploy `check_guide.py`,
       `check_freeze.py`, `check_dispositions.py`, `check_citations.py`,
-      `check_arch.py`, `plan_leaf.py`, `phase_sweep.py`, and configure squash-only
-      PRs + `ci-ok`/`release-ok` branch protection + local PR refspec.
+      `check_arch.py`, `plan_leaf.py`, `phase_sweep.py`, add `.github/pull_request_template.md`,
+      wire checkers into CI, and retire legacy `policy_check.zig`.
 - **A.2 Build ergonomics, CPU tiers, LTO/PGO, CI, and Zig upgrade pipeline — `I2`.**
   Deliver single-command Zig builds across portable CPU tiers with LTO/PGO and
   upgraded CI/release verification.
@@ -239,7 +238,7 @@ infrastructure, measurement harnesses, fast board/movegen/SEE foundation, and
   diagnostic runners in portable Python (verified on Windows x64 first).
     - **A.4.1 Adopt pinned Colosseum CLI (`0.5.0`) in Python (`colosseum.py`) with shared guards and fastchess/weather-factory backup — `I1`.**
       Pin released `colosseum-cli 0.5.0` first (upgrading to `0.6.0` on demand
-      once ready), add `tools/colosseum.py`, committed zero-adjudication TOML
+      once ready), add `tools/colosseum.py` (planned), committed zero-adjudication TOML
       configs, shared `harness_common.py` guards, `colosseum_recount.py`, and
       calibrate null (tested on Windows x64 first).
     - **A.4.2 Rule 7c single-run SPSA pipeline and gradient-z checkpoint reader — `I1`.**
@@ -557,7 +556,7 @@ gains land.
 | Meter | Protocol | Owner |
 |---|---|---|
 | Deterministic fingerprint | `bench 6` (`355,879`) until `A.4.4`, then `bench 13` (40 FENs + EBF); verified across all OS/arch targets and universal tiers | `A.4.4`, CI, `release.yml` |
-| Pooled NPS & cohort speed | `tools/nps_read.py` (4 builds/arm, 2-step interleaved `bench 13` + 200-pos game cohort, idle host) | `A.4.3`, `A.5.4`, `B.2.3`, `C.5.1`, `F.2`, `I.4` |
+| Pooled NPS & cohort speed | `tools/nps_read.py` (planned; 2-step interleaved `bench 13` + 200-pos game cohort, idle host; `colosseum-cli nps` once `0.6.0`+ ships) | `A.4.3`, `A.5.4`, `B.2.3`, `C.5.1`, `F.2`, `I.4` |
 | Cluster acceptance | Colosseum registered final-PGO SPRT (`[0,3]` default, `[0,10]` wide, `[-1.75,0.25]` removal, `[-5,5]` shared repair), zero adjudication | Every behavioral cluster |
 | Search & Eval deficits | Matched equal-time / equal-node oracle runs against classical & modern Stockfish, plus direct H2H vs Rarog & Basilisk | `A.6.2`, `B.0`, `C.0`, `C.6`, `D.0`, `D.6`, `F.1` |
 | Classical #1 & target gate | Fixed Colosseum pool (`3+0.03` & `10+0.1`, ≥400g/pair, 1T & sibling-free 4T) vs SF16 HCE, Rarog, Basilisk, Critter 1.6a, Houdini 3, Rybka 4.1, Fritz 16 | `F.4` |

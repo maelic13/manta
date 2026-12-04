@@ -11,7 +11,7 @@ Build the strongest correct chess engine practical in Zig:
 
 ## 2. Orientation & state
 
-- Orient from `docs/PLAN.md` `### Active workflow register` and `### Current checkpoint` (via `python tools/diag/plan_leaf.py` once added in `A.1.3`).
+- Orient from `docs/PLAN.md` `### Active workflow register` and `### Current checkpoint` via `python tools/diag/plan_leaf.py`.
 - Never orient from `GUIDE.md` (generated human status board) or historical summaries.
 - Read only active slices and bounded `rg` hits; never reread whole historical documents unnecessarily.
 

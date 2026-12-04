@@ -58,10 +58,10 @@ leaf to `RESEARCH`.
 Register every playing-strength or tuning run **before** building or launching
 games as its own file `docs/experiments/MAN-<area><N>.md`, and add one index row
 to [EXPERIMENTS.md](EXPERIMENTS.md). Keep the registration commit separate from
-any later result commit (`tools/diag/check_freeze.py`, once added in `A.1.3`).
+any later result commit (`tools/diag/check_freeze.py`).
 The file's `- Disposition:` line and the index row's Disposition cell must open
 with the same leading word (`open` until resolved, checked by
-`tools/diag/check_dispositions.py` once added in `A.1.3`). Append results and
+`tools/diag/check_dispositions.py`). Append results and
 calibration without rewriting the original prediction.
 
 ```markdown
@@ -109,7 +109,7 @@ calibration without rewriting the original prediction.
 - **AGPL or unlicensed engines:** ideas-only — never code, constants, tables, or
   named donors.
 - **Zero foreign donor code in Git:** donor trees, bridges, and patches stay
-  outside Git (under `/local/` once added in `A.1.3`) with SHA-256 verification.
+  outside Git (under `/local/`) with SHA-256 verification.
   The sole tracked third-party runtime dependency is the pinned MIT-licensed
   Fathom Syzygy library under `third_party/fathom/`
   ([fathom-vendor.json](../config/fathom-vendor.json)).
@@ -128,9 +128,9 @@ programme and force a fresh evidence audit before building a third.
 ### Match conditions and harnesses
 - **Primary harness (`A.4.1`):** pinned Colosseum CLI (`0.5.0` initially;
   upgrade to `0.6.0` on demand once released) via portable Python
-  (`tools/colosseum.py` + TOML profiles once added in `A.4.1`), with `fastchess`
+  (`tools/colosseum.py` (planned) + TOML profiles), with `fastchess`
   and `weather-factory` retained as backup cross-checks through
-  `tools/harness_common.py` (once added in `A.4.1`). Use `colosseum-cli suite`
+  `tools/harness_common.py` (planned). Use `colosseum-cli suite`
   for fixed-work EPD/FEN suites where applicable.
 - **Zero adjudication (ADR-0071 / `natural-v1`):** games end only by the rules
   of chess (no resignation, draw-count, or move-cap adjudication).
@@ -152,17 +152,17 @@ programme and force a fresh evidence audit before building a third.
 2. Run one continuous run (15 slots, 30 games/iter) to a registered ceiling
    (default 6,000 iters = 180k games), perturbation = 2 steps graded by rail
    room, `r_end = 0.00155`, no fixed fault limit blocking resume.
-3. Read checkpoints at 2,000 and every +1,000 iterations (`tools/spsa_read.py`
+3. Read checkpoints at 2,000 and every +1,000 iterations (`tools/spsa_read.py` (planned)
    on `0.5.0`, migrating to `colosseum-cli spsa read --json` + thin threshold
    check on demand once `0.6.0` is adopted) via exact sign-replay gradient-z
    test (`z = sum(delta * D) / sqrt(sum(D^2))`); stop when `quiet`; audit
-   movers/rails (`tools/spsa_theta_audit.py` once added in `A.4.2`) before
+   movers/rails (`tools/spsa_theta_audit.py` (planned)) before
    baking.
 4. Gate theta vs seeds: 6,000 fixed games if tune gain read `>= +10` Elo with
    CI > 0, else `[0, 3]` SPRT.
 
 ### Two-step NPS reads and Texel fits (`A.4.3`, Phase D)
-- **Two-step NPS (`tools/nps_read.py` on `0.5.0`, migrating to `colosseum-cli nps`
+- **Two-step NPS (`tools/nps_read.py` (planned) on `0.5.0`, migrating to `colosseum-cli nps`
   + `host-load` on demand once `0.6.0`+ ships durable `--positions-file`):**
   interleaved cycles on an idle host (`<= 15%` CPU) with antivirus warmup,
   measured on **both** `bench 13` (or 40-FEN EPD) and the frozen 200-position
@@ -211,7 +211,7 @@ release lands as an ad-hoc between-units PR:
   scoped local checks), (2) `git push -u origin <branch>`, (3) `gh pr create
   --base master --head <branch>` using the squash contract, (4) watch and
   auto-fix CI until green (never merge unless asked).
-- **Phase-close sweep (`tools/diag/phase_sweep.py`, once added in `A.1.3`):** at
+- **Phase-close sweep (`tools/diag/phase_sweep.py`):** at
   the close of each phase, archive the phase body + checkpoint/holds verbatim to
   `local/docs/archive/PLAN-phase-<X>-<date>.md`, replace the phase in
   `docs/PLAN.md` with `— CLOSED YYYY-MM-DD` and a 1–2 sentence summary, append

@@ -30,6 +30,6 @@
 - **Rule 7c continuous run:**
   - Run one continuous run (15 slots, 30 games/iteration) to a registered ceiling (default 6,000 iterations = 180,000 games).
   - Perturbation = 2 steps graded by rail room, `r_end = 0.00155`, and **no fixed fault limit** that blocks resume.
-  - Read checkpoints at 2,000 iterations and every +1,000 iterations (`tools/spsa_read.py` on `0.5.0`, migrating to `colosseum-cli spsa read --json` + thin threshold check on demand once `0.6.0` is adopted) via exact sign-replay gradient-z test (`z = sum(delta * D) / sqrt(sum(D^2))`); stop when `quiet`.
+  - Read checkpoints at 2,000 iterations and every +1,000 iterations (`tools/spsa_read.py` (planned) on `0.5.0`, migrating to `colosseum-cli spsa read --json` + thin threshold check on demand once `0.6.0` is adopted) via exact sign-replay gradient-z test (`z = sum(delta * D) / sqrt(sum(D^2))`); stop when `quiet`.
   - Audit movers and rail hits (`tools/spsa_theta_audit.py`, once added in `A.4.2`) before baking theta.
   - Gate theta vs seeds: 6,000 fixed games if the tune gain read is `>= +10` Elo (95% CI > 0), else a `[0, 3]` SPRT.

@@ -10,7 +10,7 @@
 
 ## 2. Architecture and hot-path contracts
 
-- Enforce Manta's strict inward dependency DAG (`docs/DESIGN.md`; also enforced by `tools/policy_check.zig` and `tools/diag/check_arch.py` once added in `A.1.3`):
+- Enforce Manta's strict inward dependency DAG (`docs/DESIGN.md`, enforced by `tools/diag/check_arch.py`):
   `chess -> score -> eval -> search -> engine -> uci -> main`.
 - Every search consumer shares the accepted evidence and depth contract; never add a private depth, ordering, or evaluation policy beside it.
 - **Hot-path bans:** zero heap allocation, formatting, I/O, locks, avoidable copies, or avoidable shared atomics in ordinary node, move-generation, search, or evaluation hot paths.

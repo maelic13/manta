@@ -87,7 +87,7 @@ Every non-trivial report opens with a **one-line recommendation** (what to do ne
 - **Independent reviews:** Run dedicated `R2` reviews before diagnosing/gating major rewrites (board rebuild, search clusters, whole HCE rebuild).
 
 ### 4.2 Automated Document & Provenance Checkers (`A.1.3`)
-Replace rigid [tools/policy_check.zig](../tools/policy_check.zig) in Phase A.1 with modular Python checks run in CI's `documents` job and locally before PRs:
+Replace rigid `tools/policy_check.zig` (retired in `A.1.3`) in Phase A.1 with modular Python checks run in CI's `documents` job and locally before PRs:
 1. `check_guide.py` — combines Rarog's board-only `GUIDE.md`, dead-path, indentation, and `Development head` fingerprint sync checks with Basilisk's 64-char title cap, strict ordering (`(ANY TIME)`/`(REOPENED)`/`(EXTENDED)`), parent-tick consistency, and `CHANGELOG.md [Unreleased]` moved-fingerprint enforcement.
 2. `check_rules.py` — enforces 18 KB / 200-line budgets, trigger parity, and `--triggered`.
 3. `check_freeze.py` — walks commits on the branch above `master` and fails if an experiment registration adds a prediction and a non-`open` disposition in the same commit, or mixes registration and result in one `analysis/` commit.

@@ -38,8 +38,7 @@ not a failure.
 
 Manta uses Clean Architecture as an inward dependency rule, not as runtime
 virtual dispatch (`ARCHITECTURE.md` folded here in `A.1.2`; enforced by
-[policy_check.zig](../tools/policy_check.zig) and by `tools/diag/check_arch.py`
-once added in `A.1.3`):
+[check_arch.py](../tools/diag/check_arch.py)):
 
 ```mermaid
 flowchart TD
