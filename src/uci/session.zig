@@ -45,6 +45,7 @@ const Shared = struct {
     io: std.Io,
     allocator: std.mem.Allocator,
     version: []const u8,
+    build_info: []const u8,
     transcript_hooks: bool,
     commands: *std.Io.Queue(protocol.Command),
     output: *std.Io.Queue(OutputEvent),
@@ -63,6 +64,7 @@ pub fn run(
     allocator: std.mem.Allocator,
     io: std.Io,
     version: []const u8,
+    build_info: []const u8,
     transcript_hooks: bool,
 ) !u8 {
     var state = try ControllerState.init(allocator);
@@ -79,6 +81,7 @@ pub fn run(
         .io = io,
         .allocator = allocator,
         .version = version,
+        .build_info = build_info,
         .transcript_hooks = transcript_hooks,
         .commands = &command_queue,
         .output = &output_queue,
@@ -1597,7 +1600,17 @@ fn presenter(shared: *Shared) std.Io.Cancelable!void {
         };
         switch (event) {
             .startup => |flushed| {
-                writer.print("Manta {s} by Miloslav Macurek\n", .{shared.version}) catch return presenterFailed(shared, &file_writer);
+                if (shared.build_info.len != 0) {
+                    writer.print(
+                        "Manta {s} by Miloslav Macurek ({s})\n",
+                        .{ shared.version, shared.build_info },
+                    ) catch return presenterFailed(shared, &file_writer);
+                } else {
+                    writer.print(
+                        "Manta {s} by Miloslav Macurek\n",
+                        .{shared.version},
+                    ) catch return presenterFailed(shared, &file_writer);
+                }
                 writer.flush() catch return presenterFailed(shared, &file_writer);
                 flushed.set(shared.io);
             },
@@ -1820,6 +1833,7 @@ test "go that cannot allocate its search reports it and leaves the engine idle" 
         .io = io,
         .allocator = failing.allocator(),
         .version = "test",
+        .build_info = "test",
         .transcript_hooks = false,
         .commands = &command_queue,
         .output = &output_queue,
@@ -1863,6 +1877,7 @@ fn testSearchOutput(threads: u16, go: []const u8, lines: []Line) !usize {
         .io = io,
         .allocator = std.testing.allocator,
         .version = "test",
+        .build_info = "test",
         .transcript_hooks = false,
         .commands = &command_queue,
         .output = &output_queue,
@@ -2055,6 +2070,7 @@ test "a new search reports only its own work, never the previous search's" {
         .io = io,
         .allocator = std.testing.allocator,
         .version = "test",
+        .build_info = "test",
         .transcript_hooks = false,
         .commands = &command_queue,
         .output = &output_queue,

@@ -1,6 +1,7 @@
 //! Allocation-free, statically initialized attack geometry.
 const std = @import("std");
 const builtin = @import("builtin");
+const tier_options = @import("tier_options");
 const magics = @import("generated/magics.zig");
 const types = @import("types.zig");
 
@@ -33,6 +34,7 @@ const rook_blob = @embedFile("generated/rook_attacks.bin");
 const bishop_blob = @embedFile("generated/bishop_attacks.bin");
 const embedded_header_size = 16;
 const use_pext = builtin.target.cpu.arch == .x86_64 and
+    tier_options.use_pext and
     std.Target.x86.featureSetHas(builtin.target.cpu.features, .bmi2);
 const Lookup = if (use_pext) Pext else Magic;
 const rook_magic_table: [rook_table_size]Bitboard align(64) = @bitCast(

@@ -1,6 +1,6 @@
 # Completed ponder results wait; ponderhit retains time already spent.
 @phase 6.1
-> Manta {{VERSION}} by Miloslav Macurek
+> Manta {{VERSION}} by Miloslav Macurek ({{BUILD_INFO}})
 < go ponder wtime 10000 btime 10000 nodes 1 searchmoves e2e4
 > info string invalid go: Ponder option is false
 < setoption name Ponder value true
@@ -23,7 +23,7 @@
 
 # Stop publishes a retained completed ponder exactly once.
 @phase 6.1
-> Manta {{VERSION}} by Miloslav Macurek
+> Manta {{VERSION}} by Miloslav Macurek ({{BUILD_INFO}})
 < setoption name Ponder value true
 < position startpos
 < go ponder wtime 10000 btime 10000 nodes 1 searchmoves d2d4
@@ -42,7 +42,7 @@
 
 # An option barrier completes the old ponder before disabling future ponder.
 @phase 6.1
-> Manta {{VERSION}} by Miloslav Macurek
+> Manta {{VERSION}} by Miloslav Macurek ({{BUILD_INFO}})
 < setoption name Ponder value true
 < position startpos
 < go ponder wtime 10000 btime 10000 searchmoves g1f3

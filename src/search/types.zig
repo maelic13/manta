@@ -2,7 +2,6 @@
 const std = @import("std");
 const chess = @import("../chess/root.zig");
 const score = @import("../score.zig");
-const search_build_options = @import("search_build_options");
 
 pub const Bound = enum {
     exact,
@@ -379,7 +378,7 @@ pub const OutcomeSupportCell = struct {
     }
 };
 
-pub const search_evidence_observation_compiled = search_build_options.search_evidence_observation;
+pub const search_evidence_observation_compiled = false;
 const observation_slot_count = 4096;
 
 fn observationIndex(key: u64) u64 {

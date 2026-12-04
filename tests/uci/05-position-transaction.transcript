@@ -1,6 +1,6 @@
 # Invalid replacements retain the last complete valid position.
 @phase 4.2
-> Manta {{VERSION}} by Miloslav Macurek
+> Manta {{VERSION}} by Miloslav Macurek ({{BUILD_INFO}})
 < position startpos moves e2e4 e7e5
 ! silence 50ms
 < position fen invalid

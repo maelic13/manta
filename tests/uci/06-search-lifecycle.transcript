@@ -1,6 +1,6 @@
 # Replacement go and repeated stop preserve one bestmove per accepted search.
 @phase 4.2
-> Manta {{VERSION}} by Miloslav Macurek
+> Manta {{VERSION}} by Miloslav Macurek ({{BUILD_INFO}})
 < position startpos
 < go infinite searchmoves e2e4
 ! allow-info begin
@@ -30,7 +30,7 @@
 
 # The worker reports bounded live root and completed-iteration information.
 @phase 6.1
-> Manta {{VERSION}} by Miloslav Macurek
+> Manta {{VERSION}} by Miloslav Macurek ({{BUILD_INFO}})
 < position startpos
 < go infinite
 ! allow-info begin
@@ -51,7 +51,7 @@
 # The mate is proven in a few plies, so every later iteration is settled and
 # the engine has nothing left to search; it may still not answer on its own.
 @phase 6.3
-> Manta {{VERSION}} by Miloslav Macurek
+> Manta {{VERSION}} by Miloslav Macurek ({{BUILD_INFO}})
 < position fen 7k/8/6K1/8/8/8/8/6Q1 w - - 0 1
 < go infinite
 ! allow-info begin

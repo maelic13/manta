@@ -1,4 +1,4 @@
-# Shared preflight for clock-based fastchess harnesses.
+﻿# Shared preflight for clock-based fastchess harnesses.
 #
 # Ported from Rarog's tools/harness_common.ps1 so that Manta's SPRT/SPSA
 # instrument is the SAME instrument: identical physical-core discovery,
@@ -43,9 +43,9 @@ function Get-GameEndArgs {
 function Get-HarnessBuildContract {
     param([Parameter(Mandatory)][string]$Flavor)
 
-    $match = [regex]::Match($Flavor, '^(?<target>native|portable)(?<pgo>-pgo)?(?:-|$)')
+    $match = [regex]::Match($Flavor, '^(?<target>auto|base|sse42|avx2|pext|avx512|arm64|native|portable)(?<pgo>-pgo)?(?:-|$)')
     if (-not $match.Success) {
-        throw "Unrecognized engine build flavor '$Flavor'; expected native or portable, optionally with PGO."
+        throw "Unrecognized engine build flavor '$Flavor'; expected a valid Manta tier, optionally with PGO."
     }
     "$($match.Groups['target'].Value)$(if ($match.Groups['pgo'].Success) { '-pgo' })"
 }

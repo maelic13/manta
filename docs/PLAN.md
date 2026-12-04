@@ -149,10 +149,6 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 
 | Leaf | Workflow state | Class | Current decision |
 |---|---|---|---|
-| A.2.1 | RESEARCH | I1 | Remove 18+ stale `-D` build flags, bump version to `1.3.0-dev`, adopt commit-based `id name` and startup banner. |
-| A.2.2 | RESEARCH | I2 | Implement clean `zig build` tier interface (`base`, `sse42`, `avx2`, `pext`, `avx512`, `native`, `arm64`). |
-| A.2.3 | RESEARCH | R2 | Enable LLVM LTO, 64-byte function alignment, investigate pure-Zig LLVM PGO via bitcode, and port `code_compare.py`. |
-| A.2.4 | RESEARCH | I1 | Upgrade CI and tag-driven `release.yml` for the 5 supported platforms (`windows`/`linux` × `x64`/`arm64` + `macos-arm64`), `ci-ok`, `release-ok`, `documents`, `bench-agreement`, `verify_isa`, unpack-verify, static CRT. |
 | A.3.1 | RESEARCH | I2 | Build 4-tier universal x86-64 binary with symbol isolation, single baseline Fathom, and `universal/dispatch.zig` (slow-PEXT AMD guard + `MANTA_ISA`). |
 | A.3.2 | RESEARCH | V | Add `verify_isa.py`, Intel SDE CI tier-selection tests, and pooled-NPS parity gate vs single-tier `pext`. |
 | A.4.1 | RESEARCH | I1 | Adopt pinned `colosseum-cli` `0.5.0` via portable Python (`tools/colosseum.py` (planned) + TOML profiles; re-pin `0.6.0` on demand once released) with shared `harness_common.py` guards and fastchess/weather-factory backup (verified on Windows x64 first). |
@@ -206,24 +202,40 @@ infrastructure, measurement harnesses, fast board/movegen/SEE foundation, and
       `check_freeze.py`, `check_dispositions.py`, `check_citations.py`,
       `check_arch.py`, `plan_leaf.py`, `phase_sweep.py`, add `.github/pull_request_template.md`,
       wire checkers into CI, and retire legacy `policy_check.zig`.
-- **A.2 Build ergonomics, CPU tiers, LTO/PGO, CI, and Zig upgrade pipeline — `I2`.**
-  Deliver single-command Zig builds across portable CPU tiers with LTO/PGO and
-  upgraded CI/release verification.
-    - **A.2.1 Clean stale v1 build flags, bump to `1.3.0-dev`, commit-based `id name` and startup banner — `I1`.**
-      Strip 18+ dead `-D` flags from `build.zig`, adopt `Manta dev-<date>-<sha8>`
-      in `id name` (never tier/kinds), and put tier/kinds on the startup line.
-    - **A.2.2 Easy Zig build interface and portable CPU tiers (`base`, `sse42`, `avx2`, `pext`, `avx512`, `arm64`) — `I2`.**
-      Default `zig build` to host's best portable tier (never `-mcpu=native`);
-      separate `avx2` (`x86_64_v3` minus PEXT) from `pext` for slow-PEXT AMD CPUs.
-    - **A.2.3 LLVM LTO, pure-Zig PGO investigation, 64-byte alignment, and `code_compare.py` — `R2`.**
-      Enable `-flto -fllvm` and `-align-all-functions=6`, benchmark pure-Zig
-      bitcode-driven PGO on 5950X, and add normalized instruction diffing for
-      Zig compiler upgrades.
-    - **A.2.4 Upgrade CI and tag-driven release workflow (5 platforms, `ci-ok`, `release-ok`, `documents`, `verify_isa`, unpack-verify) — `I1`.**
-      Target `(windows, linux) × (x64, arm64)` plus `macos-arm64`, add
-      `documents` job, multi-platform `bench-agreement`, unpacked archive
-      smoke/bench checks, static CRT checks, and `manta-X.Y.Z-<os>-<arch>`
-      archives.
+- **A.2 Build ergonomics, CPU tiers, LTO/PGO, CI, and Zig upgrade pipeline — `I2`, CLOSED 2026-12-04.**
+  Delivered single-command Zig builds across portable CPU tiers with 64-byte
+  alignment, deterministic bitcode LLVM PGO, static Linux musl CRT, and
+  upgraded 5-platform CI/release verification.
+    - **A.2.1 Clean stale v1 build flags, bump to `1.3.0-dev`, commit-based `id name` and startup banner — `I1`, CLOSED 2026-12-04.**
+      Stripped 20 stale v1 `-D` flags from `build.zig` (keeping `-Dtune`),
+      bumped version to `1.3.0-dev`, adopted `Manta dev-<yyyymmdd>-<8hex>`
+      (`-m-` when dirty) in `id name` (never tier/kinds), and moved tier/kinds
+      to the startup line.
+    - **A.2.2 Easy Zig build interface and portable CPU tiers (`base`, `sse42`, `avx2`, `pext`, `avx512`, `arm64`) — `I2`, CLOSED 2026-12-04.**
+      Replaced `-Dnative`/`-Dportable`/`-Dprofile` with `-Dtier` (default `auto`
+      picking host's best portable tier, never `-mcpu=native`), gated PEXT via
+      `tier_options` so `avx2` (`x86_64_v3` minus PEXT) emits zero `pext`/`pdep`
+      instructions while `pext`/`avx512` enable hardware PEXT, and verified ISA
+      boundaries and exact `bench 6` (`355,879`) across all x86-64 tiers.
+    - **A.2.3 LLVM LTO, pure-Zig PGO investigation, 64-byte alignment, and `code_compare.py` — `R2`, CLOSED 2026-12-04.**
+      Enabled explicit `-fllvm` single-ZCU unoptimized bitcode
+      (`--verbose-llvm-bc`, avoiding `-femit-llvm-bc` double-opt miscompile and
+      Zig `0.17.1`'s `windows-gnu` `-flto` + `-lc` linker defect), 64-byte
+      function alignment (`-mllvm -align-all-functions=6`) in `ReleaseFast`,
+      deterministic `-Dpgo=true` bitcode PGO (`tools/pgo_driver.py`, measured
+      `+17.49%` median `bench 13` NPS over aligned plain `pext`: `2,512,057` vs
+      `2,138,120` NPS across 3 interleaved cycles on non-idle host — decisive
+      adoption for releases and universal builds), and ported
+      `tools/diag/code_compare.py`.
+    - **A.2.4 Upgrade CI and tag-driven release workflow (5 platforms, `ci-ok`, `release-ok`, `documents`, `verify_isa`, unpack-verify) — `I1`, CLOSED 2026-12-04.**
+      Added `-Dstatic=true` (static musl CRT on Linux with zero `PT_INTERP`)
+      and pinned macOS `11.0` `minos` in `build.zig`/`artifact.zig`,
+      implemented `tools/diag/verify_isa.py` (all 5 x86-64 tiers + ARM64) and
+      `tools/ci/package_release.py` (`manta-X.Y.Z-<os>-<arch>.{zip,tar.gz}`
+      pack/unpack/bundle checks), upgraded `ci.yml` (`documents`, `quality`
+      with `-Dtune=true` + 5-tier `verify_isa`, 5-platform `native`,
+      `bench-agreement`, `ci-ok`) and `release.yml` (unpack-then-verify ISA,
+      static CRT/`minos`, `release_smoke`, `collect`, `publish`, `release-ok`).
 - **A.3 Universal x86-64 binary — `I2`.**
   Ship one fast x86-64 release binary per OS carrying all four PGO tiers.
     - **A.3.1 Multi-tier Zig universal build, symbol isolation, and baseline `universal/dispatch.zig` — `I2`.**

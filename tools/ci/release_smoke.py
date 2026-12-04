@@ -11,6 +11,46 @@ import sys
 import threading
 import time
 
+RELEASE_VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
+DEV_IDENTITY_RE = re.compile(r"^dev-\d{8}-[0-9a-f]{8}$")
+
+
+def validate_identity(seen: list[str], version: str) -> str:
+    """Validate UCI `id name` and startup banner; return the reported identity suffix."""
+    id_lines = [line for line in seen if line.startswith("id name ")]
+    if not id_lines:
+        raise RuntimeError("UCI handshake did not emit an `id name` line")
+    prefix = "id name Manta "
+    id_line = id_lines[0]
+    if not id_line.startswith(prefix):
+        raise RuntimeError(f"unexpected UCI identity: {id_line!r}")
+    reported = id_line[len(prefix) :]
+
+    if RELEASE_VERSION_RE.fullmatch(version):
+        if reported != version:
+            raise RuntimeError(
+                f"release UCI identity must be exact `Manta {version}`; got {id_line!r}"
+            )
+    elif version.endswith("-dev"):
+        if not DEV_IDENTITY_RE.fullmatch(reported):
+            raise RuntimeError(
+                f"dev UCI identity must match `Manta dev-<yyyymmdd>-<8hex>` (clean, no tier/kinds); got {id_line!r}"
+            )
+    else:
+        raise RuntimeError(f"unsupported version syntax for smoke test: {version!r}")
+
+    if not seen:
+        raise RuntimeError("engine emitted no startup banner")
+    banner = seen[0]
+    expected_prefix = f"Manta {reported} by Miloslav Macurek ("
+    if not (banner.startswith(expected_prefix) and banner.endswith(")")):
+        raise RuntimeError(
+            f"startup banner must be `{expected_prefix}<tier>, <kinds>)`; got {banner!r}"
+        )
+    if not banner[len(expected_prefix) : -1].strip():
+        raise RuntimeError(f"startup banner has empty tier/kinds: {banner!r}")
+    return reported
+
 
 def main() -> int:
     if len(sys.argv) != 4:
@@ -68,8 +108,7 @@ def main() -> int:
         process.stdin.write("uci\n")
         process.stdin.flush()
         wait_for(re.compile(r"^uciok$"), 15)
-        if not any(line.startswith(f"id name Manta {version}") for line in seen):
-            raise RuntimeError(f"UCI identity does not report Manta {version}")
+        reported = validate_identity(seen, version)
 
         process.stdin.write("bench 6\n")
         process.stdin.flush()
@@ -87,7 +126,7 @@ def main() -> int:
         process.wait(timeout=15)
         if process.returncode != 0:
             raise RuntimeError(f"engine exited with {process.returncode}")
-        print(f"release smoke passed: Manta {version}, bench-6 {nodes} nodes")
+        print(f"release smoke passed: Manta {reported} ({version}), bench-6 {nodes} nodes")
         return 0
     finally:
         if process.poll() is None:

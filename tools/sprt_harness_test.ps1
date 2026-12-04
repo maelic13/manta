@@ -17,6 +17,8 @@ try {
     if ((Get-HarnessBuildContract 'native') -ne 'native') { throw 'native contract failed' }
     if ((Get-HarnessBuildContract 'native-integrated-time') -ne 'native') { throw 'feature normalization failed' }
     if ((Get-HarnessBuildContract 'portable-pgo-tune') -ne 'portable-pgo') { throw 'PGO contract failed' }
+    if ((Get-HarnessBuildContract 'pext-tune') -ne 'pext') { throw 'tier contract failed' }
+    if ((Get-HarnessBuildContract 'avx2-pgo-tune') -ne 'avx2-pgo') { throw 'tier PGO contract failed' }
 
     $clean = Write-TestLog 'clean.log' @('Player: A', 'Timeouts: 0', 'Crashed: 0')
     Assert-StrengthMatchLog -LogPath $clean

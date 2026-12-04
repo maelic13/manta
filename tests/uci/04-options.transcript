@@ -1,6 +1,6 @@
 # Option parsing is strict and resource replacement is transactional.
 @phase 4.1
-> Manta {{VERSION}} by Miloslav Macurek
+> Manta {{VERSION}} by Miloslav Macurek ({{BUILD_INFO}})
 < setoption name Hash value 128
 ! silence 50ms
 < setoption name Threads value 4

@@ -29,7 +29,8 @@ The harness substitutes these typed placeholders:
 
 | Placeholder | Meaning |
 |---|---|
-| `{{VERSION}}` | Exact authoritative build version. |
+| `{{VERSION}}` | Exact authoritative UCI identity (`X.Y.Z` on release; `dev-<yyyymmdd>-<8hex>` or `dev-<yyyymmdd>-m-<8hex>` on dev builds). |
+| `{{BUILD_INFO}}` | Startup-banner `<tier>, <kinds>` metadata (never emitted in `id name`). |
 | `{{OPTION_DECLARATIONS}}` | Zero or more exact declarations from the active authoritative registry, in canonical order. |
 | `{{U64}}` | One unsigned decimal 64-bit value. |
 | `{{I64}}` | One signed decimal 64-bit value. |

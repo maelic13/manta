@@ -1,6 +1,6 @@
 # Four search workers share bounded work while worker zero publishes one legal result.
 @phase 6.2
-> Manta {{VERSION}} by Miloslav Macurek
+> Manta {{VERSION}} by Miloslav Macurek ({{BUILD_INFO}})
 < setoption name Threads value 4
 < position startpos
 < go nodes 20000
@@ -21,7 +21,7 @@
 
 # Quit cancels and joins every helper without publishing a partial helper result.
 @phase 6.2
-> Manta {{VERSION}} by Miloslav Macurek
+> Manta {{VERSION}} by Miloslav Macurek ({{BUILD_INFO}})
 < setoption name Threads value 4
 < position startpos
 < go infinite
@@ -34,7 +34,7 @@
 
 # Every completed depth reaches the interface once, in depth order, with any thread count.
 @phase 6.3
-> Manta {{VERSION}} by Miloslav Macurek
+> Manta {{VERSION}} by Miloslav Macurek ({{BUILD_INFO}})
 < setoption name Threads value 4
 < ucinewgame
 < position startpos

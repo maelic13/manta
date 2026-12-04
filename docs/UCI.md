@@ -45,12 +45,15 @@ Immediately after successful process initialization, and before reading the
 first command, Manta writes exactly one introduction line:
 
 ```text
-Manta <version> by Miloslav Macurek
+Manta <version> by Miloslav Macurek (<tier>, <kinds>)
 ```
 
-`<version>` is the authoritative build version; the first release is `1.0.0`. The
-startup line is not repeated. Failure before successful initialization writes
-only to stderr and exits non-zero.
+`<version>` is the authoritative UCI identity: `X.Y.Z` on releases, and
+`dev-<yyyymmdd>-<8hex>` (or `dev-<yyyymmdd>-m-<8hex>` for a dirty tree) on
+development builds. `<tier>` and `<kinds>` describe the CPU tier and build
+configuration (such as `native` or `portable`, non-default optimization modes,
+and `tune`). The startup line is not repeated. Failure before successful
+initialization writes only to stderr and exits non-zero.
 
 Every accepted `uci` command emits a fresh handshake in this order:
 
@@ -61,8 +64,9 @@ id author Miloslav Macurek
 uciok
 ```
 
-Option declarations use the order in §7. Repeated `uci` commands are safe and
-do not reset options, position, resources, or an active search.
+`id name` never includes CPU tier or build kinds. Option declarations use the
+order in §7. Repeated `uci` commands are safe and do not reset options,
+position, resources, or an active search.
 
 ## 3. Diagnostics
 

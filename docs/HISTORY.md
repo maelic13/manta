@@ -53,6 +53,44 @@ monoliths are preserved at `git show 986b658:REQUIREMENTS.md` and
   `check_dispositions.py`, `check_citations.py`, `check_arch.py`,
   `phase_sweep.py` with unit tests), wired them into CI, and retired legacy
   `tools/policy_check.zig`.
+- **2026-12-04 — `A.2.1` CLOSED:** Stripped 20 stale v1 experiment/ablation
+  `-D` flags from `build.zig` (keeping `-Dtune` and dropping
+  `hce_build_options`), bumped trunk version to `1.3.0-dev`, adopted
+  commit-based UCI `id name` (`Manta dev-<yyyymmdd>-<8hex>` clean /
+  `Manta dev-<yyyymmdd>-m-<8hex>` dirty on dev builds; `Manta X.Y.Z` on
+  releases, never tier/kinds), moved `<tier>, <kinds>` onto the startup banner,
+  and updated UCI transcripts, `tools/ci/release_smoke.py`, and `docs/UCI.md`
+  (`bench 6` unchanged at `355,879`).
+- **2026-12-04 — `A.2.2` CLOSED:** Replaced `-Dnative`/`-Dportable`/`-Dprofile`
+  with `-Dtier=auto|base|sse42|avx2|pext|avx512|native|arm64` in `build.zig`
+  and `build_support/artifact.zig` (defaulting `zig build` to the host's best
+  portable tier with AMD Family 15h/17h slow-PEXT guard, never `-mcpu=native`),
+  gated `src/chess/attacks.zig` PEXT behind `tier_options.use_pext`, updated
+  CI/release workflows and harness scripts, and mechanically verified ISA
+  boundaries (`llvm-objdump`) and exact `bench 6` (`355,879`) across all x86-64
+  tiers.
+- **2026-12-04 — `A.2.3` CLOSED:** Enabled `-fllvm` single-ZCU unoptimized
+  bitcode compilation (`--verbose-llvm-bc`, avoiding post-opt `-femit-llvm-bc`
+  double-opt miscompile and Zig `0.17.1`'s `windows-gnu` `-flto` + `-lc` linker
+  defect) with 64-byte function alignment (`-mllvm -align-all-functions=6`) in
+  `ReleaseFast`, implemented deterministic `-Dpgo=true` bitcode LLVM PGO
+  (`tools/pgo_driver.py`; 3-cycle interleaved `bench 13` measured `+17.49%`
+  median NPS, `2,512,057` vs `2,138,120` NPS, at exact `40,577,257` nodes on a
+  non-idle host — decisive adoption for releases and universal builds), and
+  ported `tools/diag/code_compare.py` (`0/1,136` instruction diffs across
+  repeated PGO rebuilds).
+- **2026-12-04 — `A.2.4` / `A.2` CLOSED:** Added Linux static musl CRT support
+  (`-Dstatic=true`, verified `PT_INTERP=False PT_DYNAMIC=False` on both
+  `x86_64-linux-musl` and `aarch64-linux-musl`) and pinned macOS `11.0`
+  deployment target (`LC_BUILD_VERSION` `11.0`) in `build.zig`,
+  `build_support/artifact.zig`, and `tools/pgo_driver.py`; added
+  `tools/diag/verify_isa.py` (enforcing `base`/`sse42`/`avx2`/`pext`/`avx512`/
+  `arm64` ISA contracts) and `tools/ci/package_release.py` (deterministic
+  `manta-X.Y.Z-<os>-<arch>.{zip,tar.gz}` pack, safe unpack, 5-archive bundle +
+  `SHA256SUMS` verification); upgraded `.github/workflows/ci.yml` (`documents`,
+  `quality`, 5-platform `native`, `bench-agreement`, `ci-ok`) and
+  `.github/workflows/release.yml` (unpack-then-verify ISA/static CRT/`minos`/
+  `release_smoke`, `collect`, `publish`, `release-ok`).
 
 ## 4. Phase-close sweep parent commit SHAs
 

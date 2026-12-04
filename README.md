@@ -28,9 +28,9 @@ changelog. Pick the one that matches your computer:
 
 | Your computer | Archive ends with |
 |---|---|
-| Windows PC with an Intel or AMD processor | `windows-x86-64.zip` |
+| Windows PC with an Intel or AMD processor | `windows-x64.zip` |
 | Windows PC with an ARM processor, such as Snapdragon | `windows-arm64.zip` |
-| Linux with an Intel or AMD processor | `linux-x86-64.tar.gz` |
+| Linux with an Intel or AMD processor | `linux-x64.tar.gz` |
 | Linux on ARM, such as a Raspberry Pi 4 or 5 with a 64-bit system | `linux-arm64.tar.gz` |
 | Mac with Apple silicon (M1 or later) | `macos-arm64.tar.gz` |
 
@@ -87,30 +87,30 @@ Manta requires Zig 0.17.1. From the repository root:
 zig build
 ```
 
-This creates a native `ReleaseFast` executable under `zig-out/bin` and a named
-artifact under `zig-out/dist`. It is the fastest build Manta offers: the
-compiler targets the exact processor it runs on, so the binary is typically
-faster than the release download, but it may not start on a different
-computer. To build the same kind of portable binary as a release download:
+This creates a `ReleaseFast` executable under `zig-out/bin` and a named
+artifact under `zig-out/dist`, automatically choosing the host's best portable
+CPU tier (`pext`, `avx2`, `sse42`, `base`, or `arm64`) rather than targeting a
+single host microarchitecture. To build an explicit tier (for example, `sse42`
+for older x86-64 processors or `avx2` for AMD Zen 1/2 processors with slow
+hardware PEXT):
 
 ```text
-zig build -Dportable
+zig build -Dtier=sse42
 ```
 
 Useful build options are:
 
 | Option | Meaning |
 |---|---|
-| `-Dnative` | Optimize for the build machine; this is the default |
-| `-Dportable` | Build like the release downloads: `x86-64-v2` on Intel and AMD, any 64-bit ARM processor on ARM |
-| `-Dprofile=x86-64` or `-Dprofile=arm64` | Select the matching portable architecture profile |
+| `-Dtier=auto` | Host's best portable tier (`pext`, `avx2`, `sse42`, `base`, or `arm64`); this is the default |
+| `-Dtier=base\|sse42\|avx2\|pext\|avx512\|native\|arm64` | Select an explicit single CPU tier (`avx2` is `x86-64-v3` without PEXT; `pext` enables fast BMI2 PEXT) |
+| `-Dpgo=true` | Build with LLVM profile-guided optimization trained on `bench 13` (requires `ReleaseFast`, `clang`, and `llvm-profdata`) |
 | `-Doptimize=Debug\|ReleaseSafe\|ReleaseFast\|ReleaseSmall` | Select the Zig optimization mode |
 | `-Dversion=X.Y.Z` | Override the embedded semantic version for a controlled build |
 
-Cross-compilation is not supported, and the reserved `avx2`, `pext` and
-`avx512` profiles and `-Dpgo` fail rather than silently degrade; the native
-default already uses every instruction-set extension the host provides.
-Release artifacts are built natively on each supported platform.
+Cross-compilation and raw `-Dtarget`/`-Dcpu` overrides are not supported.
+`ReleaseFast` builds align all Manta functions to 64 bytes for stable code
+layout. Release artifacts are built natively on each supported platform.
 
 To run the focused development gate or the complete test suite:
 

@@ -1,6 +1,5 @@
 //! Deterministic scalar bootstrap handcrafted evaluation.
 const std = @import("std");
-const hce_build_options = @import("hce_build_options");
 const attacks = @import("../chess/attacks.zig");
 const position = @import("../chess/position.zig");
 const see = @import("../chess/see.zig");
@@ -103,13 +102,8 @@ pub const rule_fifty_scale_start: u16 = 60;
 /// The clock value at which the game is drawn on claim.
 pub const rule_fifty_limit: u16 = 100;
 
-/// Production evaluator plus the one explicitly registered compile-time
-/// Step-5.4.3 candidate switch. Ordinary builds preserve exact MAN-E19
-/// behavior; no runtime branch or UCI surface is introduced.
-pub const production_config: Config = .{
-    .contextual_space = hce_build_options.contextual_space,
-    .shelter_danger_coupling = hce_build_options.shelter_danger_coupling,
-};
+/// Production evaluator configuration.
+pub const production_config: Config = .{};
 pub const Hce = HceWith(production_config);
 
 /// Full refresh remains authoritative. The small worker-local pawn cache is a

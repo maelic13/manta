@@ -1,6 +1,6 @@
 # Startup identity is emitted once; repeated UCI handshakes do not reset state.
 @phase 1.2
-> Manta {{VERSION}} by Miloslav Macurek
+> Manta {{VERSION}} by Miloslav Macurek ({{BUILD_INFO}})
 < uci
 > id name Manta {{VERSION}}
 > id author Miloslav Macurek

@@ -1,6 +1,6 @@
 # Checkmate and stalemate share the deliberate no-legal-move token.
 @phase 4.2
-> Manta {{VERSION}} by Miloslav Macurek
+> Manta {{VERSION}} by Miloslav Macurek ({{BUILD_INFO}})
 < position fen 7k/6Q1/6K1/8/8/8/8/8 b - - 0 1
 < go depth 1
 > info depth 0 score mate 0 nodes 0 nps 0 hashfull {{U64}} time {{U64}}

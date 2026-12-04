@@ -7,136 +7,59 @@ const zig_version = @import("build_support/zig_version.zig");
 pub fn build(b: *std.Build) void {
     zig_version.requireExact(builtin.zig_version_string);
 
-    const native = b.option(bool, "native", "Optimize for this host (the default)") orelse false;
-    const portable = b.option(bool, "portable", "Use the supported platform baseline") orelse false;
-    const profile = b.option([]const u8, "profile", "Select a curated Manta build profile") orelse "auto";
-    const pgo = b.option(bool, "pgo", "Use the measured PGO pipeline when available") orelse false;
-    const contextual_space = b.option(
-        bool,
-        "contextual-space",
-        "Enable the Step-5.4.3 MAN-E20 context-weighted-space candidate in this build",
-    ) orelse false;
-    const shelter_danger_coupling = b.option(
-        bool,
-        "shelter-danger-coupling",
-        "Enable the Step-5.4.3 MAN-E21 shelter-moderated king-danger candidate in this build",
-    ) orelse false;
-    const correction_history = b.option(
-        bool,
-        "correction-history",
-        "Enable the Step-5.4.1 MAN-S25 correction-history candidate in this build",
-    ) orelse false;
+    const tier = b.option(
+        []const u8,
+        "tier",
+        "Select CPU tier: auto (host best portable), base, sse42, avx2, pext, avx512, native, arm64",
+    ) orelse "auto";
+    const pgo = b.option(bool, "pgo", "Build with bitcode-driven LLVM PGO (requires ReleaseFast + clang/llvm-profdata)") orelse false;
+    const pgo_depth = b.option(u16, "pgo-depth", "Bench depth for PGO training (default: 13)") orelse 13;
+    const pgo_profile = b.option([]const u8, "pgo-profile", "Optional pre-merged .profdata to reuse when -Dpgo=true") orelse "";
+    const pgo_profile_out = b.option([]const u8, "pgo-profile-out", "Optional path to save merged .profdata when -Dpgo=true") orelse "";
+    const python_exe = b.option(
+        []const u8,
+        "python",
+        "Python interpreter for -Dpgo driver",
+    ) orelse if (b.graph.host.result.os.tag == .windows) "python" else "python3";
     const tune = b.option(
         bool,
         "tune",
-        "Expose Step-5.4.5 tune-only search parameters through UCI",
+        "Expose tune-only search and time parameters through UCI for SPSA",
     ) orelse false;
-    const root_confidence_time = b.option(
+    const static_crt = b.option(
         bool,
-        "root-confidence-time",
-        "Enable the Step-6.0.2 confidence-driven soft-time candidate in this build",
-    ) orelse false;
-    const integrated_time = b.option(
-        bool,
-        "integrated-time",
-        "Enable the accepted Step-6.3 integrated time-management policy",
-    ) orelse true;
-    const stability_aspiration = b.option(
-        bool,
-        "stability-aspiration",
-        "Enable the Step-6.0.3 stability-gated aspiration candidate in this build",
-    ) orelse false;
-    const live_history_staging = b.option(
-        bool,
-        "live-history-staging",
-        "Enable the accepted Step-6.5.1b live-history staged move picker",
-    ) orelse true;
-    const nonroot_check_extension = b.option(
-        bool,
-        "nonroot-check-extension",
-        "Retain blanket non-root check extension (false selects Step-6.5.3 MAN-S31)",
-    ) orelse true;
-    const mate_windows = b.option(
-        bool,
-        "mate-windows",
-        "Keep accepted Step-6.5.10.1 mate windows (false reconstructs the superseded MAN-S32 tree)",
-    ) orelse true;
-    const selective_core = b.option(
-        bool,
-        "selective-core",
-        "Keep the accepted Step-6.5.10 MAN-S36 selective-search core (false reconstructs MAN-S35)",
-    ) orelse true;
-    const core_history = b.option(
-        bool,
-        "core-history",
-        "Ablation only: keep the core's linear history bonus and malus (needs -Dselective-core)",
-    ) orelse true;
-    const core_lmr = b.option(
-        bool,
-        "core-lmr",
-        "Ablation only: keep the core's log-log reduction surface (needs -Dselective-core)",
-    ) orelse true;
-    const core_move_pruning = b.option(
-        bool,
-        "core-move-pruning",
-        "Ablation only: keep the core's prospective-depth move omission (needs -Dselective-core)",
-    ) orelse true;
-    const core_node_pruning = b.option(
-        bool,
-        "core-node-pruning",
-        "Ablation only: keep the core's node-level forward proofs (needs -Dselective-core)",
-    ) orelse true;
-    const core_aspiration = b.option(
-        bool,
-        "core-aspiration",
-        "Ablation only: keep the core's root aspiration window (needs -Dselective-core)",
-    ) orelse true;
-    const core_qs_checks = b.option(
-        bool,
-        "core-qs-checks",
-        "Ablation only: keep the core's first-ply quiescence checks (needs -Dselective-core)",
-    ) orelse true;
-    const singular_exclusion_horizon = b.option(
-        bool,
-        "singular-exclusion-horizon",
-        "Enable the Step-6.5.5 singular-exclusion-horizon candidate in this build",
-    ) orelse false;
-    const pv_table_refusal = b.option(
-        bool,
-        "pv-table-refusal",
-        "Keep the accepted MAN-S37 principal-node verdict refusal (false reconstructs the 1.1.1 tree)",
-    ) orelse true;
-    const qsearch_tactical_generation = b.option(
-        bool,
-        "qsearch-tactical-generation",
-        "Enable the accepted Step-6.5.7 tactical-only non-check qsearch path",
-    ) orelse true;
-    const search_evidence_observation = b.option(
-        bool,
-        "search-evidence-observation",
-        "Compile the behavior-neutral Step-6.5.9 search-evidence observer",
+        "static",
+        "Link a static musl C runtime on Linux (portable release binaries)",
     ) orelse false;
     if (b.option([]const u8, "target", "Cross-compilation is not supported") != null or
-        b.option([]const u8, "cpu", "Use -Dprofile instead of raw CPU features") != null)
+        b.option([]const u8, "cpu", "Use -Dtier instead of raw CPU features") != null)
     {
-        buildFatal("cross-target and raw CPU overrides are unsupported; build natively and use -Dprofile", .{});
+        buildFatal("cross-target and raw CPU overrides are unsupported; build natively and use -Dtier", .{});
     }
-    if (root_confidence_time and integrated_time)
-        buildFatal("the rejected MAN-R01 consumer and Step-6.3 integrated policy are mutually exclusive", .{});
 
-    const mode: artifact.Mode = if (portable) .portable else .native;
-    const target = b.resolveTargetQuery(artifact.targetQuery(mode, b.graph.host.result.cpu.arch));
+    const host_cpu = b.graph.host.result.cpu;
+    const host_os = b.graph.host.result.os.tag;
+    if (static_crt and host_os == .macos) {
+        buildFatal("-Dstatic=true is unsupported on macOS (macOS does not support static libSystem)", .{});
+    }
     const configuration = artifact.resolve(.{
-        .native = native,
-        .portable = portable,
-        .profile = profile,
+        .tier = tier,
         .pgo = pgo,
-    }, target.result.cpu.arch) catch |err| buildConfigurationError(b, err, profile);
+    }, host_cpu) catch |err| buildConfigurationError(b, err, tier);
+    const target = b.resolveTargetQuery(artifact.targetQueryFor(
+        configuration.tier,
+        host_cpu.arch,
+        host_os,
+        static_crt,
+    ));
     const optimize = b.option(
         std.lang.Optimize,
         "optimize",
         "Prioritize performance, safety, or binary size (default: ReleaseFast)",
     ) orelse .fast;
+    if (configuration.pgo and optimize != .fast) {
+        buildFatal("-Dpgo requires -Doptimize=ReleaseFast", .{});
+    }
     const version = b.option([]const u8, "version", "Set the Manta version") orelse project_version.current;
     _ = std.SemanticVersion.parse(version) catch
         buildFatal("Manta versions must use MAJOR.MINOR.PATCH semantic version syntax; found '{s}'", .{version});
@@ -144,37 +67,31 @@ pub fn build(b: *std.Build) void {
         b.allocator,
         version,
         target.result.os.tag,
+        target.result.cpu.arch,
         configuration,
         optimize,
     ) catch |err| buildFatal("cannot name build artifact: {s}", .{@errorName(err)});
+    const git_revision = if (project_version.isDev(version)) detectGitRevision(b) else null;
+    const uci_version = project_version.uciIdentity(b.allocator, version, git_revision) catch |err|
+        buildFatal("cannot format UCI identity: {s}", .{@errorName(err)});
+    const build_info = artifact.buildInfo(b.allocator, configuration, optimize, tune) catch |err|
+        buildFatal("cannot format build info: {s}", .{@errorName(err)});
+    const transcript_build_info = artifact.buildInfo(b.allocator, configuration, optimize, false) catch |err|
+        buildFatal("cannot format transcript build info: {s}", .{@errorName(err)});
+
     const build_options = b.addOptions();
-    build_options.addOption([]const u8, "version", version);
+    build_options.addOption([]const u8, "version", uci_version);
+    build_options.addOption([]const u8, "build_info", build_info);
     build_options.addOption(bool, "transcript_hooks", false);
-    const hce_build_options = b.addOptions();
-    hce_build_options.addOption(bool, "contextual_space", contextual_space);
-    hce_build_options.addOption(bool, "shelter_danger_coupling", shelter_danger_coupling);
-    const hce_build_options_module = hce_build_options.createModule();
     const search_build_options = b.addOptions();
-    search_build_options.addOption(bool, "correction_history", correction_history);
     search_build_options.addOption(bool, "tune", tune);
-    search_build_options.addOption(bool, "root_confidence_time", root_confidence_time);
-    search_build_options.addOption(bool, "integrated_time", integrated_time);
-    search_build_options.addOption(bool, "stability_aspiration", stability_aspiration);
-    search_build_options.addOption(bool, "live_history_staging", live_history_staging);
-    search_build_options.addOption(bool, "nonroot_check_extension", nonroot_check_extension);
-    search_build_options.addOption(bool, "mate_windows", mate_windows);
-    search_build_options.addOption(bool, "singular_exclusion_horizon", singular_exclusion_horizon);
-    search_build_options.addOption(bool, "pv_table_refusal", pv_table_refusal);
-    search_build_options.addOption(bool, "qsearch_tactical_generation", qsearch_tactical_generation);
-    search_build_options.addOption(bool, "selective_core", selective_core);
-    search_build_options.addOption(bool, "core_history", core_history);
-    search_build_options.addOption(bool, "core_lmr", core_lmr);
-    search_build_options.addOption(bool, "core_move_pruning", core_move_pruning);
-    search_build_options.addOption(bool, "core_node_pruning", core_node_pruning);
-    search_build_options.addOption(bool, "core_aspiration", core_aspiration);
-    search_build_options.addOption(bool, "core_qs_checks", core_qs_checks);
-    search_build_options.addOption(bool, "search_evidence_observation", search_evidence_observation);
     const search_build_options_module = search_build_options.createModule();
+    const tier_options = b.addOptions();
+    tier_options.addOption(bool, "use_pext", configuration.use_pext);
+    const tier_options_module = tier_options.createModule();
+    const host_tier_options = b.addOptions();
+    host_tier_options.addOption(bool, "use_pext", artifact.hostHasFastPext(host_cpu));
+    const host_tier_options_module = host_tier_options.createModule();
     const omit_frame_pointer: ?bool = if (optimize == .fast and
         target.result.cpu.arch == .x86_64) true else null;
 
@@ -184,8 +101,8 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .omit_frame_pointer = omit_frame_pointer,
         .imports = &.{
-            .{ .name = "hce_build_options", .module = hce_build_options_module },
             .{ .name = "search_build_options", .module = search_build_options_module },
+            .{ .name = "tier_options", .module = tier_options_module },
         },
     });
 
@@ -193,6 +110,7 @@ pub fn build(b: *std.Build) void {
 
     const executable = b.addExecutable(.{
         .name = "manta",
+        .use_llvm = true,
         .root_module = b.createModule(.{
             .root_source_file = b.path("src/main.zig"),
             .target = target,
@@ -204,9 +122,35 @@ pub fn build(b: *std.Build) void {
             },
         }),
     });
-    b.installArtifact(executable);
+
+    // ReleaseFast binaries use unoptimized whole-program Zig LLVM bitcode
+    // (`--verbose-llvm-bc`) compiled with `-mllvm -align-all-functions=6`
+    // (64-byte function alignment) via `zig cc` (plain) or `clang` (`-Dpgo=true`).
+    // Non-ReleaseFast builds install `executable` directly for fast iteration.
+    const bin_name = if (target.result.os.tag == .windows) "manta.exe" else "manta";
+    const final_bin: std.Build.LazyPath = if (optimize == .fast)
+        buildAlignedReleaseFast(
+            b,
+            target.result,
+            configuration,
+            static_crt,
+            omit_frame_pointer orelse false,
+            build_options,
+            search_build_options,
+            tier_options,
+            bin_name,
+            pgo_depth,
+            pgo_profile,
+            pgo_profile_out,
+            python_exe,
+        )
+    else
+        executable.getEmittedBin();
+
+    const install_bin = b.addInstallBinFile(final_bin, bin_name);
+    b.getInstallStep().dependOn(&install_bin.step);
     const install_dist = b.addInstallFile(
-        executable.getEmittedBin(),
+        final_bin,
         b.fmt("dist/{s}", .{artifact_name}),
     );
     b.getInstallStep().dependOn(&install_dist.step);
@@ -214,7 +158,8 @@ pub fn build(b: *std.Build) void {
     const dist_step = b.step("dist", "Build the canonically named Manta artifact");
     dist_step.dependOn(&install_dist.step);
 
-    const run_command = b.addRunArtifact(executable);
+    const run_command = std.Build.Step.Run.create(b, "run manta");
+    run_command.addFileArg(final_bin);
     run_command.step.dependOn(b.getInstallStep());
     run_command.addPassthruArgs();
 
@@ -263,6 +208,9 @@ pub fn build(b: *std.Build) void {
             .root_source_file = b.path("src/chess/root.zig"),
             .target = target,
             .optimize = optimize,
+            .imports = &.{
+                .{ .name = "tier_options", .module = tier_options_module },
+            },
         }),
     });
     // Tests embedded in the library module are not collected when `manta` is
@@ -273,8 +221,8 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
         .imports = &.{
-            .{ .name = "hce_build_options", .module = hce_build_options_module },
             .{ .name = "search_build_options", .module = search_build_options_module },
+            .{ .name = "tier_options", .module = tier_options_module },
         },
     });
     // This root re-parses the library facade instead of importing the `manta`
@@ -307,6 +255,12 @@ pub fn build(b: *std.Build) void {
     });
     const run_transcript_tests = b.addRunArtifact(transcript_tests);
 
+    const transcript_build_options = b.addOptions();
+    transcript_build_options.addOption([]const u8, "version", uci_version);
+    transcript_build_options.addOption([]const u8, "build_info", transcript_build_info);
+    transcript_build_options.addOption(bool, "transcript_hooks", true);
+    const transcript_build_options_module = transcript_build_options.createModule();
+
     const uci_runner = b.addExecutable(.{
         .name = "manta-uci-tests",
         .root_module = b.createModule(.{
@@ -314,41 +268,20 @@ pub fn build(b: *std.Build) void {
             .target = target,
             .optimize = optimize,
             .imports = &.{
-                .{ .name = "build_options", .module = build_options.createModule() },
+                .{ .name = "build_options", .module = transcript_build_options_module },
             },
         }),
     });
-    const transcript_build_options = b.addOptions();
-    transcript_build_options.addOption([]const u8, "version", version);
-    transcript_build_options.addOption(bool, "transcript_hooks", true);
     const transcript_search_build_options = b.addOptions();
-    transcript_search_build_options.addOption(bool, "correction_history", correction_history);
     transcript_search_build_options.addOption(bool, "tune", false);
-    transcript_search_build_options.addOption(bool, "root_confidence_time", root_confidence_time);
-    transcript_search_build_options.addOption(bool, "integrated_time", integrated_time);
-    transcript_search_build_options.addOption(bool, "stability_aspiration", stability_aspiration);
-    transcript_search_build_options.addOption(bool, "live_history_staging", live_history_staging);
-    transcript_search_build_options.addOption(bool, "nonroot_check_extension", nonroot_check_extension);
-    transcript_search_build_options.addOption(bool, "mate_windows", mate_windows);
-    transcript_search_build_options.addOption(bool, "singular_exclusion_horizon", singular_exclusion_horizon);
-    transcript_search_build_options.addOption(bool, "pv_table_refusal", pv_table_refusal);
-    transcript_search_build_options.addOption(bool, "qsearch_tactical_generation", qsearch_tactical_generation);
-    transcript_search_build_options.addOption(bool, "selective_core", selective_core);
-    transcript_search_build_options.addOption(bool, "core_history", core_history);
-    transcript_search_build_options.addOption(bool, "core_lmr", core_lmr);
-    transcript_search_build_options.addOption(bool, "core_move_pruning", core_move_pruning);
-    transcript_search_build_options.addOption(bool, "core_node_pruning", core_node_pruning);
-    transcript_search_build_options.addOption(bool, "core_aspiration", core_aspiration);
-    transcript_search_build_options.addOption(bool, "core_qs_checks", core_qs_checks);
-    transcript_search_build_options.addOption(bool, "search_evidence_observation", search_evidence_observation);
     const transcript_manta = b.addModule("manta-transcript", .{
         .root_source_file = b.path("src/manta.zig"),
         .target = target,
         .optimize = optimize,
         .omit_frame_pointer = omit_frame_pointer,
         .imports = &.{
-            .{ .name = "hce_build_options", .module = hce_build_options_module },
             .{ .name = "search_build_options", .module = transcript_search_build_options.createModule() },
+            .{ .name = "tier_options", .module = tier_options_module },
         },
     });
     attachFathom(b, transcript_manta);
@@ -360,7 +293,7 @@ pub fn build(b: *std.Build) void {
             .optimize = optimize,
             .imports = &.{
                 .{ .name = "manta", .module = transcript_manta },
-                .{ .name = "build_options", .module = transcript_build_options.createModule() },
+                .{ .name = "build_options", .module = transcript_build_options_module },
             },
         }),
     });
@@ -409,8 +342,8 @@ pub fn build(b: *std.Build) void {
         .target = b.graph.host,
         .optimize = .fast,
         .imports = &.{
-            .{ .name = "hce_build_options", .module = hce_build_options_module },
             .{ .name = "search_build_options", .module = search_build_options_module },
+            .{ .name = "tier_options", .module = host_tier_options_module },
         },
     });
     const differential_perft = b.addExecutable(.{
@@ -508,7 +441,6 @@ pub fn build(b: *std.Build) void {
             .omit_frame_pointer = omit_frame_pointer,
             .imports = &.{
                 .{ .name = "manta", .module = manta },
-                .{ .name = "search_build_options", .module = search_build_options_module },
             },
         }),
     });
@@ -527,7 +459,6 @@ pub fn build(b: *std.Build) void {
             .optimize = optimize,
             .imports = &.{
                 .{ .name = "manta", .module = manta },
-                .{ .name = "search_build_options", .module = search_build_options_module },
             },
         }),
     });
@@ -565,7 +496,6 @@ pub fn build(b: *std.Build) void {
             .omit_frame_pointer = omit_frame_pointer,
             .imports = &.{
                 .{ .name = "manta", .module = manta },
-                .{ .name = "search_build_options", .module = search_build_options_module },
             },
         }),
     });
@@ -585,7 +515,6 @@ pub fn build(b: *std.Build) void {
             .optimize = optimize,
             .imports = &.{
                 .{ .name = "manta", .module = manta },
-                .{ .name = "search_build_options", .module = search_build_options_module },
             },
         }),
     });
@@ -778,24 +707,204 @@ pub fn build(b: *std.Build) void {
     generate_kpk_step.dependOn(&run_kpk_generator.step);
 }
 
-fn buildConfigurationError(_: *std.Build, err: artifact.ResolveError, profile: []const u8) noreturn {
+fn buildAlignedReleaseFast(
+    b: *std.Build,
+    target: std.Target,
+    configuration: artifact.Configuration,
+    static_crt: bool,
+    omit_frame_pointer: bool,
+    build_options: *std.Build.Step.Options,
+    search_build_options: *std.Build.Step.Options,
+    tier_options: *std.Build.Step.Options,
+    bin_name: []const u8,
+    pgo_depth: u16,
+    pgo_profile: []const u8,
+    pgo_profile_out: []const u8,
+    python_exe: []const u8,
+) std.Build.LazyPath {
+    const zig_cpu = artifact.zigCpuName(configuration.tier);
+    const mcpu_arg = b.fmt("-mcpu={s}", .{zig_cpu});
+    const zig_target = artifact.zigTargetTriple(target.cpu.arch, target.os.tag, static_crt);
+
+    // Emit unoptimized whole-program Zig LLVM IR (`--verbose-llvm-bc`) rather
+    // than post-opt `-femit-llvm-bc`: re-running `-O3` over already-optimized
+    // bitcode can miscompile stdlib formatting, while unoptimized single-ZCU
+    // bitcode lets LLVM run one clean whole-program `-O3` (+ PGO) pass with
+    // 64-byte function alignment.
+    const emit_bc = b.addSystemCommand(&.{
+        b.graph.zig_exe,
+        "build-obj",
+        "-OReleaseFast",
+        "-fllvm",
+        "-fno-emit-bin",
+        "-lc",
+        mcpu_arg,
+    });
+    if (zig_target) |triple| emit_bc.addArgs(&.{ "-target", triple });
+    if (omit_frame_pointer) emit_bc.addArg("-fomit-frame-pointer");
+    emit_bc.addArgs(&.{
+        "-I",
+        "third_party/fathom",
+        "--dep",
+        "manta",
+        "--dep",
+        "build_options",
+        "-Mroot=src/main.zig",
+        "--dep",
+        "search_build_options",
+        "--dep",
+        "tier_options",
+        "-Mmanta=src/manta.zig",
+    });
+    emit_bc.addPrefixedFileArg("-Mbuild_options=", build_options.getOutput());
+    emit_bc.addPrefixedFileArg("-Msearch_build_options=", search_build_options.getOutput());
+    emit_bc.addPrefixedFileArg("-Mtier_options=", tier_options.getOutput());
+    const manta_bc = emit_bc.addPrefixedOutputFileArg("--verbose-llvm-bc=", "manta_raw.bc");
+    emit_bc.setCwd(b.path("."));
+    emit_bc.has_side_effects = true;
+
+    if (configuration.pgo) {
+        const pgo_cmd = b.addSystemCommand(&.{ python_exe, "tools/pgo_driver.py" });
+        pgo_cmd.addArgs(&.{ "--zig", b.graph.zig_exe });
+        pgo_cmd.addArg("--bc");
+        pgo_cmd.addFileArg(manta_bc);
+        pgo_cmd.addArgs(&.{
+            "--tbprobe",
+            "third_party/fathom/tbprobe.c",
+            "--syzygy-abi",
+            "src/engine/syzygy_abi.c",
+            "--fathom-inc",
+            "third_party/fathom",
+            "--tier",
+            configuration.tier.tag(),
+            "--arch",
+            @tagName(target.cpu.arch),
+            "--os",
+            @tagName(target.os.tag),
+            "--train-depth",
+            b.fmt("{d}", .{pgo_depth}),
+        });
+        if (zig_target) |triple| pgo_cmd.addArgs(&.{ "--zig-target", triple });
+        if (static_crt) pgo_cmd.addArg("--static");
+        if (pgo_profile.len != 0) {
+            pgo_cmd.addArgs(&.{ "--profile-in", pgo_profile });
+        }
+        if (pgo_profile_out.len != 0) {
+            pgo_cmd.addArgs(&.{ "--profile-out", pgo_profile_out });
+        }
+        pgo_cmd.addArg("--output");
+        const pgo_bin = pgo_cmd.addOutputFileArg(bin_name);
+        pgo_cmd.setCwd(b.path("."));
+        return pgo_bin;
+    }
+
+    const compile_manta = b.addSystemCommand(&.{
+        b.graph.zig_exe,
+        "cc",
+        "-O3",
+        mcpu_arg,
+    });
+    if (zig_target) |triple| compile_manta.addArgs(&.{ "-target", triple });
+    if (omit_frame_pointer) compile_manta.addArg("-fomit-frame-pointer");
+    compile_manta.addArgs(&.{
+        "-mllvm",
+        "-align-all-functions=6",
+        "-Wno-override-module",
+        "-c",
+    });
+    compile_manta.addFileArg(manta_bc);
+    compile_manta.addArg("-o");
+    const manta_obj = compile_manta.addOutputFileArg("manta.o");
+
+    const compile_tbprobe = b.addSystemCommand(&.{
+        b.graph.zig_exe,
+        "cc",
+        "-O3",
+        "-std=c11",
+        mcpu_arg,
+    });
+    if (zig_target) |triple| compile_tbprobe.addArgs(&.{ "-target", triple });
+    compile_tbprobe.addArgs(&.{
+        "-mllvm",
+        "-align-all-functions=6",
+        "-I",
+        "third_party/fathom",
+        "-c",
+        "third_party/fathom/tbprobe.c",
+        "-o",
+    });
+    const tbprobe_obj = compile_tbprobe.addOutputFileArg("tbprobe.o");
+    compile_tbprobe.setCwd(b.path("."));
+
+    const compile_syzygy = b.addSystemCommand(&.{
+        b.graph.zig_exe,
+        "cc",
+        "-O3",
+        "-std=c11",
+        mcpu_arg,
+    });
+    if (zig_target) |triple| compile_syzygy.addArgs(&.{ "-target", triple });
+    compile_syzygy.addArgs(&.{
+        "-mllvm",
+        "-align-all-functions=6",
+        "-I",
+        "third_party/fathom",
+        "-c",
+        "src/engine/syzygy_abi.c",
+        "-o",
+    });
+    const syzygy_obj = compile_syzygy.addOutputFileArg("syzygy_abi.o");
+    compile_syzygy.setCwd(b.path("."));
+
+    const link_cmd = b.addSystemCommand(&.{ b.graph.zig_exe, "cc", mcpu_arg });
+    if (zig_target) |triple| link_cmd.addArgs(&.{ "-target", triple });
+    if (target.os.tag == .linux and static_crt) link_cmd.addArg("-static");
+    link_cmd.addFileArg(manta_obj);
+    link_cmd.addFileArg(tbprobe_obj);
+    link_cmd.addFileArg(syzygy_obj);
+    if (target.os.tag == .linux) {
+        link_cmd.addArgs(&.{ "-lpthread", "-lm" });
+    }
+    link_cmd.addArg("-o");
+    return link_cmd.addOutputFileArg(bin_name);
+}
+
+fn buildConfigurationError(_: *std.Build, err: artifact.ResolveError, tier: []const u8) noreturn {
     switch (err) {
-        error.ConflictingModes => buildFatal("-Dnative and -Dportable cannot be combined", .{}),
-        error.UnknownProfile => buildFatal(
-            "unknown profile '{s}'; use auto, x86-64, arm64, avx2, pext or avx512",
-            .{profile},
+        error.UnknownTier => buildFatal(
+            "unknown tier '{s}'; use auto, base, sse42, avx2, pext, avx512, native or arm64",
+            .{tier},
         ),
         error.UnsupportedArchitecture => buildFatal("Manta currently supports only x86-64 and ARM64", .{}),
-        error.ProfileTargetMismatch => buildFatal("profile '{s}' does not match this host architecture", .{profile}),
-        error.ProfileNotAvailable => buildFatal(
-            "profile '{s}' is reserved but not implemented; optimized ISA profiles arrive in Phase 10",
-            .{profile},
-        ),
-        error.PgoNotAvailable => buildFatal(
-            "-Dpgo is not available until Manta has the representative Phase 4.3 bench and measured PGO pipeline",
-            .{},
-        ),
+        error.TierTargetMismatch => buildFatal("tier '{s}' does not match this host architecture", .{tier}),
     }
+}
+
+fn detectGitRevision(b: *std.Build) ?project_version.GitRevision {
+    b.graph.poisonCache();
+    const cwd: std.process.Child.Cwd = .{ .dir = b.root.root_dir.handle };
+    const head_out = switch (b.runFallible(&.{ "git", "show", "-s", "--format=%ct %H", "HEAD" }, .{
+        .stderr_behavior = .ignore,
+        .cwd = cwd,
+    })) {
+        .success => |out| out,
+        else => return null,
+    };
+    const parsed = project_version.parseGitHead(head_out) orelse return null;
+    const status_out = switch (b.runFallible(&.{ "git", "status", "--porcelain" }, .{
+        .stderr_behavior = .ignore,
+        .cwd = cwd,
+    })) {
+        .success => |out| out,
+        else => return null,
+    };
+    const sha_copy = b.allocator.dupe(u8, &parsed.sha8) catch @panic("OOM");
+    const dirty = std.mem.trim(u8, status_out, " \t\r\n").len != 0;
+    return .{
+        .commit_timestamp = parsed.timestamp,
+        .sha = sha_copy,
+        .dirty = dirty,
+    };
 }
 
 fn buildFatal(comptime format: []const u8, args: anytype) noreturn {

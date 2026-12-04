@@ -6,6 +6,25 @@ All notable user-visible changes to Manta are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Release archives now use `manta-X.Y.Z-<os>-<arch>` naming (`windows-x64.zip`,
+  `windows-arm64.zip`, `linux-x64.tar.gz`, `linux-arm64.tar.gz`,
+  `macos-arm64.tar.gz`) containing `LICENSE` and `LICENSE-Fathom`; Linux
+  release builds link a static musl C runtime (`-Dstatic=true`, no glibc
+  dependency), and macOS builds pin deployment target `11.0`.
+- `ReleaseFast` builds now align Manta functions to 64 bytes and support
+  optional LLVM profile-guided optimization (`-Dpgo=true`) trained on
+  `bench 13`.
+- `zig build` now defaults to the host's best portable CPU tier (`pext`, `avx2`,
+  `sse42`, `base`, or `arm64`) instead of host-specific `-mcpu=native`, and
+  exposes explicit `-Dtier=base|sse42|avx2|pext|avx512|native|arm64` builds
+  separating `avx2` (no PEXT, for slow-PEXT AMD CPUs) from `pext`.
+- Development builds now report a commit-based UCI identity
+  (`Manta dev-<yyyymmdd>-<sha>`, with `-m-` for uncommitted changes) in
+  `id name` while releases continue to report `Manta X.Y.Z`; CPU tier and build
+  details are printed on the startup banner instead of `id name`.
+
 ### Removed
 
 - Intel macOS (`macos-x86-64`) release download; Apple Silicon (`macos-arm64`)

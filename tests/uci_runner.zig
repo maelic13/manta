@@ -497,6 +497,7 @@ fn expectsIteration(expected: []const u8) bool {
 
 fn matchesPlaceholder(placeholder: []const u8, value: []const u8) bool {
     if (std.mem.eql(u8, placeholder, "{{VERSION}}")) return std.mem.eql(u8, value, build_options.version);
+    if (std.mem.eql(u8, placeholder, "{{BUILD_INFO}}")) return std.mem.eql(u8, value, build_options.build_info);
     if (std.mem.eql(u8, placeholder, "{{ITERATION_FIELDS}}")) return validIterationFields(value);
     if (std.mem.eql(u8, placeholder, "{{PONDER}}")) return matchesOptionalPonder(value);
     if (std.mem.eql(u8, placeholder, "{{U64}}")) return parseUnsigned(value, false);
