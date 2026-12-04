@@ -149,7 +149,6 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 
 | Leaf | Workflow state | Class | Current decision |
 |---|---|---|---|
-| A.2.1 | RESEARCH | I1 | Remove 18+ stale `-D` build flags, bump version to `1.3.0-dev`, adopt commit-based `id name` and startup banner. |
 | A.2.2 | RESEARCH | I2 | Implement clean `zig build` tier interface (`base`, `sse42`, `avx2`, `pext`, `avx512`, `native`, `arm64`). |
 | A.2.3 | RESEARCH | R2 | Enable LLVM LTO, 64-byte function alignment, investigate pure-Zig LLVM PGO via bitcode, and port `code_compare.py`. |
 | A.2.4 | RESEARCH | I1 | Upgrade CI and tag-driven `release.yml` for the 5 supported platforms (`windows`/`linux` × `x64`/`arm64` + `macos-arm64`), `ci-ok`, `release-ok`, `documents`, `bench-agreement`, `verify_isa`, unpack-verify, static CRT. |
@@ -209,9 +208,11 @@ infrastructure, measurement harnesses, fast board/movegen/SEE foundation, and
 - **A.2 Build ergonomics, CPU tiers, LTO/PGO, CI, and Zig upgrade pipeline — `I2`.**
   Deliver single-command Zig builds across portable CPU tiers with LTO/PGO and
   upgraded CI/release verification.
-    - **A.2.1 Clean stale v1 build flags, bump to `1.3.0-dev`, commit-based `id name` and startup banner — `I1`.**
-      Strip 18+ dead `-D` flags from `build.zig`, adopt `Manta dev-<date>-<sha8>`
-      in `id name` (never tier/kinds), and put tier/kinds on the startup line.
+    - **A.2.1 Clean stale v1 build flags, bump to `1.3.0-dev`, commit-based `id name` and startup banner — `I1`, CLOSED 2026-12-04.**
+      Stripped 20 stale v1 `-D` flags from `build.zig` (keeping `-Dtune`),
+      bumped version to `1.3.0-dev`, adopted `Manta dev-<yyyymmdd>-<8hex>`
+      (`-m-` when dirty) in `id name` (never tier/kinds), and moved tier/kinds
+      to the startup line.
     - **A.2.2 Easy Zig build interface and portable CPU tiers (`base`, `sse42`, `avx2`, `pext`, `avx512`, `arm64`) — `I2`.**
       Default `zig build` to host's best portable tier (never `-mcpu=native`);
       separate `avx2` (`x86_64_v3` minus PEXT) from `pext` for slow-PEXT AMD CPUs.

@@ -53,6 +53,14 @@ monoliths are preserved at `git show 986b658:REQUIREMENTS.md` and
   `check_dispositions.py`, `check_citations.py`, `check_arch.py`,
   `phase_sweep.py` with unit tests), wired them into CI, and retired legacy
   `tools/policy_check.zig`.
+- **2026-12-04 — `A.2.1` CLOSED:** Stripped 20 stale v1 experiment/ablation
+  `-D` flags from `build.zig` (keeping `-Dtune` and dropping
+  `hce_build_options`), bumped trunk version to `1.3.0-dev`, adopted
+  commit-based UCI `id name` (`Manta dev-<yyyymmdd>-<8hex>` clean /
+  `Manta dev-<yyyymmdd>-m-<8hex>` dirty on dev builds; `Manta X.Y.Z` on
+  releases, never tier/kinds), moved `<tier>, <kinds>` onto the startup banner,
+  and updated UCI transcripts, `tools/ci/release_smoke.py`, and `docs/UCI.md`
+  (`bench 6` unchanged at `355,879`).
 
 ## 4. Phase-close sweep parent commit SHAs
 

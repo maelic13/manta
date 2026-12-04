@@ -6,6 +6,13 @@ All notable user-visible changes to Manta are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Development builds now report a commit-based UCI identity
+  (`Manta dev-<yyyymmdd>-<sha>`, with `-m-` for uncommitted changes) in
+  `id name` while releases continue to report `Manta X.Y.Z`; CPU tier and build
+  details are printed on the startup banner instead of `id name`.
+
 ### Removed
 
 - Intel macOS (`macos-x86-64`) release download; Apple Silicon (`macos-arm64`)

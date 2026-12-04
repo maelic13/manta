@@ -30,5 +30,5 @@ Keep every fact in one owning document so updates cannot drift:
 
 - Trunk `master` stays on `X.Y.Z-dev` between releases (bumped in the first commit after a release) and `X.Y.Z` on release PRs.
 - Classical milestone releases advance minor versions (`1.3.0`–`1.6.0`); **`2.0.0`** is reserved for the first Phase G NNUE release.
-- Binary UCI `id name`: `Manta X.Y.Z` on release; `Manta dev-<yyyymmdd>-<8hex>` (`-m-` if dirty) on dev builds (once implemented in `A.2.1`) — never include CPU tier or build kinds in `id name` (put tier/kinds on the startup info line).
+- Binary UCI `id name`: `Manta X.Y.Z` on release; `Manta dev-<yyyymmdd>-<8hex>` (`-m-` if dirty) on dev builds — never include CPU tier or build kinds in `id name` (put tier/kinds on the startup info line).
 - Releases are cut only by pushing a `vX.Y.Z` tag on `master` (or descending from `vX.Y.0` for patch releases), validated by `.github/workflows/release.yml` across the 5 supported platforms (`windows`/`linux` x `x64`/`arm64` + `macos-arm64`).
