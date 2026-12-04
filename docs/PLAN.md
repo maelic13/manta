@@ -149,7 +149,6 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 
 | Leaf | Workflow state | Class | Current decision |
 |---|---|---|---|
-| A.3.2 | IMPLEMENTED | V | Extended `verify_isa.py`, added `check_universal.py` + CI SDE `select` job, and staged PGO binaries; awaiting idle-PC pooled-NPS parity gate vs single-tier `pext`. |
 | A.4.1 | RESEARCH | I1 | Adopt pinned `colosseum-cli` `0.5.0` via portable Python (`tools/colosseum.py` (planned) + TOML profiles; re-pin `0.6.0` on demand once released) with shared `harness_common.py` guards and fastchess/weather-factory backup (verified on Windows x64 first). |
 | A.4.2 | RESEARCH | I1 | Implement Rule 7c single-run SPSA pipeline, `spsa_read.py` (migrate to `colosseum-cli spsa read --json` on demand once `0.6.0` ships), `spsa_theta_audit.py`, and curvature sweep runner in portable Python. |
 | A.4.3 | RESEARCH | I1 | Implement two-step NPS reads (`bench 13` + 200-position game cohort; check PGO determinism first, migrate to `colosseum-cli nps` + `host-load` on demand once `0.6.0`+ ships) and user-mode inline-attributing profiler in Python. |
@@ -235,20 +234,29 @@ infrastructure, measurement harnesses, fast board/movegen/SEE foundation, and
       with `-Dtune=true` + 5-tier `verify_isa`, 5-platform `native`,
       `bench-agreement`, `ci-ok`) and `release.yml` (unpack-then-verify ISA,
       static CRT/`minos`, `release_smoke`, `collect`, `publish`, `release-ok`).
-- **A.3 Universal x86-64 binary — `I2`.**
-  Ship one fast x86-64 release binary per OS carrying all four PGO tiers.
+- **A.3 Universal x86-64 binary — `I2`, CLOSED 2026-12-04.**
+  Shipped one fast x86-64 release binary per OS carrying all four PGO tiers at
+  single-tier `pext` parity (`-0.37%` median / `-0.23% ± 1.23%` paired mean).
     - **A.3.1 Multi-tier Zig universal build, symbol isolation, and baseline `universal/dispatch.zig` — `I2`, CLOSED 2026-12-04.**
       Implemented baseline x86-64 CPUID/XGETBV dispatcher
       (`universal/dispatch.zig` with AMD `0x15`/`0x17` slow-PEXT guard,
       `MANTA_ISA` override/refusal, and `c_envp` forwarding), post-PGO
       assembly isolation (`tools/universal_driver.py` redirecting tier code
       into 64-byte-aligned `.mt_base`/`.mt_sse4`/`.mt_avx2`/`.mt_pext`
-      sections, renaming `main` to `manta_<tier>_main`, rejecting unexpected
-      globals/initializers/Fathom definitions), and `-Dtier=universal`
-      (`[-Dpgo=true]`, `[-Dstatic=true]`) in `build.zig` and `artifact.zig`.
-    - **A.3.2 ISA contract verification, Intel SDE selection test in CI, and pooled-NPS parity gate — `V`.**
-      Verify per-tier ISA isolation via `verify_isa.py`, emulate Pentium 4
-      through Alder Lake in CI `select` job, and match single-tier `pext` NPS.
+      sections, renaming `main` to `manta_<tier>_main`, adding tier-local
+      vectorized `universal/tier_memops.c` for `memcpy`/`memset`/`memmove`,
+      rejecting unexpected globals/initializers/Fathom definitions), and
+      `-Dtier=universal` (`[-Dpgo=true]`, `[-Dstatic=true]`) in `build.zig`
+      and `artifact.zig`.
+    - **A.3.2 ISA contract verification, Intel SDE selection test in CI, and pooled-NPS parity gate — `V`, CLOSED 2026-12-04.**
+      Extended `tools/diag/verify_isa.py --tier universal` (per-section ISA
+      isolation, `cpuid`/`xgetbv`, 64-byte alignment, single Fathom), added
+      `tools/diag/check_universal.py` and wired Intel SDE `select` (`p4p`
+      through `adl` + `snb` forced-`pext` refusal) into `release.yml`, and
+      passed the idle-5950X 5-cycle pinned ABBA `bench 13` parity gate vs
+      single-tier `pext` PGO (`2,440,150` vs `2,449,134` median NPS, `-0.37%`
+      median / `-0.23% ± 1.23%` paired mean at exact `40,577,257` nodes after
+      moving `memcpy`/`memset`/`memmove` into each tier's `.mt_<tier>`).
 - **A.4 Measurement harnesses, SPSA, NPS pools, profiler, and diagnostic instruments — `I1`.**
   Stand up Colosseum, Rule 7c SPSA, pooled NPS, inline profiling, and fixed-node
   diagnostic runners in portable Python (verified on Windows x64 first).
