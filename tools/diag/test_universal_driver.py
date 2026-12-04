@@ -43,19 +43,30 @@ start.main:
 
 class UniversalDriverTests(unittest.TestCase):
     def test_rewrites_windows_and_elf_tier_asm(self):
-        win_out, count = universal_driver.rewrite_tier_asm(SAMPLE_WIN_ASM, "pext", is_windows=True)
+        win_with_mem = SAMPLE_WIN_ASM.replace(
+            "\txorl\t%eax, %eax\n",
+            "\tcallq\tmemcpy\n\tjmp\tmemset\n\txorl\t%eax, %eax\n",
+        )
+        win_out, count = universal_driver.rewrite_tier_asm(win_with_mem, "pext", is_windows=True)
         self.assertEqual(count, 1)
         self.assertIn('.section .mt_pext,"xr"', win_out)
         self.assertIn(".globl\tmanta_pext_main", win_out)
         self.assertIn("manta_pext_main = .Lstart.main", win_out)
         self.assertIn(".def\tmanta_pext_main;", win_out)
+        self.assertIn("\tcallq\tmanta_pext_memcpy", win_out)
+        self.assertIn("\tjmp\tmanta_pext_memset", win_out)
         self.assertNotIn("\t.text\n", win_out)
 
-        elf_out, elf_count = universal_driver.rewrite_tier_asm(SAMPLE_ELF_ASM, "sse42", is_windows=False)
+        elf_with_mem = SAMPLE_ELF_ASM.replace(
+            "\txorl\t%eax, %eax\n",
+            "\tcallq\tmemmove@PLT\n\txorl\t%eax, %eax\n",
+        )
+        elf_out, elf_count = universal_driver.rewrite_tier_asm(elf_with_mem, "sse42", is_windows=False)
         self.assertEqual(elf_count, 2)
         self.assertIn('.section .mt_sse4,"ax",@progbits', elf_out)
         self.assertIn(".globl\tmanta_sse42_main", elf_out)
         self.assertIn(".set manta_sse42_main, start.main", elf_out)
+        self.assertIn("\tcallq\tmanta_sse42_memmove", elf_out)
         self.assertNotIn(".text.unlikely.", elf_out)
 
     def test_rejects_unexpected_global_initializer_or_fathom_definition(self):

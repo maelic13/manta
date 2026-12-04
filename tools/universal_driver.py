@@ -63,6 +63,10 @@ MAIN_ASSIGN_RE = re.compile(r"^main\s*=")
 MAIN_SET_RE = re.compile(r"^\.(?:set|equ)\s+main\s*,")
 MAIN_DEF_RE = re.compile(r"^\.def\s+main;")
 MAIN_ELF_ATTR_RE = re.compile(r"^\.(?:type|size)\s+main,")
+MEMOP_CALL_RE = re.compile(
+    r"^(\s*(?:callq?|jmpq?)\s+)(memcpy|memset|memmove)(?:@PLT)?(\s*(?:#.*)?)$"
+)
+MEMOP_RIP_RE = re.compile(r"\b(memcpy|memset|memmove)\(%rip\)")
 
 
 def is_allowed_shared_global(name: str) -> bool:
@@ -164,6 +168,9 @@ def rewrite_tier_asm(asm_text: str, tier: str, is_windows: bool) -> tuple[str, i
 
         updated = re.sub(r"(\.seh_proc\s+)main\b", rf"\g<1>{entry}", line)
         updated = re.sub(r"(\.Lfunc_end\d+-)main\b", rf"\g<1>{entry}", updated)
+        # Redirect tier memory intrinsics to tier-local vector implementations in `.mt_<tier>`.
+        updated = MEMOP_CALL_RE.sub(rf"\g<1>manta_{tier}_\g<2>\g<3>", updated)
+        updated = MEMOP_RIP_RE.sub(rf"manta_{tier}_\g<1>(%rip)", updated)
         out_lines.append(updated)
 
     if unexpected_globals:
@@ -178,6 +185,33 @@ def rewrite_tier_asm(asm_text: str, tier: str, is_windows: bool) -> tuple[str, i
         raise RuntimeError(f"tier {tier} assembly contains no `.p2align 6` 64-byte function alignments")
 
     return "\n".join(out_lines) + "\n", p2align6_count
+
+
+def rewrite_memops_asm(asm_text: str, tier: str, is_windows: bool) -> str:
+    """Redirect `tier_memops.c` code sections into the tier's `.mt_<tier>` section."""
+    sec_name = TIER_SECTIONS[tier]
+    sec_dir = f'.section {sec_name},"xr"' if is_windows else f'.section {sec_name},"ax",@progbits'
+    out_lines: list[str] = []
+    for line in asm_text.splitlines():
+        stripped = line.strip()
+        sec_m = SECTION_RE.match(stripped)
+        if sec_m:
+            raw_sec = sec_m.group(1).strip('"')
+            if raw_sec == ".text" or raw_sec.startswith(".text.") or raw_sec.startswith(".text$"):
+                out_lines.append(f"\t{sec_dir}")
+                out_lines.append("\t.p2align\t6")
+                continue
+        if (
+            stripped == ".text"
+            or stripped.startswith(".text\t")
+            or stripped.startswith(".text ")
+            or stripped.startswith(".text#")
+        ):
+            out_lines.append(f"\t{sec_dir}")
+            out_lines.append("\t.p2align\t6")
+            continue
+        out_lines.append(line)
+    return "\n".join(out_lines) + "\n"
 
 
 def parse_tier_bc_args(items: list[str]) -> dict[str, pathlib.Path]:
@@ -402,12 +436,57 @@ def build_universal(args: argparse.Namespace) -> int:
                     str(tier_obj),
                 ]
             )
+            tier_objs.append(tier_obj)
+
+            # Tier-local vectorized memcpy/memset/memmove placed inside `.mt_<tier>`.
+            mem_raw_asm = work / f"manta_{tier}_memops_raw.s"
+            mem_rew_asm = work / f"manta_{tier}_memops_rew.s"
+            mem_obj = work / f"manta_{tier}_memops.o"
+            pgo_driver.run_checked(
+                [
+                    args.zig,
+                    "cc",
+                    "-O3",
+                    "-g0",
+                    "-std=c11",
+                    "-fno-builtin",
+                    *target_flags,
+                    f"-mcpu={zig_cpu}",
+                    "-fomit-frame-pointer",
+                    "-mllvm",
+                    "-align-all-functions=6",
+                    "-Wno-unused-command-line-argument",
+                    f"-DMANTA_MEMCPY=manta_{tier}_memcpy",
+                    f"-DMANTA_MEMSET=manta_{tier}_memset",
+                    f"-DMANTA_MEMMOVE=manta_{tier}_memmove",
+                    "-S",
+                    args.tier_memops,
+                    "-o",
+                    str(mem_raw_asm),
+                ]
+            )
+            mem_rew_asm.write_text(
+                rewrite_memops_asm(mem_raw_asm.read_text(encoding="utf-8"), tier, is_windows),
+                encoding="utf-8",
+            )
+            pgo_driver.run_checked(
+                [
+                    args.zig,
+                    "cc",
+                    *target_flags,
+                    f"-mcpu={zig_cpu}",
+                    "-c",
+                    str(mem_rew_asm),
+                    "-o",
+                    str(mem_obj),
+                ]
+            )
+            tier_objs.append(mem_obj)
             print(
                 f"universal_driver: isolated {tier} into {TIER_SECTIONS[tier]} "
-                f"({aligned_count} x 64B alignments)",
+                f"({aligned_count} x 64B alignments + tier memops)",
                 flush=True,
             )
-            tier_objs.append(tier_obj)
 
         if train_nodes and len(set(train_nodes.values())) != 1:
             raise RuntimeError(f"PGO training tiers disagreed on bench {args.train_depth} nodes: {train_nodes}")
@@ -436,6 +515,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description="Build Manta's 4-tier universal x86-64 binary.")
     ap.add_argument("--zig", required=True, help="Path to zig executable")
     ap.add_argument("--dispatch", required=True, help="Path to universal/dispatch.zig")
+    ap.add_argument("--tier-memops", required=True, help="Path to universal/tier_memops.c")
     ap.add_argument("--tbprobe", required=True, help="Path to third_party/fathom/tbprobe.c")
     ap.add_argument("--syzygy-abi", required=True, help="Path to src/engine/syzygy_abi.c")
     ap.add_argument("--fathom-inc", required=True, help="Path to third_party/fathom include dir")
