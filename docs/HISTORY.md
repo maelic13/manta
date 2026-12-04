@@ -28,7 +28,7 @@ monoliths are preserved at `git show 986b658:REQUIREMENTS.md` and
 | Release / Commit | Date | Key milestones & measured baseline |
 |---|---|---|
 | `3bfa837` (Plan init) | `2026-08-07` | Initialized Phases `0`–`11`, Clean Architecture graph, and requirement contracts |
-| `v1.0.0` (`b39263b`) | `2026-09-04` | Complete UCI classical engine (`MAN-E19` HCE, `MAN-S29` search, `MAN-T05` clock, `MAN-R03` 4T SMP) |
+| `v1.0.0` (`f00f754`) | `2026-09-04` | Complete UCI classical engine (`MAN-E19` HCE, `MAN-S29` search, `MAN-T05` clock, `MAN-R03` 4T SMP) |
 | `v1.1.0` (`bff6d33`) | `2026-09-13` | `MAN-S30`, `MAN-S34`, `MAN-S35`, `MAN-S36` (`+108.7 ± 17.9` Elo over `MAN-S35`; ~`2670` Colosseum, ~`360` Elo below Rarog `2.4.0` / Basilisk `1.10.0`) |
 | `v1.1.1` / `v1.2.0` (`04b3e30`) | `2026-09-16` | Issue #4 repairs + `MAN-S37` PV table refusal (`+16.38 ± 9.09` Elo over `1.1.0`; `bench 6` = `355,879`) |
 | `v1.2.1` (`191d856`) | `2026-10-09` | Zig `0.17.0` speed-up (`+40.52 ± 15.59` Elo over `1.2.0`, `bench 6` = `355,879`) |
