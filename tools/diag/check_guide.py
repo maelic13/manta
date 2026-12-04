@@ -89,7 +89,7 @@ REPO_PATH = re.compile(
 )
 TEMPLATE = re.compile(r"[<>*{}…]|\.\.\.")
 PLANNED_HINT = re.compile(
-    r"^\s*(?:,?\s*once added in\b|\(planned\b|\(once added in\b|,?\s*planned\b)",
+    r"^\s*(?:\(planned\b|\(once added in\b|,\s*once added in\b|once added in\b)",
     re.IGNORECASE,
 )
 
