@@ -157,5 +157,73 @@ class VerifyArm64Tests(unittest.TestCase):
         self.assertEqual(offending, [])
 
 
+UNIVERSAL_CLEAN = """
+Disassembly of section .text:
+0000000140001000 <main>:
+   140001000: 0f a2                         cpuid
+   140001002: 0f 01 d0                      xgetbv
+   140001005: c3                            retq
+0000000140001040 <tb_init>:
+   140001040: c3                            retq
+
+Disassembly of section .mt_base:
+0000000140002000 <manta_base_main>:
+   140002000: 48 89 f8                      movq %rdi, %rax
+   140002003: c3                            retq
+
+Disassembly of section .mt_sse4:
+0000000140003000 <manta_sse42_main>:
+   140003000: f3 48 0f b8 c7                popcntq %rdi, %rax
+   140003005: c3                            retq
+
+Disassembly of section .mt_avx2:
+0000000140004000 <manta_avx2_main>:
+   140004000: f3 48 0f b8 c7                popcntq %rdi, %rax
+   140004005: c5 fd fe c1                   vpaddd %ymm1, %ymm0, %ymm0
+   140004009: c3                            retq
+
+Disassembly of section .mt_pext:
+0000000140005000 <manta_pext_main>:
+   140005000: f3 48 0f b8 c7                popcntq %rdi, %rax
+   140005005: f3 48 0f bd c7                lzcntq %rdi, %rax
+   14000500a: c4 e2 f0 f3 c8                blsrq %rax, %rcx
+   14000500f: c4 e2 c2 f5 c6                pextq %rsi, %rdi, %rax
+   140005014: c5 fd fe c1                   vpaddd %ymm1, %ymm0, %ymm0
+   140005018: c3                            retq
+"""
+
+
+class VerifyUniversalTests(unittest.TestCase):
+    def test_clean_universal_disassembly_passes(self):
+        _, errors, _ = verify_isa.verify_universal(UNIVERSAL_CLEAN)
+        self.assertEqual(errors, [])
+
+    def test_detects_forbidden_instruction_in_shared_or_tier_sections(self):
+        bad_shared = UNIVERSAL_CLEAN.replace("xgetbv", "xgetbv\n   140001005: f3 48 0f b8 c7 popcntq %rdi, %rax")
+        _, errors, _ = verify_isa.verify_universal(bad_shared)
+        self.assertTrue(any("shared:" in e and "popcnt" in e for e in errors), errors)
+
+        bad_avx2 = UNIVERSAL_CLEAN.replace(
+            "vpaddd %ymm1, %ymm0, %ymm0",
+            "vpaddd %ymm1, %ymm0, %ymm0\n   140004009: c4 e2 c2 f5 c6 pextq %rsi, %rdi, %rax",
+            1,
+        )
+        _, errors, _ = verify_isa.verify_universal(bad_avx2)
+        self.assertTrue(any("avx2:" in e and "pext" in e for e in errors), errors)
+
+    def test_detects_missing_cpuid_xgetbv_misalignment_and_tier_fathom(self):
+        no_xgetbv = UNIVERSAL_CLEAN.replace("xgetbv", "nop")
+        _, errors, _ = verify_isa.verify_universal(no_xgetbv)
+        self.assertTrue(any("xgetbv" in e for e in errors), errors)
+
+        misaligned = UNIVERSAL_CLEAN.replace("140002000", "140002010")
+        _, errors, _ = verify_isa.verify_universal(misaligned)
+        self.assertTrue(any("base: section starts" in e for e in errors), errors)
+
+        dup_fathom = UNIVERSAL_CLEAN + "0000000140005040 <tb_init>:\n   140005040: c3 retq\n"
+        _, errors, _ = verify_isa.verify_universal(dup_fathom)
+        self.assertTrue(any("Fathom function `tb_init`" in e for e in errors), errors)
+
+
 if __name__ == "__main__":
     unittest.main()

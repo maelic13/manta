@@ -172,6 +172,7 @@ def build_pgo(args: argparse.Namespace) -> int:
     zig_cpu = zig_cpu_for_tier(args.tier, args.arch)
     arch_flags = clang_arch_flags(args.tier, args.arch)
     target_flags = ["-target", args.zig_target] if args.zig_target else []
+    train_target_flags = [] if (args.os == "linux" and args.static) else target_flags
     train_link = link_extra_flags(args.os, static=False)
     final_link = link_extra_flags(args.os, static=args.static)
 
@@ -214,6 +215,28 @@ def build_pgo(args: argparse.Namespace) -> int:
             gen_obj = work / "manta_gen.o"
             ext = ".exe" if args.os == "windows" else ""
             train_bin = work / f"manta_train{ext}"
+            train_tb = tbprobe_obj
+            train_syz = syzygy_obj
+            if train_target_flags != target_flags:
+                train_tb = work / "tbprobe_train.o"
+                train_syz = work / "syzygy_abi_train.o"
+                for src, obj in ((args.tbprobe, train_tb), (args.syzygy_abi, train_syz)):
+                    run_checked(
+                        [
+                            args.zig,
+                            "cc",
+                            "-O3",
+                            "-std=c11",
+                            *train_target_flags,
+                            f"-mcpu={zig_cpu}",
+                            "-I",
+                            args.fathom_inc,
+                            "-c",
+                            src,
+                            "-o",
+                            str(obj),
+                        ]
+                    )
 
             run_checked(
                 [
@@ -235,11 +258,11 @@ def build_pgo(args: argparse.Namespace) -> int:
                 [
                     args.zig,
                     "cc",
-                    *target_flags,
+                    *train_target_flags,
                     f"-mcpu={zig_cpu}",
                     str(gen_obj),
-                    str(tbprobe_obj),
-                    str(syzygy_obj),
+                    str(train_tb),
+                    str(train_syz),
                     prof_lib,
                     *train_link,
                     "-o",

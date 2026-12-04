@@ -69,7 +69,7 @@ jobs:
     name: Build ${{ matrix.os_name }}-${{ matrix.arch }}
     needs: prepare
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 25
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -77,33 +77,43 @@ jobs:
           - runner: ubuntu-24.04
             os_name: linux
             arch: x64
-            tier: sse42
-            dist_suffix: linux-x86-64-sse42
+            tier: universal
+            universal: true
+            dist_suffix: linux-x86-64-universal-pgo
             static_flag: "-Dstatic=true"
+            pgo_flag: "-Dpgo=true"
           - runner: ubuntu-24.04-arm
             os_name: linux
             arch: arm64
             tier: arm64
+            universal: false
             dist_suffix: linux-arm64
             static_flag: "-Dstatic=true"
+            pgo_flag: ""
           - runner: windows-2025
             os_name: windows
             arch: x64
-            tier: sse42
-            dist_suffix: windows-x86-64-sse42.exe
+            tier: universal
+            universal: true
+            dist_suffix: windows-x86-64-universal-pgo.exe
             static_flag: ""
+            pgo_flag: "-Dpgo=true"
           - runner: windows-11-arm
             os_name: windows
             arch: arm64
             tier: arm64
+            universal: false
             dist_suffix: windows-arm64.exe
             static_flag: ""
+            pgo_flag: ""
           - runner: macos-26
             os_name: macos
             arch: arm64
             tier: arm64
+            universal: false
             dist_suffix: macos-arm64
             static_flag: ""
+            pgo_flag: ""
 
     steps:
       - name: Check out
@@ -119,12 +129,46 @@ jobs:
         shell: bash
         run: test "$(zig version)" = "0.17.1"
 
-      - name: Build portable release artifact
+      - name: Set up LLVM 22 toolchain for PGO (Linux x64)
+        if: matrix.os_name == 'linux' && matrix.universal
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v clang-22 >/dev/null || ! command -v llvm-profdata-22 >/dev/null || ! command -v llvm-objdump-22 >/dev/null; then
+            sudo apt-get update -q
+            sudo apt-get install -y --no-install-recommends clang-22 llvm-22
+          fi
+          sudo ln -sf /usr/bin/clang-22 /usr/local/bin/clang
+          sudo ln -sf /usr/bin/llvm-profdata-22 /usr/local/bin/llvm-profdata
+          sudo ln -sf /usr/bin/llvm-objdump-22 /usr/local/bin/llvm-objdump
+          clang --version | head -n 2
+          llvm-profdata --version | head -n 2
+
+      - name: Set up MSYS2 clang64 toolchain for PGO (Windows x64)
+        if: matrix.os_name == 'windows' && matrix.universal
+        uses: msys2/setup-msys2@v2
+        timeout-minutes: 20
+        with:
+          msystem: clang64
+          update: true
+          install: >-
+            mingw-w64-clang-x86_64-clang
+            mingw-w64-clang-x86_64-llvm
+
+      - name: Prepend MSYS2 clang64 bin to PATH (Windows x64)
+        if: matrix.os_name == 'windows' && matrix.universal
+        shell: pwsh
+        run: |
+          Add-Content -Path $env:GITHUB_PATH -Value "C:\msys64\clang64\bin"
+          & "C:\msys64\clang64\bin\clang.exe" --version | Select-Object -First 2
+          & "C:\msys64\clang64\bin\llvm-profdata.exe" --version | Select-Object -First 2
+
+      - name: Build release artifact
         shell: bash
         run: |
           set -euo pipefail
           version="${{ needs.prepare.outputs.version }}"
-          zig build dist -Dtier=${{ matrix.tier }} -Dversion="$version" ${{ matrix.static_flag }}
+          zig build dist -Dtier=${{ matrix.tier }} -Dversion="$version" ${{ matrix.static_flag }} ${{ matrix.pgo_flag }}
           built="zig-out/dist/manta-v${version}-${{ matrix.dist_suffix }}"
           test -f "$built"
 
@@ -232,6 +276,10 @@ jobs:
             echo "::error::bench-6 fingerprint $nodes differs from declared $expected"
             exit 1
           }
+          if [ "${{ matrix.universal }}" = "true" ]; then
+            "$interpreter" tools/diag/check_universal.py \
+              --binary "$bin" --native-only --bench "$expected" --depth 6
+          fi
 
       - name: Upload release asset
         uses: actions/upload-artifact@v7
@@ -240,9 +288,57 @@ jobs:
           path: asset/*
           if-no-files-found: error
 
+  select:
+    name: Tier selection under SDE (${{ matrix.os_name }})
+    needs: [prepare, build]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            os_name: linux
+            ext: tar.gz
+          - runner: windows-2025
+            os_name: windows
+            ext: zip
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Download universal release asset
+        uses: actions/download-artifact@v7
+        with:
+          name: asset-${{ matrix.os_name }}-x64
+          path: asset
+
+      - name: Download Intel SDE
+        uses: petarpetrovt/setup-sde@31aa4a8e85e109bef00f1d838613fcc6ec421271 # v5.0
+        with:
+          environmentVariableName: SDE_DIR
+          sdeVersion: 9.58.0
+
+      - name: Check tier selection across emulated CPUs
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${{ needs.prepare.outputs.version }}"
+          expected="${{ needs.prepare.outputs.expected_nodes }}"
+          archive="asset/manta-${version}-${{ matrix.os_name }}-x64.${{ matrix.ext }}"
+          interpreter=python3
+          command -v python3 >/dev/null || interpreter=python
+          bin="$("$interpreter" tools/ci/package_release.py unpack --archive "$archive" --dest unpacked | tr -d '\r')"
+          test -f "$bin"
+          chmod +x "$bin" 2>/dev/null || true
+          "$interpreter" tools/diag/check_universal.py \
+            --binary "$bin" --sde "$SDE_DIR" --bench "$expected" --depth 6
+
   collect:
     name: Verify the complete matrix
-    needs: [prepare, build]
+    needs: [prepare, build, select]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -327,7 +423,7 @@ jobs:
   release-ok:
     name: release-ok
     if: ${{ always() }}
-    needs: [prepare, build, collect]
+    needs: [prepare, build, select, collect]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
