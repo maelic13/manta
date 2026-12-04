@@ -104,7 +104,7 @@ jobs:
           zig build dist -Dtier=universal
           univ="zig-out/dist/manta-v${version}-linux-x86-64-universal"
           python3 tools/diag/verify_isa.py --tier universal --binary "$univ"
-          python3 tools/diag/check_universal.py --binary "$univ" --native-only --bench "$expected" --depth 6
+          python3 tools/diag/check_universal.py --binary "$univ" --native-only --bench "$expected" --depth 13
 
   native:
     name: native ${{ matrix.label }}

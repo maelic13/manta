@@ -244,8 +244,8 @@ def main(argv: list[str] | None = None) -> int:
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--sde", type=Path, help="Intel SDE launcher or directory")
     group.add_argument("--native-only", action="store_true", help="Run forced-tier checks natively without SDE")
-    parser.add_argument("--bench", required=True, help="Expected bench node count")
-    parser.add_argument("--depth", type=int, default=6, help="Bench depth (default: 6)")
+    parser.add_argument("--bench", required=True, help="Expected bench node count (or 'auto' to measure natively first)")
+    parser.add_argument("--depth", type=int, default=13, help="Bench depth (default: 13)")
     parser.add_argument("--timeout", type=int, default=1800, help="Timeout per run in seconds")
     parser.add_argument("--jobs", type=int, default=os.cpu_count() or 2)
     args = parser.parse_args(argv)
@@ -267,10 +267,20 @@ def main(argv: list[str] | None = None) -> int:
     except FileNotFoundError as err:
         parser.error(str(err))
 
+    expected_nodes = args.bench
+    if expected_nodes == "auto":
+        rc, output = run_uci_bench([str(args.binary)], args.depth, None, args.timeout)
+        _, measured = parse_banner_and_nodes(output)
+        if rc != 0 or not measured or int(measured) <= 0:
+            print(f"FAIL: could not measure native reference bench {args.depth} (exit {rc})", file=sys.stderr)
+            return 1
+        expected_nodes = measured
+        print(f"native reference bench {args.depth} = {expected_nodes}", flush=True)
+
     pairs = list(SELECTION) + (list(LINUX_ONLY) if platform.system() == "Linux" else [])
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
         jobs = [
-            pool.submit(check_sde_selection, sde, args.binary, cpu, tier, args.bench, args.depth, args.timeout)
+            pool.submit(check_sde_selection, sde, args.binary, cpu, tier, expected_nodes, args.depth, args.timeout)
             for cpu, tier in pairs
         ]
         jobs.append(pool.submit(check_sde_refusal, sde, args.binary, args.timeout))

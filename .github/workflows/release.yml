@@ -56,7 +56,7 @@ jobs:
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "expected_nodes=$expected" >> "$GITHUB_OUTPUT"
-          echo "mode $mode, version $version, expected bench-6 nodes $expected"
+          echo "mode $mode, version $version, expected bench-13 nodes $expected"
 
       - name: Upload release notes
         uses: actions/upload-artifact@v7
@@ -281,12 +281,12 @@ jobs:
           "$interpreter" tools/ci/release_smoke.py "$bin" "$version" "asset/${archive}.nodes"
           nodes="$(tr -d '\r\n' < "asset/${archive}.nodes")"
           test "$nodes" = "$expected" || {
-            echo "::error::bench-6 fingerprint $nodes differs from declared $expected"
+            echo "::error::bench-13 fingerprint $nodes differs from declared $expected"
             exit 1
           }
           if [ "${{ matrix.universal }}" = "true" ]; then
             "$interpreter" tools/diag/check_universal.py \
-              --binary "$bin" --native-only --bench "$expected" --depth 6
+              --binary "$bin" --native-only --bench "$expected" --depth 13
           fi
 
       - name: Upload release asset
@@ -342,7 +342,7 @@ jobs:
           test -f "$bin"
           chmod +x "$bin" 2>/dev/null || true
           "$interpreter" tools/diag/check_universal.py \
-            --binary "$bin" --sde "$SDE_DIR" --bench "$expected" --depth 6
+            --binary "$bin" --sde "$SDE_DIR" --bench auto --depth 6
 
   collect:
     name: Verify the complete matrix

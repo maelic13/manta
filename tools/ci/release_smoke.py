@@ -110,9 +110,9 @@ def main() -> int:
         wait_for(re.compile(r"^uciok$"), 15)
         reported = validate_identity(seen, version)
 
-        process.stdin.write("bench 6\n")
+        process.stdin.write("bench 13\n")
         process.stdin.flush()
-        match = wait_for(re.compile(r"^Nodes searched\s*:\s*(?P<nodes>[0-9]+)$"), 180)
+        match = wait_for(re.compile(r"^Nodes searched\s*:\s*(?P<nodes>[0-9]+)$"), 600)
         nodes = int(match.group("nodes"))
         if nodes <= 0:
             raise RuntimeError("bench reported no work")
@@ -126,7 +126,7 @@ def main() -> int:
         process.wait(timeout=15)
         if process.returncode != 0:
             raise RuntimeError(f"engine exited with {process.returncode}")
-        print(f"release smoke passed: Manta {reported} ({version}), bench-6 {nodes} nodes")
+        print(f"release smoke passed: Manta {reported} ({version}), bench-13 {nodes} nodes")
         return 0
     finally:
         if process.poll() is None:
