@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Build a Manta test binary and copy it to the test-engines folder.
 
@@ -22,35 +22,9 @@
     -Pgo adds `-Dpgo` to either flavour. Keep PGO consistent across BOTH sides
     of a match: a PGO/non-PGO pair measures the profile, not the change.
 
-    -ContextualSpace adds the narrow compile-time Step-5.4.3 MAN-E20
-    context-weighted-space candidate. It changes no UCI surface and leaves
-    ordinary builds default-off.
-
-    -ShelterDangerCoupling adds the narrow compile-time Step-5.4.3 MAN-E21
-    shelter-moderated king-danger candidate. It changes no UCI surface and
-    leaves ordinary builds default-off.
-
-    -CorrectionHistory adds the compile-time Step-5.4.1 MAN-S25 candidate. It
-    changes no UCI surface and leaves ordinary builds default-off.
-
-    -Tune exposes the Step-5.4.5 search-parameter UCI surface and, together
-    with -IntegratedTime, the Step-6.3.3 clock-policy surface. Defaults remain
-    production-equivalent; ordinary builds do not advertise these options.
-
-    -RootConfidenceTime enables the default-off Step-6.0.2 completed-root
-    confidence soft-time consumer. It changes no UCI surface.
-
-    Integrated time management is the accepted production default.
-    -IntegratedTime:$false reconstructs the pre-fit clock policy; -Tune
-    additionally exposes its six sensitivity controls when integrated time is
-    enabled. The off arm is required with the rejected MAN-R01 consumer.
-
-    -StabilityAspiration enables the default-off Step-6.0.3 stability-gated
-    aspiration candidate. It changes no UCI surface.
-
-    The accepted Step-6.5.1b live-history staged picker is the production
-    default. -LiveHistoryStaging:$false reconstructs the superseded MAN-S29
-    eager picker for archived diagnostics. It changes no UCI surface.
+    -Tune exposes the tune-only search and clock parameter UCI surface for SPSA
+    binaries. Defaults remain production-equivalent; ordinary builds do not
+    advertise these options.
 
     By default the build is smoke-tested before the manifest is written: the
     freshly built binary runs `bench` and must report a positive node count, so
@@ -67,60 +41,8 @@
 .PARAMETER Pgo
     Add -Dpgo (the measured PGO pipeline, when available).
 
-.PARAMETER ContextualSpace
-    Build the MAN-E20 context-weighted-space candidate arm. The default is the
-    exact MAN-E19 production arm.
-
-.PARAMETER ShelterDangerCoupling
-    Build the MAN-E21 shelter-moderated king-danger candidate arm. The default
-    is the exact MAN-E19 production arm.
-
-.PARAMETER CorrectionHistory
-    Build the MAN-S25 correction-history candidate arm. The default is the
-    production off arm.
-
 .PARAMETER Tune
-    Expose tune-only parameter registries for SPSA binaries. The Step-6.3.3
-    clock registry also requires -IntegratedTime.
-
-.PARAMETER RootConfidenceTime
-    Build the Step-6.0.2 confidence-driven soft-time candidate arm.
-
-.PARAMETER IntegratedTime
-    Select integrated time management explicitly. It defaults on; pass
-    -IntegratedTime:$false only for an archived pre-fit reconstruction.
-
-.PARAMETER StabilityAspiration
-    Build the Step-6.0.3 stability-gated aspiration candidate arm.
-
-.PARAMETER LiveHistoryStaging
-    Select the Step-6.5.1b live-history staged picker explicitly. It defaults
-    on; pass -LiveHistoryStaging:$false only for an archived reconstruction.
-
-.PARAMETER NonrootCheckExtension
-    Keep production non-root check extension. Pass
-    -NonrootCheckExtension:$false for the archived MAN-S31 candidate.
-
-.PARAMETER MateWindows
-    Keep the accepted Step-6.5.10.1 MAN-S35 mate windows. Pass
-    -MateWindows:$false to reconstruct the superseded MAN-S32 tree.
-
-.PARAMETER SelectiveCore
-    Keep the accepted Step-6.5.10 MAN-S36 selective-search core. Pass
-    -SelectiveCore:$false to reconstruct the superseded MAN-S35 tree.
-
-.PARAMETER SingularExclusionHorizon
-    Build the default-off Step-6.5.5 singular-exclusion-horizon candidate arm.
-    It changes only the depth of the same-position exclusion probe.
-
-.PARAMETER PvTableRefusal
-    Accepted MAN-S37 principal-node verdict refusal, on by default, so a
-    published line is searched rather than assembled from table records. Pass
-    -PvTableRefusal:$false to reconstruct the 1.1.1 tree.
-
-.PARAMETER QsearchTacticalGeneration
-    Keep the accepted Step-6.5.7 tactical-only non-check qsearch path. It
-    defaults on; pass -QsearchTacticalGeneration:$false to reconstruct MAN-S30.
+    Expose tune-only parameter registries for SPSA binaries.
 
 .PARAMETER BenchDepth
     Depth for the verification bench. Default 6, the depth every recorded
@@ -150,20 +72,7 @@ param(
     [Parameter(Mandatory)][string]$Suffix,
     [switch]$Portable,
     [switch]$Pgo,
-    [switch]$ContextualSpace,
-    [switch]$ShelterDangerCoupling,
-    [switch]$CorrectionHistory,
     [switch]$Tune,
-    [switch]$RootConfidenceTime,
-    [switch]$IntegratedTime,
-    [switch]$StabilityAspiration,
-    [switch]$LiveHistoryStaging,
-    [switch]$NonrootCheckExtension,
-    [switch]$MateWindows,
-    [switch]$SelectiveCore,
-    [switch]$SingularExclusionHorizon,
-    [switch]$PvTableRefusal,
-    [switch]$QsearchTacticalGeneration,
     [switch]$BuildOnly,
     [int]$BenchDepth = 6,
     [string]$TestEnginesDir = "$PSScriptRoot\test_engines",
@@ -173,47 +82,7 @@ param(
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "harness_common.ps1")
 
-$integratedTimeEnabled = if ($PSBoundParameters.ContainsKey("IntegratedTime")) {
-    [bool]$IntegratedTime
-} else {
-    $true
-}
-$liveHistoryStagingEnabled = if ($PSBoundParameters.ContainsKey("LiveHistoryStaging")) {
-    [bool]$LiveHistoryStaging
-} else {
-    $true
-}
-$qsearchTacticalGenerationEnabled = if ($PSBoundParameters.ContainsKey("QsearchTacticalGeneration")) {
-    [bool]$QsearchTacticalGeneration
-} else {
-    $true
-}
-
 if ($BenchDepth -lt 1) { throw "-BenchDepth must be positive." }
-
-$nonrootCheckExtensionEnabled = if ($PSBoundParameters.ContainsKey("NonrootCheckExtension")) {
-    [bool]$NonrootCheckExtension
-} else {
-    $true
-}
-
-$selectiveCoreEnabled = if ($PSBoundParameters.ContainsKey("SelectiveCore")) {
-    [bool]$SelectiveCore
-} else {
-    $true
-}
-
-$pvTableRefusalEnabled = if ($PSBoundParameters.ContainsKey("PvTableRefusal")) {
-    [bool]$PvTableRefusal
-} else {
-    $true
-}
-
-$mateWindowsEnabled = if ($PSBoundParameters.ContainsKey("MateWindows")) {
-    [bool]$MateWindows
-} else {
-    $true
-}
 
 # Manta's bench holds the job until it completes, and both `quit` and EOF
 # cancel it (docs/UCI.md §4.2). Piping "bench`nquit" therefore returns nothing.
@@ -331,28 +200,8 @@ try {
     $buildArgs = @("build")
     $buildArgs += if ($Portable) { "-Dportable" } else { "-Dnative" }
     if ($Pgo) { $buildArgs += "-Dpgo" }
-    if ($ContextualSpace) { $buildArgs += "-Dcontextual-space=true" }
-    if ($ShelterDangerCoupling) { $buildArgs += "-Dshelter-danger-coupling=true" }
-    if ($CorrectionHistory) { $buildArgs += "-Dcorrection-history=true" }
     if ($Tune) { $buildArgs += "-Dtune=true" }
-    if ($RootConfidenceTime) { $buildArgs += "-Droot-confidence-time=true" }
-    $integratedTimeText = $integratedTimeEnabled.ToString().ToLowerInvariant()
-    $buildArgs += "-Dintegrated-time=$integratedTimeText"
-    if ($StabilityAspiration) { $buildArgs += "-Dstability-aspiration=true" }
-    $liveHistoryStagingText = $liveHistoryStagingEnabled.ToString().ToLowerInvariant()
-    $buildArgs += "-Dlive-history-staging=$liveHistoryStagingText"
-    $nonrootCheckExtensionText = $nonrootCheckExtensionEnabled.ToString().ToLowerInvariant()
-    $buildArgs += "-Dnonroot-check-extension=$nonrootCheckExtensionText"
-    $mateWindowsText = $mateWindowsEnabled.ToString().ToLowerInvariant()
-    $buildArgs += "-Dmate-windows=$mateWindowsText"
-    $selectiveCoreText = $selectiveCoreEnabled.ToString().ToLowerInvariant()
-    $buildArgs += "-Dselective-core=$selectiveCoreText"
-    if ($SingularExclusionHorizon) { $buildArgs += "-Dsingular-exclusion-horizon=true" }
-    $pvTableRefusalText = $pvTableRefusalEnabled.ToString().ToLowerInvariant()
-    $buildArgs += "-Dpv-table-refusal=$pvTableRefusalText"
-    $qsearchTacticalGenerationText = $qsearchTacticalGenerationEnabled.ToString().ToLowerInvariant()
-    $buildArgs += "-Dqsearch-tactical-generation=$qsearchTacticalGenerationText"
-    $flavor = "$(if ($Portable) { 'portable' } else { 'native' })$(if ($Pgo) { '-pgo' } else { '' })$(if ($Tune) { '-tune' } else { '' })$(if ($RootConfidenceTime) { '-root-confidence-time' } else { '' })$(if ($integratedTimeEnabled) { '-integrated-time' } else { '-untuned-time' })$(if ($StabilityAspiration) { '-stability-aspiration' } else { '' })$(if ($liveHistoryStagingEnabled) { '-live-history-staging' } else { '-eager-picker' })$(if ($nonrootCheckExtensionEnabled) { '' } else { '-no-check-extension' })$(if ($mateWindowsEnabled) { '' } else { '-crossing-mate-test' })$(if ($selectiveCoreEnabled) { '' } else { '-no-selective-core' })$(if ($SingularExclusionHorizon) { '-singular-exclusion-horizon' } else { '' })$(if ($pvTableRefusalEnabled) { '' } else { '-no-pv-table-refusal' })$(if ($qsearchTacticalGenerationEnabled) { '-qsearch-tacticals' } else { '-full-qsearch-generation' })"
+    $flavor = "$(if ($Portable) { 'portable' } else { 'native' })$(if ($Pgo) { '-pgo' } else { '' })$(if ($Tune) { '-tune' } else { '' })"
 
     Write-Host ""
     Write-Host "Building Manta ($flavor) - suffix: $Suffix"
