@@ -65,7 +65,12 @@ class GuideBoardTests(unittest.TestCase):
             line for line in SAMPLE_PLAN.splitlines() if not line.startswith("| B.1.2 ")
         )
         board = guide_board.build_board(no_reg)
-        self.assertTrue(board.startswith("**Now: B.1.2** (`R2`): Open child."))
+        self.assertTrue(board.startswith("**Now: B.1.2.1** (`I2`): Grandchild."))
+
+    def test_tables_outside_register_are_ignored(self) -> None:
+        with_other_table = SAMPLE_PLAN + "\n\n### Other table\n\n| B.1.2.1 | CLOSED | I2 | decoy |\n"
+        board = guide_board.build_board(with_other_table)
+        self.assertIn("        - [ ] **B.1.2.1** Grandchild — **I2**", board)
 
     def test_staleness_detection(self) -> None:
         board = guide_board.build_board(SAMPLE_PLAN)

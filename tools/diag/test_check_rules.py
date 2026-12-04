@@ -199,6 +199,12 @@ class CheckRulesTests(unittest.TestCase):
             self.assertIn("docs/rules/alpha.md: src/main.zig", out)
             self.assertIn("docs/rules/beta.md: tools/spsa_tune.py", out)
 
+            # Moving a file out of a triggered path still triggers on the old path.
+            _git(root, "mv", "src/main.zig", "moved_main.zig")
+            rc, out, err = _run_cli("--root", str(root), "--triggered")
+            self.assertEqual(rc, 0, err)
+            self.assertIn("docs/rules/alpha.md: src/main.zig", out)
+
             # Bad --base exits non-zero with a clear FAIL message.
             rc, out, err = _run_cli(
                 "--root", str(root), "--triggered", "--base", "no-such-ref"
@@ -245,6 +251,7 @@ class CheckRulesTests(unittest.TestCase):
             "AGENTS.override.md",
             ".agents/AGENTS.md",
             ".agents/GEMINI.md",
+            ".agents/extra.md",
             ".agent/rules/extra.md",
             "src/GEMINI.md",
             "docs/AGENTS.md",
@@ -257,19 +264,22 @@ class CheckRulesTests(unittest.TestCase):
                 errors, _ = check_rules.check_rules(root)
                 self.assertTrue(
                     any(
-                        rel in e or any(e.find(p) != -1 for p in (".agent/rules", ".agents/rules", ".claude") if rel.startswith(p + "/"))
+                        rel in e or any(e.find(p) != -1 for p in (".agent/rules", ".agents", ".claude") if rel.startswith(p + "/"))
                         for e in errors
                     ),
                     f"missed {rel}: {errors}",
                 )
 
-        for rel_dir in (".claude", ".agents/rules", ".agent/rules"):
+        for rel_dir in (".claude", ".agents", ".agents/rules", ".agent/rules"):
             with tempfile.TemporaryDirectory() as tmp:
                 root = pathlib.Path(tmp)
                 _make_sample_repo(root)
                 (root / rel_dir).mkdir(parents=True)
                 errors, _ = check_rules.check_rules(root)
-                self.assertTrue(any(rel_dir in e for e in errors), f"missed dir {rel_dir}: {errors}")
+                self.assertTrue(
+                    any(rel_dir in e or (rel_dir == ".agents/rules" and ".agents" in e) for e in errors),
+                    f"missed dir {rel_dir}: {errors}",
+                )
 
     def test_forbidden_module_imports_in_agents(self) -> None:
         for snippet in ("@docs/rules/alpha.md", "@[Alpha](docs/rules/alpha.md)"):
@@ -312,9 +322,19 @@ class CheckRulesTests(unittest.TestCase):
                     "",
                 ]
             )
-            _write_lf(root / "PLAN.md", plan)
+            _write_lf(root / "docs" / "PLAN.md", plan)
             errors, _ = check_rules.check_rules(root)
             self.assertTrue(any("### Active workflow register" in e for e in errors), errors)
+
+        # Duplicate root PLAN.md alongside docs/PLAN.md must be rejected.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            _make_sample_repo(root)
+            small_plan = "### Active workflow register\n\n| Leaf | Workflow state | Class | Current decision |\n|---|---|---|---|\n"
+            _write_lf(root / "docs" / "PLAN.md", small_plan)
+            _write_lf(root / "PLAN.md", small_plan)
+            errors, _ = check_rules.check_rules(root)
+            self.assertTrue(any("both docs/PLAN.md and root PLAN.md exist" in e for e in errors), errors)
 
     def test_trigger_and_paths_parity_mismatches(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -361,6 +381,7 @@ class CheckRulesTests(unittest.TestCase):
             "`/src/**`",
             "src/**",
             "`src/**`, `src/**`",
+            "`src/[z-a].zig`",
         ]
         for raw in bad_raws:
             _, errs = check_rules.parse_path_patterns(raw, "test")

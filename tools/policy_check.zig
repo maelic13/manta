@@ -82,9 +82,7 @@ const required_paths = [_][]const u8{
 const allowed_reference_files = [_][]const u8{
     "README.md",
     "AGENTS.md",
-    "PLAN.md",
     "GUIDE.md",
-    "EXPERIMENTS.md",
     "docs/PLAN.md",
     "docs/EXPERIMENTS.md",
     "docs/PROCESS.md",
@@ -167,7 +165,7 @@ const Checker = struct {
     }
 
     fn checkPlanGuideSync(self: *Checker) !void {
-        const plan = self.read("docs/PLAN.md") catch try self.read("PLAN.md");
+        const plan = try self.read("docs/PLAN.md");
         defer self.allocator.free(plan);
         const guide = try self.read("GUIDE.md");
         defer self.allocator.free(guide);

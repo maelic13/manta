@@ -5,7 +5,7 @@
       The tag names the version both sources declare (`build_support/version.zig`
       and `build.zig.zon`); CHANGELOG.md has a dated, non-empty
       `## [X.Y.Z] - YYYY-MM-DD` section opening with a summary and a
-      `### Highlights` list; README.md and PLAN.md agree on the declared
+      `### Highlights` list; README.md and docs/PLAN.md agree on the declared
       `bench 6` fingerprint; HEAD is on the release line (see `line`).
       With --notes, the release page's text is written there: the unwrapped
       summary, the unwrapped highlights, and a link to the full CHANGELOG at
@@ -16,7 +16,7 @@
       patch cut on a branch from the release while REF holds later work.
   fingerprint
       Prints the declared `bench 6` node count after checking that README.md
-      and PLAN.md agree on it.
+      and docs/PLAN.md agree on it.
   version
       Prints the declared package version after checking that
       `build_support/version.zig` and `build.zig.zon` agree.

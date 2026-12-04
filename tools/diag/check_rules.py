@@ -46,14 +46,12 @@ FORBIDDEN_ROOT_PATHS = (
     "GEMINI.md",
     "AGENTS.override.md",
     ".claude",
-    ".agents/AGENTS.md",
-    ".agents/GEMINI.md",
-    ".agents/rules",
+    ".agents",
     ".agent/rules",
 )
 FORBIDDEN_DIR_PREFIXES = (
     ".claude/",
-    ".agents/rules/",
+    ".agents/",
     ".agent/rules/",
 )
 FORBIDDEN_NESTED_NAMES = {
@@ -252,6 +250,16 @@ def parse_path_patterns(paths_raw: str, owner: str) -> tuple[list[str], list[str
             errors.append(f"{owner}: '..' is forbidden in pattern: {pat!r}")
         if not _has_balanced_brackets(pat):
             errors.append(f"{owner}: unbalanced '[' bracket in pattern: {pat!r}")
+        else:
+            for seg in pat.rstrip("/").split("/"):
+                if seg and seg != "**":
+                    try:
+                        _compile_segment(seg)
+                    except re.error as exc:
+                        errors.append(
+                            f"{owner}: invalid character class in pattern {pat!r}: {exc}"
+                        )
+                        break
         if pat in seen:
             errors.append(f"{owner}: duplicate pattern in Paths list: {pat!r}")
             continue
@@ -406,6 +414,10 @@ def _check_plan_orientation(root: pathlib.Path) -> list[str]:
     """Ensure active PLAN register fits within ORIENTATION_BUDGET if present."""
     docs_plan = root / "docs" / "PLAN.md"
     root_plan = root / "PLAN.md"
+    if docs_plan.is_file() and root_plan.is_file():
+        return [
+            "both docs/PLAN.md and root PLAN.md exist; remove legacy root PLAN.md"
+        ]
     if docs_plan.is_file():
         plan_path = docs_plan
         label = "docs/PLAN.md"
@@ -596,8 +608,8 @@ def _run_git_z(root: pathlib.Path, *args: str) -> list[str]:
 
 def git_changed_paths(root: pathlib.Path, base: str = "master") -> list[str]:
     """Collect union of committed branch changes, working-tree changes, and untracked files."""
-    committed = _run_git_z(root, "diff", "--name-only", "-z", f"{base}...HEAD")
-    worktree = _run_git_z(root, "diff", "--name-only", "-z", "HEAD")
+    committed = _run_git_z(root, "diff", "--no-renames", "--name-only", "-z", f"{base}...HEAD")
+    worktree = _run_git_z(root, "diff", "--no-renames", "--name-only", "-z", "HEAD")
     untracked = _run_git_z(root, "ls-files", "-o", "--exclude-standard", "-z")
     return sorted(set(committed + worktree + untracked))
 
