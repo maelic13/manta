@@ -12,7 +12,15 @@ pub fn build(b: *std.Build) void {
         "tier",
         "Select CPU tier: auto (host best portable), base, sse42, avx2, pext, avx512, native, arm64",
     ) orelse "auto";
-    const pgo = b.option(bool, "pgo", "Use the measured PGO pipeline when available") orelse false;
+    const pgo = b.option(bool, "pgo", "Build with bitcode-driven LLVM PGO (requires ReleaseFast + clang/llvm-profdata)") orelse false;
+    const pgo_depth = b.option(u16, "pgo-depth", "Bench depth for PGO training (default: 13)") orelse 13;
+    const pgo_profile = b.option([]const u8, "pgo-profile", "Optional pre-merged .profdata to reuse when -Dpgo=true") orelse "";
+    const pgo_profile_out = b.option([]const u8, "pgo-profile-out", "Optional path to save merged .profdata when -Dpgo=true") orelse "";
+    const python_exe = b.option(
+        []const u8,
+        "python",
+        "Python interpreter for -Dpgo driver",
+    ) orelse if (b.graph.host.result.os.tag == .windows) "python" else "python3";
     const tune = b.option(
         bool,
         "tune",
@@ -35,6 +43,9 @@ pub fn build(b: *std.Build) void {
         "optimize",
         "Prioritize performance, safety, or binary size (default: ReleaseFast)",
     ) orelse .fast;
+    if (configuration.pgo and optimize != .fast) {
+        buildFatal("-Dpgo requires -Doptimize=ReleaseFast", .{});
+    }
     const version = b.option([]const u8, "version", "Set the Manta version") orelse project_version.current;
     _ = std.SemanticVersion.parse(version) catch
         buildFatal("Manta versions must use MAJOR.MINOR.PATCH semantic version syntax; found '{s}'", .{version});
@@ -85,6 +96,7 @@ pub fn build(b: *std.Build) void {
 
     const executable = b.addExecutable(.{
         .name = "manta",
+        .use_llvm = true,
         .root_module = b.createModule(.{
             .root_source_file = b.path("src/main.zig"),
             .target = target,
@@ -96,9 +108,34 @@ pub fn build(b: *std.Build) void {
             },
         }),
     });
-    b.installArtifact(executable);
+
+    // ReleaseFast binaries use unoptimized whole-program Zig LLVM bitcode
+    // (`--verbose-llvm-bc`) compiled with `-mllvm -align-all-functions=6`
+    // (64-byte function alignment) via `zig cc` (plain) or `clang` (`-Dpgo=true`).
+    // Non-ReleaseFast builds install `executable` directly for fast iteration.
+    const bin_name = if (target.result.os.tag == .windows) "manta.exe" else "manta";
+    const final_bin: std.Build.LazyPath = if (optimize == .fast)
+        buildAlignedReleaseFast(
+            b,
+            target.result,
+            configuration,
+            omit_frame_pointer orelse false,
+            build_options,
+            search_build_options,
+            tier_options,
+            bin_name,
+            pgo_depth,
+            pgo_profile,
+            pgo_profile_out,
+            python_exe,
+        )
+    else
+        executable.getEmittedBin();
+
+    const install_bin = b.addInstallBinFile(final_bin, bin_name);
+    b.getInstallStep().dependOn(&install_bin.step);
     const install_dist = b.addInstallFile(
-        executable.getEmittedBin(),
+        final_bin,
         b.fmt("dist/{s}", .{artifact_name}),
     );
     b.getInstallStep().dependOn(&install_dist.step);
@@ -106,7 +143,8 @@ pub fn build(b: *std.Build) void {
     const dist_step = b.step("dist", "Build the canonically named Manta artifact");
     dist_step.dependOn(&install_dist.step);
 
-    const run_command = b.addRunArtifact(executable);
+    const run_command = std.Build.Step.Run.create(b, "run manta");
+    run_command.addFileArg(final_bin);
     run_command.step.dependOn(b.getInstallStep());
     run_command.addPassthruArgs();
 
@@ -654,6 +692,154 @@ pub fn build(b: *std.Build) void {
     generate_kpk_step.dependOn(&run_kpk_generator.step);
 }
 
+fn buildAlignedReleaseFast(
+    b: *std.Build,
+    target: std.Target,
+    configuration: artifact.Configuration,
+    omit_frame_pointer: bool,
+    build_options: *std.Build.Step.Options,
+    search_build_options: *std.Build.Step.Options,
+    tier_options: *std.Build.Step.Options,
+    bin_name: []const u8,
+    pgo_depth: u16,
+    pgo_profile: []const u8,
+    pgo_profile_out: []const u8,
+    python_exe: []const u8,
+) std.Build.LazyPath {
+    const zig_cpu = artifact.zigCpuName(configuration.tier);
+    const mcpu_arg = b.fmt("-mcpu={s}", .{zig_cpu});
+
+    // Emit unoptimized whole-program Zig LLVM IR (`--verbose-llvm-bc`) rather
+    // than post-opt `-femit-llvm-bc`: re-running `-O3` over already-optimized
+    // bitcode can miscompile stdlib formatting, while unoptimized single-ZCU
+    // bitcode lets LLVM run one clean whole-program `-O3` (+ PGO) pass with
+    // 64-byte function alignment.
+    const emit_bc = b.addSystemCommand(&.{
+        b.graph.zig_exe,
+        "build-obj",
+        "-OReleaseFast",
+        "-fllvm",
+        "-fno-emit-bin",
+        "-lc",
+        mcpu_arg,
+    });
+    if (omit_frame_pointer) emit_bc.addArg("-fomit-frame-pointer");
+    emit_bc.addArgs(&.{
+        "-I",
+        "third_party/fathom",
+        "--dep",
+        "manta",
+        "--dep",
+        "build_options",
+        "-Mroot=src/main.zig",
+        "--dep",
+        "search_build_options",
+        "--dep",
+        "tier_options",
+        "-Mmanta=src/manta.zig",
+    });
+    emit_bc.addPrefixedFileArg("-Mbuild_options=", build_options.getOutput());
+    emit_bc.addPrefixedFileArg("-Msearch_build_options=", search_build_options.getOutput());
+    emit_bc.addPrefixedFileArg("-Mtier_options=", tier_options.getOutput());
+    const manta_bc = emit_bc.addPrefixedOutputFileArg("--verbose-llvm-bc=", "manta_raw.bc");
+    emit_bc.setCwd(b.path("."));
+    emit_bc.has_side_effects = true;
+
+    if (configuration.pgo) {
+        const pgo_cmd = b.addSystemCommand(&.{ python_exe, "tools/pgo_driver.py" });
+        pgo_cmd.addArgs(&.{ "--zig", b.graph.zig_exe });
+        pgo_cmd.addArg("--bc");
+        pgo_cmd.addFileArg(manta_bc);
+        pgo_cmd.addArgs(&.{
+            "--tbprobe",
+            "third_party/fathom/tbprobe.c",
+            "--syzygy-abi",
+            "src/engine/syzygy_abi.c",
+            "--fathom-inc",
+            "third_party/fathom",
+            "--tier",
+            configuration.tier.tag(),
+            "--arch",
+            @tagName(target.cpu.arch),
+            "--os",
+            @tagName(target.os.tag),
+            "--train-depth",
+            b.fmt("{d}", .{pgo_depth}),
+        });
+        if (pgo_profile.len != 0) {
+            pgo_cmd.addArgs(&.{ "--profile-in", pgo_profile });
+        }
+        if (pgo_profile_out.len != 0) {
+            pgo_cmd.addArgs(&.{ "--profile-out", pgo_profile_out });
+        }
+        pgo_cmd.addArg("--output");
+        const pgo_bin = pgo_cmd.addOutputFileArg(bin_name);
+        pgo_cmd.setCwd(b.path("."));
+        return pgo_bin;
+    }
+
+    const compile_manta = b.addSystemCommand(&.{
+        b.graph.zig_exe,
+        "cc",
+        "-O3",
+        mcpu_arg,
+    });
+    if (omit_frame_pointer) compile_manta.addArg("-fomit-frame-pointer");
+    compile_manta.addArgs(&.{
+        "-mllvm",
+        "-align-all-functions=6",
+        "-Wno-override-module",
+        "-c",
+    });
+    compile_manta.addFileArg(manta_bc);
+    compile_manta.addArg("-o");
+    const manta_obj = compile_manta.addOutputFileArg("manta.o");
+
+    const compile_tbprobe = b.addSystemCommand(&.{
+        b.graph.zig_exe,
+        "cc",
+        "-O3",
+        "-std=c11",
+        mcpu_arg,
+        "-mllvm",
+        "-align-all-functions=6",
+        "-I",
+        "third_party/fathom",
+        "-c",
+        "third_party/fathom/tbprobe.c",
+        "-o",
+    });
+    const tbprobe_obj = compile_tbprobe.addOutputFileArg("tbprobe.o");
+    compile_tbprobe.setCwd(b.path("."));
+
+    const compile_syzygy = b.addSystemCommand(&.{
+        b.graph.zig_exe,
+        "cc",
+        "-O3",
+        "-std=c11",
+        mcpu_arg,
+        "-mllvm",
+        "-align-all-functions=6",
+        "-I",
+        "third_party/fathom",
+        "-c",
+        "src/engine/syzygy_abi.c",
+        "-o",
+    });
+    const syzygy_obj = compile_syzygy.addOutputFileArg("syzygy_abi.o");
+    compile_syzygy.setCwd(b.path("."));
+
+    const link_cmd = b.addSystemCommand(&.{ b.graph.zig_exe, "cc", mcpu_arg });
+    link_cmd.addFileArg(manta_obj);
+    link_cmd.addFileArg(tbprobe_obj);
+    link_cmd.addFileArg(syzygy_obj);
+    if (target.os.tag == .linux) {
+        link_cmd.addArgs(&.{ "-lpthread", "-lm" });
+    }
+    link_cmd.addArg("-o");
+    return link_cmd.addOutputFileArg(bin_name);
+}
+
 fn buildConfigurationError(_: *std.Build, err: artifact.ResolveError, tier: []const u8) noreturn {
     switch (err) {
         error.UnknownTier => buildFatal(
@@ -662,10 +848,6 @@ fn buildConfigurationError(_: *std.Build, err: artifact.ResolveError, tier: []co
         ),
         error.UnsupportedArchitecture => buildFatal("Manta currently supports only x86-64 and ARM64", .{}),
         error.TierTargetMismatch => buildFatal("tier '{s}' does not match this host architecture", .{tier}),
-        error.PgoNotAvailable => buildFatal(
-            "-Dpgo is not available until the measured PGO pipeline is implemented",
-            .{},
-        ),
     }
 }
 

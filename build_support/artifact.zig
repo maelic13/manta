@@ -59,7 +59,6 @@ pub const ResolveError = error{
     UnknownTier,
     UnsupportedArchitecture,
     TierTargetMismatch,
-    PgoNotAvailable,
 };
 
 /// AMD Family 15h (Bulldozer/Excavator: `bdver*`) and Family 17h (Zen 1 / Zen 2:
@@ -118,7 +117,6 @@ pub fn detectBestPortableTier(host_cpu: std.Target.Cpu) error{UnsupportedArchite
 /// creation. Default (`auto`) selects the host's best portable tier rather than
 /// `-mcpu=native`.
 pub fn resolve(request: Request, host_cpu: std.Target.Cpu) ResolveError!Configuration {
-    if (request.pgo) return error.PgoNotAvailable;
     if (host_cpu.arch != .x86_64 and host_cpu.arch != .aarch64) {
         return error.UnsupportedArchitecture;
     }
@@ -147,7 +145,20 @@ pub fn resolve(request: Request, host_cpu: std.Target.Cpu) ResolveError!Configur
     return .{
         .tier = tier,
         .use_pext = use_pext,
-        .pgo = false,
+        .pgo = request.pgo,
+    };
+}
+
+/// CPU name accepted by `zig build-obj -mcpu=...` and `zig cc -mcpu=...`.
+pub fn zigCpuName(tier: Tier) []const u8 {
+    return switch (tier) {
+        .base => "x86_64",
+        .sse42 => "x86_64_v2",
+        .avx2, .pext => "x86_64_v3",
+        .avx512 => "x86_64_v4",
+        .arm64 => "baseline",
+        .native => "native",
+        .auto => unreachable,
     };
 }
 
@@ -383,7 +394,13 @@ test "build policy rejects 32-bit architectures, unknown tiers, and cross-arch t
     try std.testing.expectError(error.TierTargetMismatch, resolve(.{ .tier = "pext" }, host_arm));
     try std.testing.expectError(error.TierTargetMismatch, resolve(.{ .tier = "avx2" }, host_arm));
     try std.testing.expectError(error.UnknownTier, resolve(.{ .tier = "fastest" }, host_x64));
-    try std.testing.expectError(error.PgoNotAvailable, resolve(.{ .pgo = true }, host_x64));
+
+    const pgo_cfg = try resolve(.{ .tier = "pext", .pgo = true }, host_x64);
+    try std.testing.expectEqual(Tier.pext, pgo_cfg.tier);
+    try std.testing.expect(pgo_cfg.use_pext);
+    try std.testing.expect(pgo_cfg.pgo);
+    try std.testing.expectEqualStrings("x86_64_v3", zigCpuName(pgo_cfg.tier));
+    try std.testing.expectEqualStrings("baseline", zigCpuName(.arm64));
 }
 
 test "artifact names encode tier, platform, and non-default optimization" {
