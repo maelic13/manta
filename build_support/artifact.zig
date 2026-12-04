@@ -7,6 +7,7 @@ pub const Tier = enum {
     avx2,
     pext,
     avx512,
+    universal,
     native,
     arm64,
 
@@ -17,6 +18,7 @@ pub const Tier = enum {
         if (std.mem.eql(u8, text, "avx2")) return .avx2;
         if (std.mem.eql(u8, text, "pext")) return .pext;
         if (std.mem.eql(u8, text, "avx512")) return .avx512;
+        if (std.mem.eql(u8, text, "universal")) return .universal;
         if (std.mem.eql(u8, text, "native")) return .native;
         if (std.mem.eql(u8, text, "arm64")) return .arm64;
         return error.UnknownTier;
@@ -30,16 +32,17 @@ pub const Tier = enum {
             .avx2 => "avx2",
             .pext => "pext",
             .avx512 => "avx512",
+            .universal => "universal",
             .native => "native",
             .arm64 => "arm64",
         };
     }
 
-    /// True for concrete x86-64 portable tiers (excluding `auto` and `native`).
+    /// True for concrete x86-64 portable tiers (excluding `auto`, `universal`, and `native`).
     pub fn isX86Portable(self: Tier) bool {
         return switch (self) {
             .base, .sse42, .avx2, .pext, .avx512 => true,
-            .auto, .native, .arm64 => false,
+            .auto, .universal, .native, .arm64 => false,
         };
     }
 };
@@ -124,7 +127,7 @@ pub fn resolve(request: Request, host_cpu: std.Target.Cpu) ResolveError!Configur
     const requested = Tier.parse(request.tier) catch return error.UnknownTier;
     const tier: Tier = switch (requested) {
         .auto => try detectBestPortableTier(host_cpu),
-        .base, .sse42, .avx2, .pext, .avx512 => if (host_cpu.arch == .x86_64)
+        .base, .sse42, .avx2, .pext, .avx512, .universal => if (host_cpu.arch == .x86_64)
             requested
         else
             return error.TierTargetMismatch,
@@ -137,7 +140,7 @@ pub fn resolve(request: Request, host_cpu: std.Target.Cpu) ResolveError!Configur
 
     const use_pext = switch (tier) {
         .pext, .avx512 => true,
-        .base, .sse42, .avx2, .arm64 => false,
+        .base, .sse42, .avx2, .universal, .arm64 => false,
         .native => hostHasFastPext(host_cpu),
         .auto => unreachable,
     };
@@ -152,7 +155,7 @@ pub fn resolve(request: Request, host_cpu: std.Target.Cpu) ResolveError!Configur
 /// CPU name accepted by `zig build-obj -mcpu=...` and `zig cc -mcpu=...`.
 pub fn zigCpuName(tier: Tier) []const u8 {
     return switch (tier) {
-        .base => "x86_64",
+        .base, .universal => "x86_64",
         .sse42 => "x86_64_v2",
         .avx2, .pext => "x86_64_v3",
         .avx512 => "x86_64_v4",
@@ -167,7 +170,7 @@ pub fn zigCpuName(tier: Tier) []const u8 {
 /// host's microarchitecture. Only explicit `-Dtier=native` uses `.native`.
 pub fn targetQuery(tier: Tier, arch: std.Target.Cpu.Arch) std.Target.Query {
     return switch (tier) {
-        .base => .{ .cpu_model = .{ .explicit = &std.Target.x86.cpu.x86_64 } },
+        .base, .universal => .{ .cpu_model = .{ .explicit = &std.Target.x86.cpu.x86_64 } },
         .sse42 => .{ .cpu_model = .{ .explicit = &std.Target.x86.cpu.x86_64_v2 } },
         .avx2, .pext => .{ .cpu_model = .{ .explicit = &std.Target.x86.cpu.x86_64_v3 } },
         .avx512 => .{ .cpu_model = .{ .explicit = &std.Target.x86.cpu.x86_64_v4 } },
@@ -254,6 +257,7 @@ pub fn artifactName(
             .avx2 => "x86-64-avx2",
             .pext => "x86-64-pext",
             .avx512 => "x86-64-avx512",
+            .universal => "x86-64-universal",
             .native => "x86-64-native",
             .auto, .arm64 => return error.UnsupportedArchitecture,
         },
@@ -450,7 +454,14 @@ test "build policy rejects 32-bit architectures, unknown tiers, and cross-arch t
     try std.testing.expectError(error.TierTargetMismatch, resolve(.{ .tier = "arm64" }, host_x64));
     try std.testing.expectError(error.TierTargetMismatch, resolve(.{ .tier = "pext" }, host_arm));
     try std.testing.expectError(error.TierTargetMismatch, resolve(.{ .tier = "avx2" }, host_arm));
+    try std.testing.expectError(error.TierTargetMismatch, resolve(.{ .tier = "universal" }, host_arm));
     try std.testing.expectError(error.UnknownTier, resolve(.{ .tier = "fastest" }, host_x64));
+
+    const univ_cfg = try resolve(.{ .tier = "universal", .pgo = true }, host_x64);
+    try std.testing.expectEqual(Tier.universal, univ_cfg.tier);
+    try std.testing.expect(!univ_cfg.use_pext);
+    try std.testing.expect(univ_cfg.pgo);
+    try std.testing.expectEqualStrings("x86_64", zigCpuName(.universal));
 
     const pgo_cfg = try resolve(.{ .tier = "pext", .pgo = true }, host_x64);
     try std.testing.expectEqual(Tier.pext, pgo_cfg.tier);
@@ -482,6 +493,17 @@ test "artifact names encode tier, platform, and non-default optimization" {
     );
     defer std.testing.allocator.free(pext_pgo);
     try std.testing.expectEqualStrings("manta-v1.3.0-dev-windows-x86-64-pext-pgo.exe", pext_pgo);
+
+    const univ_pgo = try artifactName(
+        std.testing.allocator,
+        "1.3.0",
+        .linux,
+        .x86_64,
+        .{ .tier = .universal, .use_pext = false, .pgo = true },
+        .fast,
+    );
+    defer std.testing.allocator.free(univ_pgo);
+    try std.testing.expectEqualStrings("manta-v1.3.0-linux-x86-64-universal-pgo", univ_pgo);
 
     const arm_safe = try artifactName(
         std.testing.allocator,

@@ -10,7 +10,7 @@ pub fn build(b: *std.Build) void {
     const tier = b.option(
         []const u8,
         "tier",
-        "Select CPU tier: auto (host best portable), base, sse42, avx2, pext, avx512, native, arm64",
+        "Select CPU tier: auto (host best portable), base, sse42, avx2, pext, avx512, universal, native, arm64",
     ) orelse "auto";
     const pgo = b.option(bool, "pgo", "Build with bitcode-driven LLVM PGO (requires ReleaseFast + clang/llvm-profdata)") orelse false;
     const pgo_depth = b.option(u16, "pgo-depth", "Bench depth for PGO training (default: 13)") orelse 13;
@@ -59,6 +59,17 @@ pub fn build(b: *std.Build) void {
     ) orelse .fast;
     if (configuration.pgo and optimize != .fast) {
         buildFatal("-Dpgo requires -Doptimize=ReleaseFast", .{});
+    }
+    if (configuration.tier == .universal) {
+        if (optimize != .fast) {
+            buildFatal("-Dtier=universal requires -Doptimize=ReleaseFast", .{});
+        }
+        if (host_os != .windows and host_os != .linux) {
+            buildFatal("-Dtier=universal is supported on x86-64 Windows and Linux only", .{});
+        }
+        if (pgo_profile.len != 0 or pgo_profile_out.len != 0) {
+            buildFatal("-Dpgo-profile and -Dpgo-profile-out are single-tier options; omit them with -Dtier=universal", .{});
+        }
     }
     const version = b.option([]const u8, "version", "Set the Manta version") orelse project_version.current;
     _ = std.SemanticVersion.parse(version) catch
@@ -128,7 +139,21 @@ pub fn build(b: *std.Build) void {
     // (64-byte function alignment) via `zig cc` (plain) or `clang` (`-Dpgo=true`).
     // Non-ReleaseFast builds install `executable` directly for fast iteration.
     const bin_name = if (target.result.os.tag == .windows) "manta.exe" else "manta";
-    const final_bin: std.Build.LazyPath = if (optimize == .fast)
+    const final_bin: std.Build.LazyPath = if (optimize == .fast and configuration.tier == .universal)
+        buildUniversalReleaseFast(
+            b,
+            target.result,
+            configuration,
+            static_crt,
+            uci_version,
+            optimize,
+            tune,
+            search_build_options,
+            bin_name,
+            pgo_depth,
+            python_exe,
+        )
+    else if (optimize == .fast)
         buildAlignedReleaseFast(
             b,
             target.result,
@@ -336,6 +361,16 @@ pub fn build(b: *std.Build) void {
         }),
     });
     const run_artifact_tests = b.addRunArtifact(artifact_tests);
+
+    const dispatch_tests = b.addTest(.{
+        .name = "universal-dispatch-tests",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("universal/dispatch.zig"),
+            .target = target,
+            .optimize = optimize,
+        }),
+    });
+    const run_dispatch_tests = b.addRunArtifact(dispatch_tests);
 
     const manta_host = b.createModule(.{
         .root_source_file = b.path("src/manta.zig"),
@@ -574,6 +609,7 @@ pub fn build(b: *std.Build) void {
     test_fast_step.dependOn(&run_version_tests.step);
     test_fast_step.dependOn(&run_project_version_tests.step);
     test_fast_step.dependOn(&run_artifact_tests.step);
+    test_fast_step.dependOn(&run_dispatch_tests.step);
 
     const check_step = b.step("check", "Compile Manta and all test roots");
     check_step.dependOn(&executable.step);
@@ -587,6 +623,7 @@ pub fn build(b: *std.Build) void {
     check_step.dependOn(&version_tests.step);
     check_step.dependOn(&project_version_tests.step);
     check_step.dependOn(&artifact_tests.step);
+    check_step.dependOn(&dispatch_tests.step);
     check_step.dependOn(&differential_perft.step);
     check_step.dependOn(&differential_tests.step);
     check_step.dependOn(&board_bench.step);
@@ -618,6 +655,7 @@ pub fn build(b: *std.Build) void {
         version_tests,
         project_version_tests,
         artifact_tests,
+        dispatch_tests,
         differential_tests,
         board_bench_tests,
         eval_bench_tests,
@@ -705,6 +743,107 @@ pub fn build(b: *std.Build) void {
         "Regenerate the checked exact KPK win/draw bitbase",
     );
     generate_kpk_step.dependOn(&run_kpk_generator.step);
+}
+
+fn buildUniversalReleaseFast(
+    b: *std.Build,
+    target: std.Target,
+    configuration: artifact.Configuration,
+    static_crt: bool,
+    uci_version: []const u8,
+    optimize: std.lang.Optimize,
+    tune: bool,
+    search_build_options: *std.Build.Step.Options,
+    bin_name: []const u8,
+    pgo_depth: u16,
+    python_exe: []const u8,
+) std.Build.LazyPath {
+    const zig_target = artifact.zigTargetTriple(target.cpu.arch, target.os.tag, static_crt);
+    const universal_tiers = [_]artifact.Tier{ .base, .sse42, .avx2, .pext };
+
+    const driver = b.addSystemCommand(&.{ python_exe, "tools/universal_driver.py" });
+    driver.addArgs(&.{
+        "--zig",
+        b.graph.zig_exe,
+        "--dispatch",
+        "universal/dispatch.zig",
+        "--tbprobe",
+        "third_party/fathom/tbprobe.c",
+        "--syzygy-abi",
+        "src/engine/syzygy_abi.c",
+        "--fathom-inc",
+        "third_party/fathom",
+        "--os",
+        @tagName(target.os.tag),
+        "--train-depth",
+        b.fmt("{d}", .{pgo_depth}),
+    });
+    if (zig_target) |triple| driver.addArgs(&.{ "--zig-target", triple });
+    if (static_crt) driver.addArg("--static");
+    if (configuration.pgo) driver.addArg("--pgo");
+
+    for (universal_tiers) |sub_tier| {
+        const sub_cfg = artifact.Configuration{
+            .tier = sub_tier,
+            .use_pext = sub_tier == .pext,
+            .pgo = configuration.pgo,
+        };
+        const sub_build_info = artifact.buildInfo(b.allocator, sub_cfg, optimize, tune) catch |err|
+            buildFatal("cannot format tier build info: {s}", .{@errorName(err)});
+        const sub_build_options = b.addOptions();
+        sub_build_options.addOption([]const u8, "version", uci_version);
+        sub_build_options.addOption([]const u8, "build_info", sub_build_info);
+        sub_build_options.addOption(bool, "transcript_hooks", false);
+
+        const sub_tier_options = b.addOptions();
+        sub_tier_options.addOption(bool, "use_pext", sub_cfg.use_pext);
+
+        const zig_cpu = artifact.zigCpuName(sub_tier);
+        const mcpu_arg = b.fmt("-mcpu={s}", .{zig_cpu});
+        const emit_bc = b.addSystemCommand(&.{
+            b.graph.zig_exe,
+            "build-obj",
+            "-OReleaseFast",
+            "-fllvm",
+            "-fno-emit-bin",
+            "-lc",
+            "-fstrip",
+            mcpu_arg,
+            "-fomit-frame-pointer",
+        });
+        if (zig_target) |triple| emit_bc.addArgs(&.{ "-target", triple });
+        emit_bc.addArgs(&.{
+            "-I",
+            "third_party/fathom",
+            "--dep",
+            "manta",
+            "--dep",
+            "build_options",
+            "-Mroot=src/main.zig",
+            "--dep",
+            "search_build_options",
+            "--dep",
+            "tier_options",
+            "-Mmanta=src/manta.zig",
+        });
+        emit_bc.addPrefixedFileArg("-Mbuild_options=", sub_build_options.getOutput());
+        emit_bc.addPrefixedFileArg("-Msearch_build_options=", search_build_options.getOutput());
+        emit_bc.addPrefixedFileArg("-Mtier_options=", sub_tier_options.getOutput());
+        const bc_file = emit_bc.addPrefixedOutputFileArg(
+            "--verbose-llvm-bc=",
+            b.fmt("manta_{s}_raw.bc", .{sub_tier.tag()}),
+        );
+        emit_bc.setCwd(b.path("."));
+        emit_bc.has_side_effects = true;
+
+        driver.addArg("--tier-bc");
+        driver.addPrefixedFileArg(b.fmt("{s}=", .{sub_tier.tag()}), bc_file);
+    }
+
+    driver.addArg("--output");
+    const out_bin = driver.addOutputFileArg(bin_name);
+    driver.setCwd(b.path("."));
+    return out_bin;
 }
 
 fn buildAlignedReleaseFast(
@@ -872,7 +1011,7 @@ fn buildAlignedReleaseFast(
 fn buildConfigurationError(_: *std.Build, err: artifact.ResolveError, tier: []const u8) noreturn {
     switch (err) {
         error.UnknownTier => buildFatal(
-            "unknown tier '{s}'; use auto, base, sse42, avx2, pext, avx512, native or arm64",
+            "unknown tier '{s}'; use auto, base, sse42, avx2, pext, avx512, universal, native or arm64",
             .{tier},
         ),
         error.UnsupportedArchitecture => buildFatal("Manta currently supports only x86-64 and ARM64", .{}),
