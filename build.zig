@@ -767,6 +767,8 @@ fn buildUniversalReleaseFast(
         b.graph.zig_exe,
         "--dispatch",
         "universal/dispatch.zig",
+        "--tier-memops",
+        "universal/tier_memops.c",
         "--tbprobe",
         "third_party/fathom/tbprobe.c",
         "--syzygy-abi",
