@@ -149,8 +149,7 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 
 | Leaf | Workflow state | Class | Current decision |
 |---|---|---|---|
-| A.3.1 | RESEARCH | I2 | Build 4-tier universal x86-64 binary with symbol isolation, single baseline Fathom, and `universal/dispatch.zig` (slow-PEXT AMD guard + `MANTA_ISA`). |
-| A.3.2 | RESEARCH | V | Add `verify_isa.py`, Intel SDE CI tier-selection tests, and pooled-NPS parity gate vs single-tier `pext`. |
+| A.3.2 | IMPLEMENTED | V | Extended `verify_isa.py`, added `check_universal.py` + CI SDE `select` job, and staged PGO binaries; awaiting idle-PC pooled-NPS parity gate vs single-tier `pext`. |
 | A.4.1 | RESEARCH | I1 | Adopt pinned `colosseum-cli` `0.5.0` via portable Python (`tools/colosseum.py` (planned) + TOML profiles; re-pin `0.6.0` on demand once released) with shared `harness_common.py` guards and fastchess/weather-factory backup (verified on Windows x64 first). |
 | A.4.2 | RESEARCH | I1 | Implement Rule 7c single-run SPSA pipeline, `spsa_read.py` (migrate to `colosseum-cli spsa read --json` on demand once `0.6.0` ships), `spsa_theta_audit.py`, and curvature sweep runner in portable Python. |
 | A.4.3 | RESEARCH | I1 | Implement two-step NPS reads (`bench 13` + 200-position game cohort; check PGO determinism first, migrate to `colosseum-cli nps` + `host-load` on demand once `0.6.0`+ ships) and user-mode inline-attributing profiler in Python. |
@@ -238,10 +237,15 @@ infrastructure, measurement harnesses, fast board/movegen/SEE foundation, and
       static CRT/`minos`, `release_smoke`, `collect`, `publish`, `release-ok`).
 - **A.3 Universal x86-64 binary — `I2`.**
   Ship one fast x86-64 release binary per OS carrying all four PGO tiers.
-    - **A.3.1 Multi-tier Zig universal build, symbol isolation, and baseline `universal/dispatch.zig` — `I2`.**
-      Build 64-byte-aligned tier objects, rename symbols post-PGO, link once
-      with baseline Fathom and CPUID/XGETBV dispatcher (AMD `0x15`/`0x17`
-      slow-PEXT guard and `MANTA_ISA` override).
+    - **A.3.1 Multi-tier Zig universal build, symbol isolation, and baseline `universal/dispatch.zig` — `I2`, CLOSED 2026-12-04.**
+      Implemented baseline x86-64 CPUID/XGETBV dispatcher
+      (`universal/dispatch.zig` with AMD `0x15`/`0x17` slow-PEXT guard,
+      `MANTA_ISA` override/refusal, and `c_envp` forwarding), post-PGO
+      assembly isolation (`tools/universal_driver.py` redirecting tier code
+      into 64-byte-aligned `.mt_base`/`.mt_sse4`/`.mt_avx2`/`.mt_pext`
+      sections, renaming `main` to `manta_<tier>_main`, rejecting unexpected
+      globals/initializers/Fathom definitions), and `-Dtier=universal`
+      (`[-Dpgo=true]`, `[-Dstatic=true]`) in `build.zig` and `artifact.zig`.
     - **A.3.2 ISA contract verification, Intel SDE selection test in CI, and pooled-NPS parity gate — `V`.**
       Verify per-tier ISA isolation via `verify_isa.py`, emulate Pentium 4
       through Alder Lake in CI `select` job, and match single-tier `pext` NPS.

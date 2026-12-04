@@ -1,7 +1,7 @@
 # Manta development guide
 
 <!-- board: generated from docs/PLAN.md by `python tools/diag/guide_board.py`; edit docs/PLAN.md, never this block -->
-**Now: A.3.1** (`I2`): Multi-tier Zig universal build, symbol isolation, and baseline `universal/dispatch.zig`.
+**Now: A.3.2** (`V`): ISA contract verification, Intel SDE selection test in CI, and pooled-NPS parity gate.
 
 ## Phase A — Process, repository, build/tiers, instruments, board rework, and baselines
 
@@ -15,8 +15,8 @@
     - [x] **A.2.3** LLVM LTO, pure-Zig PGO investigation, 64-byte alignment, and `code_compare.py` — CLOSED 2026-12-04
     - [x] **A.2.4** Upgrade CI and tag-driven release workflow (5 platforms, `ci-ok`, `release-ok`, `documents`, `verify_isa`, unpack-verify) — CLOSED 2026-12-04
 - [ ] **A.3** Universal x86-64 binary — **I2**
-    - [ ] **A.3.1** Multi-tier Zig universal build, symbol isolation, and baseline `universal/dispatch.zig` — **RESEARCH / I2**
-    - [ ] **A.3.2** ISA contract verification, Intel SDE selection test in CI, and pooled-NPS parity gate — **RESEARCH / V**
+    - [x] **A.3.1** Multi-tier Zig universal build, symbol isolation, and baseline `universal/dispatch.zig` — CLOSED 2026-12-04
+    - [ ] **A.3.2** ISA contract verification, Intel SDE selection test in CI, and pooled-NPS parity gate — **IMPLEMENTED / V**
 - [ ] **A.4** Measurement harnesses, SPSA, NPS pools, profiler, and diagnostic instruments — **I1**
     - [ ] **A.4.1** Adopt pinned Colosseum CLI (`0.5.0`) in Python (`colosseum.py`) with shared guards and fastchess/weather-factory backup — **RESEARCH / I1**
     - [ ] **A.4.2** Rule 7c single-run SPSA pipeline and gradient-z checkpoint reader — **RESEARCH / I1**

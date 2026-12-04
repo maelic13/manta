@@ -37,15 +37,12 @@ changelog. Pick the one that matches your computer:
 On Windows, *Settings → System → About → System type* tells you whether you
 have an x64-based or an ARM-based processor.
 
-The Intel and AMD downloads need a processor from 2008 or later: Intel Core i3,
-i5 or i7 and newer, or AMD from the 2011 FX series onward (the `x86-64-v2`
-level). Every PC that runs current Windows 11 qualifies. On an older processor,
-such as a Core 2 or a Phenom II, the download stops immediately with an
-illegal-instruction error; [build Manta from source](#build-from-source)
-instead. The ARM downloads run on any 64-bit ARM processor.
-
-The downloads are built to run on as many computers as possible. A build from
-source targets your exact processor and is usually a little faster.
+The Intel and AMD downloads are universal x86-64 binaries carrying four
+profile-guided tiers (`base`, `sse42`, `avx2`, and `pext`). They run on any
+64-bit Intel or AMD processor and automatically select the fastest tier at
+startup (avoiding slow microcoded `pext` on AMD Bulldozer/Excavator and
+Zen 1/2). Set `MANTA_ISA=base|sse42|avx2|pext` to force a specific supported
+tier. The ARM downloads run on any 64-bit ARM processor.
 
 ## Use Manta
 

@@ -102,13 +102,18 @@ zig build -Dtier=sse42
 Supported `-Dtier` values are `auto`, `base` (`x86_64` SSE2), `sse42`
 (`x86_64_v2`), `avx2` (`x86_64_v3` without PEXT for slow-PEXT AMD Zen 1/2 and
 Excavator CPUs), `pext` (`x86_64_v3` + fast BMI2 PEXT), `avx512` (`x86_64_v4` +
-fast BMI2 PEXT), `native` (explicit host microarchitecture), and `arm64`.
+fast BMI2 PEXT), `universal` (4-tier x86-64 universal binary carrying `base`,
+`sse42`, `avx2`, and `pext` behind `universal/dispatch.zig` with AMD
+`0x15`/`0x17` slow-PEXT guard and `MANTA_ISA` override), `native` (explicit
+host microarchitecture), and `arm64`.
 `ReleaseFast` builds emit unoptimized whole-program Zig LLVM bitcode
 (`--verbose-llvm-bc`) and compile it with `-mllvm -align-all-functions=6`
 (64-byte function alignment) through `zig cc` (no external toolchain required).
 Passing `-Dpgo=true` (with `clang` and `llvm-profdata` on `PATH`) runs the
-bitcode PGO pipeline trained on `bench 13` (or reuses a profile via
-`-Dpgo-profile=<path>` / saves one via `-Dpgo-profile-out=<path>`). On Linux,
+bitcode PGO pipeline trained on `bench 13` (for single-tier builds, optional
+`-Dpgo-profile=<path>` / `-Dpgo-profile-out=<path>`; for `-Dtier=universal`,
+each of the four tiers trains and applies its own profile before assembly
+isolation into `.mt_base`, `.mt_sse4`, `.mt_avx2`, and `.mt_pext`). On Linux,
 passing `-Dstatic=true` links against static musl (`<arch>-linux-musl` with
 `-static`) so release binaries carry no `PT_INTERP` / glibc dependency; macOS
 builds pin minimum deployment target `11.0`.
@@ -116,12 +121,13 @@ Manta supports native host builds only, so direct `-Dtarget` and `-Dcpu`
 overrides are rejected. Non-default `-Doptimize` modes are available for
 diagnosis and are stated in the canonical filename.
 
-To verify a binary's ISA contract from disassembly or compare normalized `.text`
-instructions across Zig compiler upgrades or PGO rebuilds (ignoring address/table
-shifts and PE link timestamps):
+To verify a binary's ISA contract, test universal tier selection, or compare
+normalized `.text` instructions across Zig compiler upgrades or PGO rebuilds
+(ignoring address/table shifts and PE link timestamps):
 
 ```powershell
-python tools/diag/verify_isa.py --tier pext --binary zig-out/bin/manta.exe
+python tools/diag/verify_isa.py --tier universal --binary zig-out/bin/manta.exe
+python tools/diag/check_universal.py --binary zig-out/bin/manta.exe --native-only --bench 355879
 python tools/diag/code_compare.py base.exe cand.exe
 ```
 

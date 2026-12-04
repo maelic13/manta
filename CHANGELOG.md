@@ -8,6 +8,10 @@ All notable user-visible changes to Manta are recorded here. The format follows
 
 ### Changed
 
+- Windows and Linux x86-64 release downloads are now 4-tier universal PGO
+  binaries (`base`, `sse42`, `avx2`, `pext`) with automatic CPUID/XGETBV tier
+  selection, an AMD Family `15h`/`17h` slow-PEXT guard, and `MANTA_ISA`
+  override (`zig build -Dtier=universal [-Dpgo=true]`).
 - Release archives now use `manta-X.Y.Z-<os>-<arch>` naming (`windows-x64.zip`,
   `windows-arm64.zip`, `linux-x64.tar.gz`, `linux-arm64.tar.gz`,
   `macos-arm64.tar.gz`) containing `LICENSE` and `LICENSE-Fathom`; Linux
