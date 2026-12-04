@@ -167,7 +167,7 @@ Model recommendations live in [AGENTS.md](AGENTS.md).
 | Item | Value |
 |---|---|
 | Released baseline | `1.2.2` (`v1.2.2`, `bench 6` = `355,879`) |
-| Development head | `986b658` (`plan-reset` branch; Zig `0.17.1`; `bench 6` = `355,879`, migrating to `bench 13` in `A.4.4`) |
+| Development head | `4a067ad` (`master`; Zig `0.17.1`; `bench 6` = `355,879`, migrating to `bench 13` in `A.4.4`) |
 | Active phase | `Phase A` |
 | Active experiment | `None` |
 | Long job | `None` |
@@ -188,7 +188,7 @@ infrastructure, measurement harnesses, fast board/movegen/SEE foundation, and
 - **A.1 Agent rules, document architecture, and repository workflow — `R2`.**
   Split rules under strict 18 KB budgets, establish forward-only document
   ownership, configure `/local/` separation, and align GitHub PR/branch rules.
-    - **A.1.1 Single agent-agnostic `AGENTS.md`, modular `docs/rules/`, and `check_rules.py` — `I1`, DONE 2026-12-04.**
+    - **A.1.1 Single agent-agnostic `AGENTS.md`, modular `docs/rules/`, and `check_rules.py` — `I1`, CLOSED 2026-12-04.**
       Core `AGENTS.md` (≤18,000 B, ≤200 lines, Gemini + Claude tier table,
       no `CLAUDE.md`/`.claude/`) plus 6 triggered modules (`research`, `engine`,
       `measurement`, `gating`, `documents`, `evidence`) enforced in CI.

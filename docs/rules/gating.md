@@ -1,7 +1,7 @@
 # Rules: Cluster Gating, SPRT, and Conditional SPSA
 
 **Trigger:** Designing, registering, sizing, running, or judging SPRTs, SPSA fits, or release strength gates.
-**Paths:** `EXPERIMENTS.md`, `docs/EXPERIMENTS.md`, `docs/experiments/**`, `tools/spsa*`, `tools/sprt*`, `tools/colosseum*`
+**Paths:** `src/**`, `EXPERIMENTS.md`, `docs/EXPERIMENTS.md`, `docs/experiments/**`, `tools/spsa*`, `tools/spsa_configs/**`, `tools/sprt*`, `tools/colosseum*`, `tools/colosseum/**`
 
 ## 1. Cluster gating and failure-stop rule
 
@@ -19,9 +19,9 @@
   - `[0, 10]` or `[3, 10]`: wide gate only for justified large priors (and `gainer` `[3, 10]` / `simplify` `[-5, 0]` / `calibrate` / `fixed` via `-Mode` when using `tools/sprt.ps1`, writing any explicit `-Elo0`/`-Elo1` reason into the registration).
   - `[-1.75, 0.25]`: removal gate.
   - 3-case repair ladder for bug fixes: Case 1 (exact/confined) -> no games; Case 2 (near-zero signal) -> 2,000-game harm read; Case 3 (shared signal) -> `[-5, 5]`.
-- **Immutable bounds:** freeze bounds, cap, book, and game-end rules before any game runs. Never extend, splice, or counterfactually re-score a stopped SPRT. Record SPRT boundary estimates as first-crossing estimates rather than unbiased effect sizes.
+- **Immutable bounds & gate sizing:** freeze bounds, cap, book, and game-end rules before any game runs. Fit each gate to the change rather than copying the last template; size caps to the expected drift or exposure. Never extend, splice, or counterfactually re-score a stopped SPRT, and record SPRT boundary estimates as first-crossing estimates rather than unbiased effect sizes.
 - **Non-promotion:** `H0`, an exhausted cap, and a maintainer-stopped inconclusive run never promote and never authorize tuning, splicing, extending, or an automatic retry.
-- **Calibration obligation:** any operational boundary change (such as harness, book, clock, or adjudication policy changes) requires an identical-binary null calibration before the next registered candidate; results across an operational boundary are not directly comparable.
+- **Calibration obligation & pilots:** an ordinary SPRT needs no pilot while operational boundaries are unchanged; a pilot is only for a changed boundary. Any operational boundary change (harness, book, clock, or adjudication policy) requires an identical-binary null calibration before the next registered candidate; results across an operational boundary are not directly comparable.
 
 ## 3. Conditional Rule 7c SPSA and curvature sweeps
 
@@ -30,6 +30,6 @@
 - **Rule 7c continuous run:**
   - Run one continuous run (15 slots, 30 games/iteration) to a registered ceiling (default 6,000 iterations = 180,000 games).
   - Perturbation = 2 steps graded by rail room, `r_end = 0.00155`, and **no fixed fault limit** that blocks resume.
-  - Read checkpoints at 2,000 iterations and every +1,000 iterations (`tools/spsa_read.py`) via exact sign-replay gradient-z test (`z = sum(delta * D) / sqrt(sum(D^2))`); stop when `quiet`.
-  - Audit movers and rail hits (`tools/spsa_theta_audit.py`) before baking theta.
+  - Read checkpoints at 2,000 iterations and every +1,000 iterations (`tools/spsa_read.py`, once added in `A.4.2`) via exact sign-replay gradient-z test (`z = sum(delta * D) / sqrt(sum(D^2))`); stop when `quiet`.
+  - Audit movers and rail hits (`tools/spsa_theta_audit.py`, once added in `A.4.2`) before baking theta.
   - Gate theta vs seeds: 6,000 fixed games if the tune gain read is `>= +10` Elo (95% CI > 0), else a `[0, 3]` SPRT.

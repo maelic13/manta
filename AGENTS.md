@@ -1,6 +1,6 @@
 # Manta coding-agent instructions
 
-Single agent-agnostic entry point for all agents working in Manta. Do not create `CLAUDE.md` or `.claude/`.
+Single agent-agnostic entry point for all agents working in Manta. Do not create `CLAUDE.md`, `CLAUDE.local.md`, `GEMINI.md`, `AGENTS.override.md`, `.claude/`, `.agents/`, `.agent/rules/`, or nested rule files.
 
 ## 1. Mission
 
@@ -17,23 +17,26 @@ Build the strongest correct chess engine practical in Zig:
 
 ## 3. Rule modules (triggered)
 
-Before editing or acting in any listed scope, read every triggered module in full. Before reporting work done, run `python tools/diag/check_rules.py --triggered` and list the modules read.
+Read every triggered module in full before acting in its scope; when unsure whether a module applies, read it. Skip a module only because no trigger fired, never to save time. If a rule conflicts with the task or another rule, stop and ask; do not choose silently. Before reporting work done, run `python tools/diag/check_rules.py --triggered` (checks `Paths` against `master` and the working tree), check each module's `Trigger` (activity) column by hand, read any missed module in full, and list the modules read.
 
 | Module | Trigger | Paths |
 |---|---|---|
-| [research.md](docs/rules/research.md) | Investigating a leaf, auditing donors, designing mechanisms or clusters, or proposing experiments. | `analysis/**`, `docs/DONOR_ARCHITECTURE_RESEARCH.md`, `docs/HCE_*.md`, `docs/SEARCH_*.md`, `config/**` |
+| [research.md](docs/rules/research.md) | Investigating a leaf, auditing donors, designing mechanisms or clusters, or proposing experiments. | `src/**`, `analysis/**`, `docs/DONOR_ARCHITECTURE_RESEARCH.md`, `docs/HCE_*.md`, `docs/SEARCH_*.md`, `config/**` |
 | [engine.md](docs/rules/engine.md) | Editing Zig source, build files, tests, or upgrading the Zig toolchain. | `src/**`, `tests/**`, `build.zig`, `build.zig.zon`, `build_support/**`, `zlint.json` |
 | [measurement.md](docs/rules/measurement.md) | Running, configuring, or auditing benchmarks, profiling, pooled NPS, SPSA, or match harnesses. | `tools/**`, `config/**` |
-| [gating.md](docs/rules/gating.md) | Designing, registering, sizing, running, or judging SPRTs, SPSA fits, or release strength gates. | `EXPERIMENTS.md`, `docs/EXPERIMENTS.md`, `docs/experiments/**`, `tools/spsa*`, `tools/sprt*`, `tools/colosseum*` |
-| [documents.md](docs/rules/documents.md) | Updating the roadmap, status board, process/design docs, history, changelog, README, or cutting a release. | `PLAN.md`, `GUIDE.md`, `CHANGELOG.md`, `README.md`, `AGENTS.md`, `docs/**` |
+| [gating.md](docs/rules/gating.md) | Designing, registering, sizing, running, or judging SPRTs, SPSA fits, or release strength gates. | `src/**`, `EXPERIMENTS.md`, `docs/EXPERIMENTS.md`, `docs/experiments/**`, `tools/spsa*`, `tools/spsa_configs/**`, `tools/sprt*`, `tools/colosseum*`, `tools/colosseum/**` |
+| [documents.md](docs/rules/documents.md) | Updating the roadmap, status board, process/design docs, history, changelog, README, or cutting a release. | `PLAN.md`, `GUIDE.md`, `REQUIREMENTS.md`, `ARCHITECTURE.md`, `CHANGELOG.md`, `README.md`, `AGENTS.md`, `docs/**` |
 | [evidence.md](docs/rules/evidence.md) | Recording experiment registrations or verdicts, archiving closed phases, handling external/donor files, or managing PR/CI provenance. | `EXPERIMENTS.md`, `docs/EXPERIMENTS.md`, `docs/experiments/**`, `analysis/**`, `.gitignore`, `.github/**`, `tools/diag/**` |
 
-## 4. Scope, workflow states & false-premise return
+## 4. Work classification, scope & workflow states
 
-- Workflow states: `RESEARCH -> READY_FOR_IMPLEMENTATION -> IMPLEMENTED -> LOCAL_QUALIFIED -> GAME_GATE -> CLOSED`.
+- **Classify the work first:** name its primary kind (`research/diagnosis`, `experiment design`, `implementation`, `deterministic qualification`, `performance qualification`, `playing-strength gate`, or `documentation/provenance`). A roadmap leaf is not automatically an instruction to write code.
+- **Workflow states:** `RESEARCH -> READY_FOR_IMPLEMENTATION -> IMPLEMENTED -> LOCAL_QUALIFIED -> GAME_GATE -> CLOSED`. Documentation closes without games, research can close `NO_CHANGE`, neutral performance closes on deterministic and performance qualification, and a playing-strength change never bypasses `GAME_GATE`.
 - `READY_FOR_IMPLEMENTATION` is a hard contract boundary: implementation never invents chess research or rescues a broken hypothesis by tweaking adjacent parameters. If a premise proves false, keep useful instrumentation, log the contradiction, and return the leaf to `RESEARCH`.
-- Work only on the open, maintainer-approved leaf (a prepared step is not started; sub-ticket approval does not cover the next one; rejected, parked, or inconclusive candidates stay off).
-- Before the first edit, state a short worklist: requested outcome, expected files/areas, and verification gate. Stop and wait for explicit approval before any scope change.
+- Work only on the open, maintainer-approved leaf (a prepared step is not started; sub-ticket approval does not cover the next one; do not start the first step of a new phase without separate maintainer approval; rejected, parked, or inconclusive candidates stay off).
+- Before the first edit, state a short worklist: requested outcome, expected files/areas, and verification gate. Approval covers only that list and its direct consequences: read-only inspection, direct implementation and focused tests, minimal compile/format/policy repairs caused by those edits, and owning-document updates. Everything else is a scope change requiring explicit approval.
+- Do not create plans, artifacts, experiment registrations, or run configurations beyond what was approved. No games, pilots, tuning, datagen, or PGO runs unless the current plan requests them and the maintainer approves.
+- If new evidence invalidates the approach or exposes another defect, stop before editing that scope; report the evidence, blocking status, smallest proposed change, expected files/gate, and whether approved work can finish without it.
 - Report non-blocking out-of-scope findings separately at the end without implementing them. On maintainer interruption with a correction, qualify it cheaply, report, and return control.
 
 ## 5. Capability classes & model mapping
@@ -72,5 +75,11 @@ Before editing or acting in any listed scope, read every triggered module in ful
 ## 8. Reporting
 
 - Open nontrivial reports with a **one-line recommendation** (what to do next and why, in one sentence, before evidence and options).
-- Put runnable maintainer commands in their own fenced block and restate them directly rather than referring back.
+- **Report outcomes faithfully:** a failed gate, skipped check, or unverified claim is stated as such, never smoothed over. Put runnable maintainer commands in their own fenced block and restate them directly rather than referring back.
 - Close concisely with: outcome, gates actually run, commit(s), any separate non-blocking findings, and the exact next open leaf (capability class, recommended model, and rule modules read).
+
+## 9. Keeping these rules small
+
+- A new rule goes into the module whose trigger covers the work; only invariants whose breach does damage on any task enter this file.
+- **Budgets:** `18,000` bytes (CRLF) and `200` lines for `AGENTS.md`, `18,000` bytes (CRLF) per module, and `18,000` bytes (CRLF) for `PLAN.md`'s `### Active workflow register`. Never import a module from this file (`@path` or Antigravity `@`-includes); reference modules by path only.
+- When over budget, move or compress rules first; raising a budget is a maintainer decision recorded here with its reason. Run `python tools/diag/check_rules.py` after any rule edit.

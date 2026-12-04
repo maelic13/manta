@@ -6,7 +6,7 @@
 ## Phase A — Process, repository, build/tiers, instruments, board rework, and baselines
 
 - [ ] **A.1** Agent rules, document architecture, and repository workflow — **R2**
-    - [x] **A.1.1** Single agent-agnostic `AGENTS.md`, modular `docs/rules/`, and `check_rules.py` — DONE 2026-12-04
+    - [x] **A.1.1** Single agent-agnostic `AGENTS.md`, modular `docs/rules/`, and `check_rules.py` — CLOSED 2026-12-04
     - [ ] **A.1.2** Migrate roadmap, ledger, `PROCESS.md`, `DESIGN.md`, and `HISTORY.md` into `docs/` — **RESEARCH / M**
     - [ ] **A.1.3** Set up `/local/`, `phase_sweep.py`, doc checkers, and GitHub PR/branch rules — **RESEARCH / I1**
 - [ ] **A.2** Build ergonomics, CPU tiers, LTO/PGO, CI, and Zig upgrade pipeline — **I2**

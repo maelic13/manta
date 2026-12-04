@@ -1,7 +1,7 @@
 # Rules: Research, Donors, and Mechanism Design
 
 **Trigger:** Investigating a leaf, auditing donors, designing mechanisms or clusters, or proposing experiments.
-**Paths:** `analysis/**`, `docs/DONOR_ARCHITECTURE_RESEARCH.md`, `docs/HCE_*.md`, `docs/SEARCH_*.md`, `config/**`
+**Paths:** `src/**`, `analysis/**`, `docs/DONOR_ARCHITECTURE_RESEARCH.md`, `docs/HCE_*.md`, `docs/SEARCH_*.md`, `config/**`
 
 ## 1. Readiness and research packets (`READY_FOR_IMPLEMENTATION`)
 
@@ -16,7 +16,7 @@ A complete research packet states:
 
 ## 2. Mandatory chess-domain reasoning
 
-Before designing or reviewing any chess, search, or evaluation change, state:
+Before implementing, designing, or reviewing any chess, search, or evaluation change, state:
 1. the chess rule or search/evaluation mechanism involved;
 2. the producer, transformations, and every consumer of changed state/evidence;
 3. legal-position, terminal, draw/history, and special-move consequences;
@@ -30,9 +30,9 @@ Do not mechanically translate another implementation, preserve a formula because
 ## 3. Activity, interactions, and shared depth contracts
 
 - Audit producers, consumers, ordering-to-pruning feedback, evaluation-to-margin coupling, TT masking, and history gravity before changing any mechanism.
-- Every search consumer shares the accepted evidence and depth contract recorded in the owning ADR/`docs/DESIGN.md`; never add a private depth, ordering, or evaluation policy beside it.
-- Prefer one independently meaningful idea per candidate. Keep the numbered phase order in `PLAN.md` (`docs/PLAN.md` once migrated); do not pull later-phase mechanisms forward or bypass evidence steps of the open phase.
-- Any candidate recorded as rejected, parked, or inconclusive in `EXPERIMENTS.md` (`docs/EXPERIMENTS.md`) stays off; never revive its switch merely because a reference engine has the feature, and re-derive dependent proposals against current production before implementing.
+- Every search consumer shares the accepted evidence and depth contract recorded in the owning ADR/`ARCHITECTURE.md` (folding into `docs/DESIGN.md` in `A.1.2`); never add a private depth, ordering, or evaluation policy beside it.
+- Prefer one independently meaningful idea per candidate. Keep the numbered phase order in `PLAN.md` (migrating to `docs/PLAN.md` in `A.1.2`); do not pull later-phase mechanisms forward or bypass evidence steps of the open phase.
+- Any candidate recorded as rejected, parked, or inconclusive in `EXPERIMENTS.md` (splitting into `docs/EXPERIMENTS.md` in `A.1.2`) stays off; never revive its switch merely because a reference engine has the feature, and re-derive dependent proposals against current production before implementing.
 
 ## 4. Donor boundary, citations, and originality
 
