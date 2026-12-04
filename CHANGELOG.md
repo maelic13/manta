@@ -8,6 +8,11 @@ All notable user-visible changes to Manta are recorded here. The format follows
 
 ### Changed
 
+- Release archives now use `manta-X.Y.Z-<os>-<arch>` naming (`windows-x64.zip`,
+  `windows-arm64.zip`, `linux-x64.tar.gz`, `linux-arm64.tar.gz`,
+  `macos-arm64.tar.gz`) containing `LICENSE` and `LICENSE-Fathom`; Linux
+  release builds link a static musl C runtime (`-Dstatic=true`, no glibc
+  dependency), and macOS builds pin deployment target `11.0`.
 - `ReleaseFast` builds now align Manta functions to 64 bytes and support
   optional LLVM profile-guided optimization (`-Dpgo=true`) trained on
   `bench 13`.

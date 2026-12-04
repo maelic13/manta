@@ -108,15 +108,20 @@ fast BMI2 PEXT), `native` (explicit host microarchitecture), and `arm64`.
 (64-byte function alignment) through `zig cc` (no external toolchain required).
 Passing `-Dpgo=true` (with `clang` and `llvm-profdata` on `PATH`) runs the
 bitcode PGO pipeline trained on `bench 13` (or reuses a profile via
-`-Dpgo-profile=<path>` / saves one via `-Dpgo-profile-out=<path>`).
+`-Dpgo-profile=<path>` / saves one via `-Dpgo-profile-out=<path>`). On Linux,
+passing `-Dstatic=true` links against static musl (`<arch>-linux-musl` with
+`-static`) so release binaries carry no `PT_INTERP` / glibc dependency; macOS
+builds pin minimum deployment target `11.0`.
 Manta supports native host builds only, so direct `-Dtarget` and `-Dcpu`
 overrides are rejected. Non-default `-Doptimize` modes are available for
 diagnosis and are stated in the canonical filename.
 
-To compare normalized `.text` instructions across Zig compiler upgrades or PGO
-rebuilds (ignoring address/table shifts and PE link timestamps):
+To verify a binary's ISA contract from disassembly or compare normalized `.text`
+instructions across Zig compiler upgrades or PGO rebuilds (ignoring address/table
+shifts and PE link timestamps):
 
 ```powershell
+python tools/diag/verify_isa.py --tier pext --binary zig-out/bin/manta.exe
 python tools/diag/code_compare.py base.exe cand.exe
 ```
 

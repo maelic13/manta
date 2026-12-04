@@ -28,9 +28,9 @@ changelog. Pick the one that matches your computer:
 
 | Your computer | Archive ends with |
 |---|---|
-| Windows PC with an Intel or AMD processor | `windows-x86-64.zip` |
+| Windows PC with an Intel or AMD processor | `windows-x64.zip` |
 | Windows PC with an ARM processor, such as Snapdragon | `windows-arm64.zip` |
-| Linux with an Intel or AMD processor | `linux-x86-64.tar.gz` |
+| Linux with an Intel or AMD processor | `linux-x64.tar.gz` |
 | Linux on ARM, such as a Raspberry Pi 4 or 5 with a 64-bit system | `linux-arm64.tar.gz` |
 | Mac with Apple silicon (M1 or later) | `macos-arm64.tar.gz` |
 

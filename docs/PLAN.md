@@ -149,7 +149,6 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 
 | Leaf | Workflow state | Class | Current decision |
 |---|---|---|---|
-| A.2.4 | RESEARCH | I1 | Upgrade CI and tag-driven `release.yml` for the 5 supported platforms (`windows`/`linux` × `x64`/`arm64` + `macos-arm64`), `ci-ok`, `release-ok`, `documents`, `bench-agreement`, `verify_isa`, unpack-verify, static CRT. |
 | A.3.1 | RESEARCH | I2 | Build 4-tier universal x86-64 binary with symbol isolation, single baseline Fathom, and `universal/dispatch.zig` (slow-PEXT AMD guard + `MANTA_ISA`). |
 | A.3.2 | RESEARCH | V | Add `verify_isa.py`, Intel SDE CI tier-selection tests, and pooled-NPS parity gate vs single-tier `pext`. |
 | A.4.1 | RESEARCH | I1 | Adopt pinned `colosseum-cli` `0.5.0` via portable Python (`tools/colosseum.py` (planned) + TOML profiles; re-pin `0.6.0` on demand once released) with shared `harness_common.py` guards and fastchess/weather-factory backup (verified on Windows x64 first). |
@@ -203,9 +202,10 @@ infrastructure, measurement harnesses, fast board/movegen/SEE foundation, and
       `check_freeze.py`, `check_dispositions.py`, `check_citations.py`,
       `check_arch.py`, `plan_leaf.py`, `phase_sweep.py`, add `.github/pull_request_template.md`,
       wire checkers into CI, and retire legacy `policy_check.zig`.
-- **A.2 Build ergonomics, CPU tiers, LTO/PGO, CI, and Zig upgrade pipeline — `I2`.**
-  Deliver single-command Zig builds across portable CPU tiers with LTO/PGO and
-  upgraded CI/release verification.
+- **A.2 Build ergonomics, CPU tiers, LTO/PGO, CI, and Zig upgrade pipeline — `I2`, CLOSED 2026-12-04.**
+  Delivered single-command Zig builds across portable CPU tiers with 64-byte
+  alignment, deterministic bitcode LLVM PGO, static Linux musl CRT, and
+  upgraded 5-platform CI/release verification.
     - **A.2.1 Clean stale v1 build flags, bump to `1.3.0-dev`, commit-based `id name` and startup banner — `I1`, CLOSED 2026-12-04.**
       Stripped 20 stale v1 `-D` flags from `build.zig` (keeping `-Dtune`),
       bumped version to `1.3.0-dev`, adopted `Manta dev-<yyyymmdd>-<8hex>`
@@ -227,11 +227,15 @@ infrastructure, measurement harnesses, fast board/movegen/SEE foundation, and
       `2,138,120` NPS across 3 interleaved cycles on non-idle host — decisive
       adoption for releases and universal builds), and ported
       `tools/diag/code_compare.py`.
-    - **A.2.4 Upgrade CI and tag-driven release workflow (5 platforms, `ci-ok`, `release-ok`, `documents`, `verify_isa`, unpack-verify) — `I1`.**
-      Target `(windows, linux) × (x64, arm64)` plus `macos-arm64`, add
-      `documents` job, multi-platform `bench-agreement`, unpacked archive
-      smoke/bench checks, static CRT checks, and `manta-X.Y.Z-<os>-<arch>`
-      archives.
+    - **A.2.4 Upgrade CI and tag-driven release workflow (5 platforms, `ci-ok`, `release-ok`, `documents`, `verify_isa`, unpack-verify) — `I1`, CLOSED 2026-12-04.**
+      Added `-Dstatic=true` (static musl CRT on Linux with zero `PT_INTERP`)
+      and pinned macOS `11.0` `minos` in `build.zig`/`artifact.zig`,
+      implemented `tools/diag/verify_isa.py` (all 5 x86-64 tiers + ARM64) and
+      `tools/ci/package_release.py` (`manta-X.Y.Z-<os>-<arch>.{zip,tar.gz}`
+      pack/unpack/bundle checks), upgraded `ci.yml` (`documents`, `quality`
+      with `-Dtune=true` + 5-tier `verify_isa`, 5-platform `native`,
+      `bench-agreement`, `ci-ok`) and `release.yml` (unpack-then-verify ISA,
+      static CRT/`minos`, `release_smoke`, `collect`, `publish`, `release-ok`).
 - **A.3 Universal x86-64 binary — `I2`.**
   Ship one fast x86-64 release binary per OS carrying all four PGO tiers.
     - **A.3.1 Multi-tier Zig universal build, symbol isolation, and baseline `universal/dispatch.zig` — `I2`.**

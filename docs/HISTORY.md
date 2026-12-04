@@ -79,6 +79,18 @@ monoliths are preserved at `git show 986b658:REQUIREMENTS.md` and
   non-idle host — decisive adoption for releases and universal builds), and
   ported `tools/diag/code_compare.py` (`0/1,136` instruction diffs across
   repeated PGO rebuilds).
+- **2026-12-04 — `A.2.4` / `A.2` CLOSED:** Added Linux static musl CRT support
+  (`-Dstatic=true`, verified `PT_INTERP=False PT_DYNAMIC=False` on both
+  `x86_64-linux-musl` and `aarch64-linux-musl`) and pinned macOS `11.0`
+  deployment target (`LC_BUILD_VERSION` `11.0`) in `build.zig`,
+  `build_support/artifact.zig`, and `tools/pgo_driver.py`; added
+  `tools/diag/verify_isa.py` (enforcing `base`/`sse42`/`avx2`/`pext`/`avx512`/
+  `arm64` ISA contracts) and `tools/ci/package_release.py` (deterministic
+  `manta-X.Y.Z-<os>-<arch>.{zip,tar.gz}` pack, safe unpack, 5-archive bundle +
+  `SHA256SUMS` verification); upgraded `.github/workflows/ci.yml` (`documents`,
+  `quality`, 5-platform `native`, `bench-agreement`, `ci-ok`) and
+  `.github/workflows/release.yml` (unpack-then-verify ISA/static CRT/`minos`/
+  `release_smoke`, `collect`, `publish`, `release-ok`).
 
 ## 4. Phase-close sweep parent commit SHAs
 
