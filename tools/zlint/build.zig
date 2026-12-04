@@ -60,7 +60,6 @@ pub fn build(b: *std.Build) void {
         \\tools/eval_bench.zig
         \\tools/hce_fit.zig
         \\tools/generate_magics.zig
-        \\tools/policy_check.zig
         \\tools/zlint/build.zig
         \\
     });

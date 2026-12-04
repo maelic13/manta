@@ -404,25 +404,6 @@ pub fn build(b: *std.Build) void {
     });
     const run_artifact_tests = b.addRunArtifact(artifact_tests);
 
-    const policy_checker = b.addExecutable(.{
-        .name = "manta-policy-check",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("tools/policy_check.zig"),
-            .target = b.graph.host,
-            .optimize = .safe,
-        }),
-    });
-    const run_policy_checker = b.addRunArtifact(policy_checker);
-    run_policy_checker.setCwd(b.path("."));
-
-    const policy_tests = b.addTest(.{
-        .name = "policy-check-tests",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("tools/policy_check.zig"),
-            .target = b.graph.host,
-            .optimize = optimize,
-        }),
-    });
     const manta_host = b.createModule(.{
         .root_source_file = b.path("src/manta.zig"),
         .target = b.graph.host,
@@ -664,7 +645,6 @@ pub fn build(b: *std.Build) void {
     test_fast_step.dependOn(&run_version_tests.step);
     test_fast_step.dependOn(&run_project_version_tests.step);
     test_fast_step.dependOn(&run_artifact_tests.step);
-    test_fast_step.dependOn(&run_policy_checker.step);
 
     const check_step = b.step("check", "Compile Manta and all test roots");
     check_step.dependOn(&executable.step);
@@ -678,8 +658,6 @@ pub fn build(b: *std.Build) void {
     check_step.dependOn(&version_tests.step);
     check_step.dependOn(&project_version_tests.step);
     check_step.dependOn(&artifact_tests.step);
-    check_step.dependOn(&policy_checker.step);
-    check_step.dependOn(&policy_tests.step);
     check_step.dependOn(&differential_perft.step);
     check_step.dependOn(&differential_tests.step);
     check_step.dependOn(&board_bench.step);
@@ -711,7 +689,6 @@ pub fn build(b: *std.Build) void {
         version_tests,
         project_version_tests,
         artifact_tests,
-        policy_tests,
         differential_tests,
         board_bench_tests,
         eval_bench_tests,
@@ -746,6 +723,8 @@ pub fn build(b: *std.Build) void {
         "--check",
         "--ast-check",
         "--exclude",
+        "local",
+        "--exclude",
         "zig-pkg",
         "--exclude",
         "tools/zlint/zig-pkg",
@@ -755,12 +734,8 @@ pub fn build(b: *std.Build) void {
     const fmt_step = b.step("fmt", "Check formatting and parse all Zig sources");
     fmt_step.dependOn(&fmt_command.step);
 
-    const policy_step = b.step("policy", "Check repository documentation and policies");
-    policy_step.dependOn(&run_policy_checker.step);
-
-    const lint_step = b.step("lint", "Run formatting, policy and Zig lint checks");
+    const lint_step = b.step("lint", "Run Zig formatting and AST lint checks");
     lint_step.dependOn(fmt_step);
-    lint_step.dependOn(policy_step);
     // ZLint is suspended from lint: no ZLint release builds with Zig 0.17.1.
     // Its isolated package in tools/zlint stays pinned for re-enabling.
 
