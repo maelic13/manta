@@ -1,7 +1,7 @@
 # Manta development guide
 
 <!-- board: generated from docs/PLAN.md by `python tools/diag/guide_board.py`; edit docs/PLAN.md, never this block -->
-**Now: A.2.3** (`R2`): LLVM LTO, pure-Zig PGO investigation, 64-byte alignment, and `code_compare.py`.
+**Now: A.2.4** (`I1`): Upgrade CI and tag-driven release workflow (5 platforms, `ci-ok`, `release-ok`, `documents`, `verify_isa`, unpack-verify).
 
 ## Phase A — Process, repository, build/tiers, instruments, board rework, and baselines
 
@@ -12,7 +12,7 @@
 - [ ] **A.2** Build ergonomics, CPU tiers, LTO/PGO, CI, and Zig upgrade pipeline — **I2**
     - [x] **A.2.1** Clean stale v1 build flags, bump to `1.3.0-dev`, commit-based `id name` and startup banner — CLOSED 2026-12-04
     - [x] **A.2.2** Easy Zig build interface and portable CPU tiers (`base`, `sse42`, `avx2`, `pext`, `avx512`, `arm64`) — CLOSED 2026-12-04
-    - [ ] **A.2.3** LLVM LTO, pure-Zig PGO investigation, 64-byte alignment, and `code_compare.py` — **LOCAL_QUALIFIED / R2**
+    - [x] **A.2.3** LLVM LTO, pure-Zig PGO investigation, 64-byte alignment, and `code_compare.py` — CLOSED 2026-12-04
     - [ ] **A.2.4** Upgrade CI and tag-driven release workflow (5 platforms, `ci-ok`, `release-ok`, `documents`, `verify_isa`, unpack-verify) — **RESEARCH / I1**
 - [ ] **A.3** Universal x86-64 binary — **I2**
     - [ ] **A.3.1** Multi-tier Zig universal build, symbol isolation, and baseline `universal/dispatch.zig` — **RESEARCH / I2**

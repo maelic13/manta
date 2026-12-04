@@ -69,6 +69,16 @@ monoliths are preserved at `git show 986b658:REQUIREMENTS.md` and
   CI/release workflows and harness scripts, and mechanically verified ISA
   boundaries (`llvm-objdump`) and exact `bench 6` (`355,879`) across all x86-64
   tiers.
+- **2026-12-04 — `A.2.3` CLOSED:** Enabled `-fllvm` single-ZCU unoptimized
+  bitcode compilation (`--verbose-llvm-bc`, avoiding post-opt `-femit-llvm-bc`
+  double-opt miscompile and Zig `0.17.1`'s `windows-gnu` `-flto` + `-lc` linker
+  defect) with 64-byte function alignment (`-mllvm -align-all-functions=6`) in
+  `ReleaseFast`, implemented deterministic `-Dpgo=true` bitcode LLVM PGO
+  (`tools/pgo_driver.py`; 3-cycle interleaved `bench 13` measured `+17.49%`
+  median NPS, `2,512,057` vs `2,138,120` NPS, at exact `40,577,257` nodes on a
+  non-idle host — decisive adoption for releases and universal builds), and
+  ported `tools/diag/code_compare.py` (`0/1,136` instruction diffs across
+  repeated PGO rebuilds).
 
 ## 4. Phase-close sweep parent commit SHAs
 

@@ -149,7 +149,6 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 
 | Leaf | Workflow state | Class | Current decision |
 |---|---|---|---|
-| A.2.3 | LOCAL_QUALIFIED | R2 | 64-byte alignment (`--verbose-llvm-bc` + `zig cc -O3 -mllvm -align-all-functions=6`), `-Dpgo=true` bitcode PGO (`tools/pgo_driver.py`), and `tools/diag/code_compare.py` implemented and locally verified (`bench 6` = `355,879`, `bench 13` = `40,577,257`, 0/1,136 instruction diffs); awaiting 5950X PGO benchmark confirmation. |
 | A.2.4 | RESEARCH | I1 | Upgrade CI and tag-driven `release.yml` for the 5 supported platforms (`windows`/`linux` × `x64`/`arm64` + `macos-arm64`), `ci-ok`, `release-ok`, `documents`, `bench-agreement`, `verify_isa`, unpack-verify, static CRT. |
 | A.3.1 | RESEARCH | I2 | Build 4-tier universal x86-64 binary with symbol isolation, single baseline Fathom, and `universal/dispatch.zig` (slow-PEXT AMD guard + `MANTA_ISA`). |
 | A.3.2 | RESEARCH | V | Add `verify_isa.py`, Intel SDE CI tier-selection tests, and pooled-NPS parity gate vs single-tier `pext`. |
@@ -218,13 +217,16 @@ infrastructure, measurement harnesses, fast board/movegen/SEE foundation, and
       `tier_options` so `avx2` (`x86_64_v3` minus PEXT) emits zero `pext`/`pdep`
       instructions while `pext`/`avx512` enable hardware PEXT, and verified ISA
       boundaries and exact `bench 6` (`355,879`) across all x86-64 tiers.
-    - **A.2.3 LLVM LTO, pure-Zig PGO investigation, 64-byte alignment, and `code_compare.py` — `R2`.**
-      Explicit `-fllvm` whole-program single-ZCU unoptimized bitcode
+    - **A.2.3 LLVM LTO, pure-Zig PGO investigation, 64-byte alignment, and `code_compare.py` — `R2`, CLOSED 2026-12-04.**
+      Enabled explicit `-fllvm` single-ZCU unoptimized bitcode
       (`--verbose-llvm-bc`, avoiding `-femit-llvm-bc` double-opt miscompile and
       Zig `0.17.1`'s `windows-gnu` `-flto` + `-lc` linker defect), 64-byte
       function alignment (`-mllvm -align-all-functions=6`) in `ReleaseFast`,
-      deterministic `-Dpgo=true` bitcode PGO (`tools/pgo_driver.py`), and
-      `tools/diag/code_compare.py`; awaiting 5950X PGO benchmark confirmation.
+      deterministic `-Dpgo=true` bitcode PGO (`tools/pgo_driver.py`, measured
+      `+17.49%` median `bench 13` NPS over aligned plain `pext`: `2,512,057` vs
+      `2,138,120` NPS across 3 interleaved cycles on non-idle host — decisive
+      adoption for releases and universal builds), and ported
+      `tools/diag/code_compare.py`.
     - **A.2.4 Upgrade CI and tag-driven release workflow (5 platforms, `ci-ok`, `release-ok`, `documents`, `verify_isa`, unpack-verify) — `I1`.**
       Target `(windows, linux) × (x64, arm64)` plus `macos-arm64`, add
       `documents` job, multi-platform `bench-agreement`, unpacked archive
