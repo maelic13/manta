@@ -148,6 +148,13 @@ def link_extra_flags(os_tag: str, static: bool = False) -> list[str]:
     return []
 
 
+def profile_link_flags(os_tag: str, prof_lib: str) -> list[str]:
+    """Return linker flags that force the LLVM profile runtime initializer into the training binary."""
+    if os_tag == "linux":
+        return ["-Wl,-u,__llvm_profile_runtime", prof_lib]
+    return [prof_lib]
+
+
 def run_checked(cmd: list[str], filter_feature_warnings: bool = False) -> None:
     if not filter_feature_warnings:
         res = subprocess.run(cmd)
@@ -263,7 +270,7 @@ def build_pgo(args: argparse.Namespace) -> int:
                     str(gen_obj),
                     str(train_tb),
                     str(train_syz),
-                    prof_lib,
+                    *profile_link_flags(args.os, prof_lib),
                     *train_link,
                     "-o",
                     str(train_bin),

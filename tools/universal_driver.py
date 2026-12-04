@@ -367,7 +367,7 @@ def build_universal(args: argparse.Namespace) -> int:
                         str(gen_obj),
                         str(train_tbprobe_obj),
                         str(train_syzygy_obj),
-                        prof_lib,
+                        *pgo_driver.profile_link_flags(args.os, prof_lib),
                         *train_link,
                         "-o",
                         str(train_bin),
