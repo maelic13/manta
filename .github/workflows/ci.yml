@@ -64,8 +64,6 @@ jobs:
             label: windows-x86-64
           - runner: windows-11-arm
             label: windows-arm64
-          - runner: macos-26-intel
-            label: macos-x86-64
           - runner: macos-26
             label: macos-arm64
     steps:

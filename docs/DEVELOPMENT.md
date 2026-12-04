@@ -157,7 +157,7 @@ interprets them as lint exclusions.
 The authoritative CI workflow runs identically for pull requests to `master`
 and manual dispatches; it does not re-run on pushes to `master`, because
 `master` receives only squash-merged pull requests that already passed CI. It
-checks six native host targets, then reduces the quality and native results to
+checks five native host targets, then reduces the quality and native results to
 `CI / gate`. CI installs the
 exact compiler from official platform archives, checks their pinned SHA-256
 values and caches only the verified toolchain through current major action
@@ -166,8 +166,8 @@ artifacts but does not publish them.
 
 Each native matrix job builds and smoke-tests its canonically named portable
 baseline through the same build entry point used locally. The supported native
-matrix is Windows, Linux and macOS on x86-64 and ARM64, and the release
-workflow publishes the same six targets. Windows ARM64 was excluded until 1.2.1
+matrix is Windows and Linux (x86-64 and ARM64) plus macOS ARM64, and the release
+workflow publishes the same five targets. Windows ARM64 was excluded until 1.2.1
 because Zig 0.16.0's native compiler crashed during ordinary project tests on
 the hosted runner; Zig 0.17.0 passes the normal build, test and smoke path
 without target-specific handling.
@@ -180,7 +180,7 @@ incomplete implementation.
 The separate `release.yml` workflow rehearses read-only on pull requests to
 `master` and manual dispatches, and publishes on a `vX.Y.Z` tag push. It
 validates version, changelog summary/highlights and declared `bench 6`
-fingerprint through `tools/ci/release_check.py`, builds all six portable
+fingerprint through `tools/ci/release_check.py`, builds all five portable
 binaries natively, verifies UCI identity and cross-platform bench agreement,
 packages `.zip`/`.tar.gz` archives with licences, `README.md`, `CHANGELOG.md`
 and `SHA256SUMS`, and publishes the GitHub Release only after every check

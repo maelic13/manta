@@ -6,6 +6,11 @@ All notable user-visible changes to Manta are recorded here. The format follows
 
 ## [Unreleased]
 
+### Removed
+
+- Intel macOS (`macos-x86-64`) release download; Apple Silicon (`macos-arm64`)
+  remains supported.
+
 ## [1.2.2] - 2026-11-24
 
 This is a maintenance patch release built with Zig 0.17.1, a bug-fix release of

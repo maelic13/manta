@@ -30,9 +30,9 @@ are no permanent release branches.
    title, 72-column summary, test/gate results, and `Bench: <nodes>`).
 4. **The PR is the release rehearsal.** Both `CI / gate` and
    `Release / Verify the complete matrix` must pass: the candidate run
-   validates the metadata, builds all six portable binaries, smoke-tests and
+   validates the metadata, builds all five portable binaries, smoke-tests and
    fingerprints every one against the declared `bench 6` count, packages the
-   six archives with licences, `README.md` and `CHANGELOG.md`, and checks
+   five archives with licences, `README.md` and `CHANGELOG.md`, and checks
    `SHA256SUMS`. Squash-merge the PR once green and delete the branch.
 5. On the clean merged `master` commit, create and push the annotated tag:
 
@@ -45,8 +45,8 @@ are no permanent release branches.
 
 6. Pushing the tag triggers `.github/workflows/release.yml` in release mode. It
    re-validates the tag and ancestry on `master`, builds and smoke-tests all
-   six portable targets, requires one shared `bench 6` fingerprint matching the
-   declared count, packages the six archives and `SHA256SUMS`, and publishes
+   five portable targets, requires one shared `bench 6` fingerprint matching the
+   declared count, packages the five archives and `SHA256SUMS`, and publishes
    the GitHub Release only after every check passes. Nothing is published on a
    failed run; to repair, delete the tag locally and on `origin`, fix `master`
    through a PR, and tag again.
@@ -60,7 +60,7 @@ that branch, tag and push the tag, then delete the temporary patch branch.
 `release_check.py line` accepts a patch tag (`Z > 0`) descending from `vX.Y.0`
 on `master`.
 
-The workflow builds portable ReleaseFast binaries natively on Windows, Linux
-and macOS, each on x86-64 and ARM64. Portable binaries target `x86-64-v2` or the
+The workflow builds portable ReleaseFast binaries natively on Windows and Linux
+(each on x86-64 and ARM64) and on macOS ARM64. Portable binaries target `x86-64-v2` or the
 ARM64 baseline, never the runner's processor. Tags, pushes and release merges
 remain maintainer-owned actions.
