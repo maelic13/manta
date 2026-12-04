@@ -91,6 +91,27 @@ monoliths are preserved at `git show 986b658:REQUIREMENTS.md` and
   `quality`, 5-platform `native`, `bench-agreement`, `ci-ok`) and
   `.github/workflows/release.yml` (unpack-then-verify ISA/static CRT/`minos`/
   `release_smoke`, `collect`, `publish`, `release-ok`).
+- **2026-12-04 — `A.3.1` CLOSED:** Implemented Manta's 4-tier universal x86-64
+  binary (`zig build -Dtier=universal [-Dpgo=true] [-Dstatic=true]`): baseline
+  CPUID/XGETBV dispatcher in `universal/dispatch.zig` (with AMD Family
+  `15h`/`17h` slow-PEXT guard, `MANTA_ISA` override/refusal, and 6 unit tests),
+  post-PGO assembly isolation in `tools/universal_driver.py` placing each tier
+  into a dedicated 64-byte-aligned section (`.mt_base`, `.mt_sse4`, `.mt_avx2`,
+  `.mt_pext`) with `manta_<tier>_main` entry points and single shared baseline
+  Fathom, and live verification of both plain and 4-tier PGO universal builds
+  (exact `bench 6` = `355,879` across all 4 forced tiers and clean refusals).
+- **2026-12-04 — `A.3.2` / `A.3` CLOSED:** Extended `tools/diag/verify_isa.py`
+  with `--tier universal` (per-section ISA isolation across `.text`/`.mt_base`/
+  `.mt_sse4`/`.mt_avx2`/`.mt_pext`, `cpuid`/`xgetbv`, 64-byte alignment, single
+  shared Fathom), added `tools/diag/check_universal.py` and wired Intel SDE
+  `select` (`p4p`–`adl` + `snb` refusal) into `.github/workflows/release.yml`
+  (plus `universal` build/verify into `.github/workflows/ci.yml`), diagnosed a
+  `-1.53%` universal NPS drop to baseline SSE2 `compiler_rt`
+  `memcpy`/`memset`/`memmove` calls from `.mt_pext`, added tier-local
+  O(1)/AVX2 `universal/tier_memops.c` inside each `.mt_<tier>`, and passed the
+  idle-5950X 5-cycle pinned ABBA `bench 13` parity gate vs single-tier `pext`
+  PGO (`2,440,150` vs `2,449,134` median NPS, `-0.37%` median /
+  `-0.23% ± 1.23%` paired mean at exact `40,577,257` nodes).
 
 ## 4. Phase-close sweep parent commit SHAs
 

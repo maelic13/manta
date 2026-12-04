@@ -42,6 +42,15 @@ class PgoDriverTests(unittest.TestCase):
         self.assertEqual(pgo_driver.link_extra_flags("windows", static=True), [])
         self.assertEqual(pgo_driver.link_extra_flags("macos", static=False), [])
 
+    def test_profile_link_flags_force_runtime_symbol_on_linux(self):
+        lib = "/usr/lib/llvm-22/lib/clang/22/lib/linux/libclang_rt.profile-x86_64.a"
+        self.assertEqual(
+            pgo_driver.profile_link_flags("linux", lib),
+            ["-Wl,-u,__llvm_profile_runtime", lib],
+        )
+        self.assertEqual(pgo_driver.profile_link_flags("windows", lib), [lib])
+        self.assertEqual(pgo_driver.profile_link_flags("macos", lib), [lib])
+
 
 if __name__ == "__main__":
     unittest.main()

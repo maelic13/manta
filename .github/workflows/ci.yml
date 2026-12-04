@@ -88,17 +88,23 @@ jobs:
       - name: Test ReleaseFast
         run: zig build test -Doptimize=ReleaseFast
 
-      - name: Build and verify ISA contracts across all x86-64 tiers
+      - name: Build and verify ISA contracts across all x86-64 tiers and universal
         shell: bash
         run: |
           set -euo pipefail
           version="$(python3 tools/ci/release_check.py version)"
+          expected="$(python3 tools/ci/release_check.py fingerprint)"
           for tier in base sse42 avx2 pext avx512; do
             echo "=== tier: $tier ==="
             zig build dist -Dtier="$tier"
             python3 tools/diag/verify_isa.py --tier "$tier" \
               --binary "zig-out/dist/manta-v${version}-linux-x86-64-${tier}"
           done
+          echo "=== tier: universal ==="
+          zig build dist -Dtier=universal
+          univ="zig-out/dist/manta-v${version}-linux-x86-64-universal"
+          python3 tools/diag/verify_isa.py --tier universal --binary "$univ"
+          python3 tools/diag/check_universal.py --binary "$univ" --native-only --bench "$expected" --depth 6
 
   native:
     name: native ${{ matrix.label }}

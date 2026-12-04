@@ -28,10 +28,28 @@ from pathlib import Path
 
 # x86 objdump prints bytes in hex pairs; AArch64 prints one 32-bit word.
 INSTRUCTION = re.compile(
-    r"^\s*[0-9a-f]+:\s+(?:(?:[0-9a-f]{2}\s+)+|[0-9a-f]{8}\s+)([a-z][a-z0-9.]*)\b(.*)$",
+    r"^\s*([0-9a-f]+):\s+(?:(?:[0-9a-f]{2}\s+)+|[0-9a-f]{8}\s+)([a-z][a-z0-9.]*)\b(.*)$",
     re.IGNORECASE,
 )
 SYMBOL = re.compile(r"^([0-9a-f]+)\s+<(.+)>:\s*$", re.IGNORECASE)
+SECTION_HDR = re.compile(r"^Disassembly of section\s+([^:\s]+):\s*$")
+
+UNIVERSAL_SECTION_MAP: dict[str, str] = {
+    ".mt_base": "base",
+    ".mt_sse4": "sse42",
+    ".mt_avx2": "avx2",
+    ".mt_pext": "pext",
+}
+UNIVERSAL_REGIONS: tuple[str, ...] = ("shared", "base", "sse42", "avx2", "pext")
+FATHOM_FUNCTIONS: frozenset[str] = frozenset({
+    "tb_init",
+    "tb_free",
+    "tb_probe_wdl_impl",
+    "tb_probe_root_impl",
+})
+COLD_FRAGMENT = re.compile(r"\.cold(?:\.\d+)?$")
+ALIGNMENT = 64
+ALIGNED_SHARE = 0.95
 
 # Strip objdump trailing comments (`# ...`) and symbol annotations (`<...>`)
 # before inspecting operands for register widths (ymm/zmm/k-masks).
@@ -154,10 +172,102 @@ def parse_instructions(text: str) -> list[tuple[str, str, str, str]]:
             continue
         inst = INSTRUCTION.match(line)
         if inst:
-            mnem = inst.group(1).lower()
-            ops = clean_operands(inst.group(2))
+            mnem = inst.group(2).lower()
+            ops = clean_operands(inst.group(3))
             out.append((symbol, mnem, ops, line.strip()))
     return out
+
+
+def verify_universal(text: str) -> tuple[dict[str, dict[str, int]], list[str], Counter[str]]:
+    """Verify per-section ISA isolation, dispatcher instructions, 64B alignment, and single Fathom."""
+    region_counts: dict[str, Counter[str]] = {r: Counter() for r in UNIVERSAL_REGIONS}
+    region_insts: Counter[str] = Counter()
+    region_first_addr: dict[str, int] = {}
+    region_funcs: dict[str, list[tuple[int, str]]] = {r: [] for r in UNIVERSAL_REGIONS}
+    offenders: Counter[str] = Counter()
+    shared_mnemonics: Counter[str] = Counter()
+
+    cur_region = "shared"
+    cur_symbol = ""
+    for line in text.splitlines():
+        sec = SECTION_HDR.match(line)
+        if sec:
+            cur_region = UNIVERSAL_SECTION_MAP.get(sec.group(1), "shared")
+            cur_symbol = ""
+            continue
+        sym = SYMBOL.match(line)
+        if sym:
+            addr = int(sym.group(1), 16)
+            cur_symbol = sym.group(2)
+            region_funcs[cur_region].append((addr, cur_symbol))
+            continue
+        inst = INSTRUCTION.match(line)
+        if not inst:
+            continue
+        addr = int(inst.group(1), 16)
+        mnem = inst.group(2).lower()
+        ops = clean_operands(inst.group(3))
+
+        region_insts[cur_region] += 1
+        if cur_region not in region_first_addr:
+            region_first_addr[cur_region] = addr
+        if cur_region == "shared":
+            shared_mnemonics[mnem] += 1
+
+        contract = "base" if cur_region == "shared" else cur_region
+        forbidden = set(TIER_FORBIDDEN[contract])
+        tags = classify_x86(mnem, ops)
+        for tag in tags:
+            region_counts[cur_region][tag] += 1
+        for fam in tags & forbidden:
+            offenders[f"{cur_region}:{fam} in <{cur_symbol or '?'}>"] += 1
+
+    errors: list[str] = []
+    observed_all: dict[str, dict[str, int]] = {}
+    for region in UNIVERSAL_REGIONS:
+        contract = "base" if region == "shared" else region
+        counts = region_counts[region]
+        observed_all[region] = {
+            key: counts[key]
+            for key in ("popcnt", "lzcnt", "bmi1", "bmi2_other", "pext", "pdep", "avx", "ymm", "avx512")
+        }
+        if region_insts[region] == 0:
+            errors.append(f"universal binary contains no `{region}` code section")
+            continue
+        for req in TIER_REQUIRED[contract]:
+            if counts[req] == 0:
+                errors.append(f"{region}: contains no required `{req}` instructions")
+        for fam in TIER_FORBIDDEN[contract]:
+            if counts[fam] > 0:
+                errors.append(f"{region}: contains {counts[fam]} forbidden `{fam}` instructions")
+        if region != "shared":
+            first_addr = region_first_addr[region]
+            if first_addr % ALIGNMENT != 0:
+                errors.append(
+                    f"{region}: section starts at {first_addr:#x} ({first_addr % ALIGNMENT} mod {ALIGNMENT})"
+                )
+            funcs = [
+                (addr, name)
+                for addr, name in region_funcs[region]
+                if not COLD_FRAGMENT.search(name) and not name.startswith(".mt_")
+            ]
+            if funcs:
+                aligned = sum(1 for addr, _ in funcs if addr % ALIGNMENT == 0)
+                if aligned < ALIGNED_SHARE * len(funcs):
+                    errors.append(
+                        f"{region}: only {aligned} of {len(funcs)} functions start on a {ALIGNMENT}-byte line"
+                    )
+            for _, name in region_funcs[region]:
+                if name in FATHOM_FUNCTIONS:
+                    errors.append(f"{region}: Fathom function `{name}` must live only in shared `.text`")
+
+    if region_insts["shared"] > 0:
+        if shared_mnemonics["cpuid"] == 0:
+            errors.append("shared: runtime CPUID detection (`cpuid`) is missing")
+        if shared_mnemonics["xgetbv"] == 0:
+            errors.append("shared: runtime OSXSAVE/XCR0 check (`xgetbv`) is missing")
+
+    return observed_all, errors, offenders
 
 
 def classify_x86(mnemonic: str, operands: str) -> set[str]:
@@ -271,7 +381,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--tier",
         required=True,
-        choices=("base", "sse42", "avx2", "pext", "avx512", "arm64"),
+        choices=("base", "sse42", "avx2", "pext", "avx512", "universal", "arm64"),
     )
     parser.add_argument("--binary", required=True, type=Path)
     parser.add_argument("--objdump", help="Explicit llvm-objdump or objdump executable")
@@ -302,12 +412,19 @@ def main(argv: list[str] | None = None) -> int:
             print(f"allowed (runtime-gated): {entry}")
         for entry in offending[:20]:
             print(f"forbidden: {entry}", file=sys.stderr)
+        print(f"{args.tier}: " + " ".join(f"{k}={v}" for k, v in observed.items()))
+    elif args.tier == "universal":
+        observed_all, errors, offenders = verify_universal(text)
+        for entry, count in offenders.most_common(20):
+            print(f"forbidden: {count} x {entry}", file=sys.stderr)
+        for region in UNIVERSAL_REGIONS:
+            obs = observed_all[region]
+            print(f"{region}: " + " ".join(f"{k}={v}" for k, v in obs.items()))
     else:
         observed, errors, offenders = verify_x86(args.tier, text)
         for entry, count in offenders.most_common(20):
             print(f"forbidden: {count} x {entry}", file=sys.stderr)
-
-    print(f"{args.tier}: " + " ".join(f"{k}={v}" for k, v in observed.items()))
+        print(f"{args.tier}: " + " ".join(f"{k}={v}" for k, v in observed.items()))
     if errors:
         for err in errors:
             print(f"FAIL: {err}", file=sys.stderr)
