@@ -127,23 +127,21 @@ interactions, invariants, falsifiers, and gate rules are fixed in research; if a
 premise proves false during implementation, keep instrumentation, log the
 contradiction, and return the leaf to `RESEARCH`.
 
-| Class | Required Capability | Typical Scope | Primary Gemini Tier | Claude Reference |
-|---|---|---|---|---|
-| `R3` | Frontier causal / architecture research | Programme investigations, cluster & NNUE architecture design | `Gemini 4 Neon — XHigh` *(Carbon — XHigh optional 2nd opinion)* | `Fable — High` |
-| `R2` | Bounded correctness-sensitive reasoning | Audits, contracts, independent reviews, SPSA surfaces | `Gemini 4 Neon — High` *(or Carbon — High)* | `Opus — High` |
-| `I2` | Difficult implementation | Board/SEE, search clusters, whole HCE rebuild, SIMD, universal binary, NNUE | `Gemini 4 Neon — High` | `Opus — High` |
-| `I1` | Well-specified implementation | Tooling, CI workflows, build tiers, exact-fingerprint refactors, written ports | `Gemini 4 Neon — Medium` *(Flash — High for simple scripts)* | `Sonnet — Medium` |
-| `M` | Mechanical / documentation / provenance | Ledger rows, phase-close sweeps, `HISTORY.md`, `CHANGELOG.md`, release cuts | `Gemini Flash — Medium` *(or Neon — Low)* | `Sonnet — Medium` |
-| `V` | Verification / measurement | Qualification runs, pooled NPS, gate prep, calibration | `Gemini 4 Neon — Medium` *(or Flash — High)* | `Sonnet — High` |
+| Class | Required Capability | Typical Scope |
+|---|---|---|
+| `R3` | Frontier causal / architecture research | Programme investigations, cluster & NNUE architecture design |
+| `R2` | Bounded correctness-sensitive reasoning | Audits, contracts, independent reviews, SPSA surfaces |
+| `I2` | Difficult implementation | Board/SEE, search clusters, whole HCE rebuild, SIMD, universal binary, NNUE |
+| `I1` | Well-specified implementation | Tooling, CI workflows, build tiers, exact-fingerprint refactors, written ports |
+| `M` | Mechanical / documentation / provenance | Ledger rows, phase-close sweeps, `HISTORY.md`, `CHANGELOG.md`, release cuts |
+| `V` | Verification / measurement | Qualification runs, pooled NPS, gate prep, calibration |
 
-*(Once `A.1.1` lands, `AGENTS.md` owns the model-mapping table and this plan
-records only capability classes.)*
+Model recommendations live in [AGENTS.md](AGENTS.md).
 
 ### Active workflow register
 
 | Leaf | Workflow state | Class | Current decision |
 |---|---|---|---|
-| A.1.1 | READY_FOR_IMPLEMENTATION | I1 | First step after plan reset: split `AGENTS.md` into ≤18 KB / ≤200-line agent-agnostic core + 6 `docs/rules/*.md` modules and add `check_rules.py`. |
 | A.1.2 | RESEARCH | M | Migrate `PLAN.md` to `docs/PLAN.md`, create `docs/PROCESS.md`, `docs/DESIGN.md`, `docs/HISTORY.md`, and split `docs/EXPERIMENTS.md` + `docs/experiments/`. |
 | A.1.3 | RESEARCH | I1 | Add `/local/` root, `phase_sweep.py`, unified doc/freeze/citation/disposition/arch checkers, PR template/docs, and retire legacy `tools/policy_check.zig`. |
 | A.2.1 | RESEARCH | I1 | Remove 18+ stale `-D` build flags, bump version to `1.3.0-dev`, adopt commit-based `id name` and startup banner. |
@@ -190,7 +188,7 @@ infrastructure, measurement harnesses, fast board/movegen/SEE foundation, and
 - **A.1 Agent rules, document architecture, and repository workflow — `R2`.**
   Split rules under strict 18 KB budgets, establish forward-only document
   ownership, configure `/local/` separation, and align GitHub PR/branch rules.
-    - **A.1.1 Single agent-agnostic `AGENTS.md`, modular `docs/rules/`, and `check_rules.py` — `I1`.**
+    - **A.1.1 Single agent-agnostic `AGENTS.md`, modular `docs/rules/`, and `check_rules.py` — `I1`, DONE 2026-12-04.**
       Core `AGENTS.md` (≤18,000 B, ≤200 lines, Gemini + Claude tier table,
       no `CLAUDE.md`/`.claude/`) plus 6 triggered modules (`research`, `engine`,
       `measurement`, `gating`, `documents`, `evidence`) enforced in CI.
