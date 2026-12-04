@@ -3,7 +3,10 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import pathlib
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -63,6 +66,25 @@ def _make_sample_repo(root: pathlib.Path) -> None:
     _write_lf(root / "docs" / "rules" / "beta.md", beta)
 
 
+def _git(root: pathlib.Path, *args: str) -> None:
+    proc = subprocess.run(
+        ["git", "-C", str(root), *args],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise AssertionError(f"git {' '.join(args)} failed: {proc.stderr}")
+
+
+def _run_cli(*argv: str) -> tuple[int, str, str]:
+    stdout = io.StringIO()
+    stderr = io.StringIO()
+    with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+        rc = check_rules.main(list(argv))
+    return rc, stdout.getvalue(), stderr.getvalue()
+
+
 class CheckRulesTests(unittest.TestCase):
     def test_live_repository_passes(self) -> None:
         errors, modules = check_rules.check_rules(REPO_ROOT)
@@ -101,25 +123,84 @@ class CheckRulesTests(unittest.TestCase):
     def test_live_repo_overlapping_triggers(self) -> None:
         errors, modules = check_rules.check_rules(REPO_ROOT)
         self.assertEqual(errors, [])
-        hits = check_rules.triggered_modules(
-            modules, ["EXPERIMENTS.md", "tools/colosseum.py", "src/chess/board.zig"]
+
+        hits_search = dict(
+            check_rules.triggered_modules(modules, ["src/search/search.zig"])
         )
-        by_mod = dict(hits)
         self.assertEqual(
-            set(by_mod),
+            set(hits_search),
             {
+                "docs/rules/research.md",
                 "docs/rules/engine.md",
+                "docs/rules/gating.md",
+            },
+        )
+
+        hits_legacy_docs = dict(
+            check_rules.triggered_modules(
+                modules, ["REQUIREMENTS.md", "ARCHITECTURE.md"]
+            )
+        )
+        self.assertEqual(set(hits_legacy_docs), {"docs/rules/documents.md"})
+        self.assertEqual(
+            hits_legacy_docs["docs/rules/documents.md"],
+            ["ARCHITECTURE.md", "REQUIREMENTS.md"],
+        )
+
+        hits_spsa_cfg = dict(
+            check_rules.triggered_modules(modules, ["tools/spsa_configs/README.md"])
+        )
+        self.assertEqual(
+            set(hits_spsa_cfg),
+            {"docs/rules/measurement.md", "docs/rules/gating.md"},
+        )
+
+        hits_exp = dict(
+            check_rules.triggered_modules(modules, ["EXPERIMENTS.md", "tools/colosseum.py"])
+        )
+        self.assertEqual(
+            set(hits_exp),
+            {
                 "docs/rules/measurement.md",
                 "docs/rules/gating.md",
                 "docs/rules/evidence.md",
             },
         )
-        self.assertEqual(by_mod["docs/rules/engine.md"], ["src/chess/board.zig"])
-        self.assertEqual(by_mod["docs/rules/measurement.md"], ["tools/colosseum.py"])
-        self.assertEqual(
-            by_mod["docs/rules/gating.md"], ["EXPERIMENTS.md", "tools/colosseum.py"]
-        )
-        self.assertEqual(by_mod["docs/rules/evidence.md"], ["EXPERIMENTS.md"])
+
+    def test_triggered_git_default_base_untracked_and_bad_base(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            _make_sample_repo(root)
+            _git(root, "init", "-b", "master")
+            _git(root, "config", "user.name", "Test User")
+            _git(root, "config", "user.email", "test@example.com")
+            _git(root, "add", ".")
+            _git(root, "commit", "-m", "Initial")
+
+            _git(root, "checkout", "-b", "feature")
+            _write_lf(root / "src" / "main.zig", "pub fn main() void {}\n")
+            _git(root, "add", "src/main.zig")
+            _git(root, "commit", "-m", "Add main.zig")
+
+            # Committed branch change is detected with default --base (master).
+            rc, out, err = _run_cli("--root", str(root), "--triggered")
+            self.assertEqual(rc, 0, err)
+            self.assertIn("docs/rules/alpha.md: src/main.zig", out)
+            self.assertIn("Reminder: Paths triggers only", out)
+
+            # Untracked file in working tree is also reported.
+            _write_lf(root / "tools" / "spsa_tune.py", "# tune\n")
+            rc, out, err = _run_cli("--root", str(root), "--triggered")
+            self.assertEqual(rc, 0, err)
+            self.assertIn("docs/rules/alpha.md: src/main.zig", out)
+            self.assertIn("docs/rules/beta.md: tools/spsa_tune.py", out)
+
+            # Bad --base exits non-zero with a clear FAIL message.
+            rc, out, err = _run_cli(
+                "--root", str(root), "--triggered", "--base", "no-such-ref"
+            )
+            self.assertNotEqual(rc, 0)
+            self.assertIn("FAIL:", err)
 
     def test_crlf_byte_budget_on_agents_and_modules(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -152,18 +233,84 @@ class CheckRulesTests(unittest.TestCase):
             errors, _ = check_rules.check_rules(root)
             self.assertTrue(any("lines (limit 200)" in e for e in errors))
 
-    def test_forbidden_claude_files(self) -> None:
-        for name, is_dir in (("CLAUDE.md", False), (".claude", True)):
+    def test_forbidden_stubs_dirs_and_nested_rule_files(self) -> None:
+        file_cases = (
+            "CLAUDE.md",
+            "CLAUDE.local.md",
+            "GEMINI.md",
+            "AGENTS.override.md",
+            ".agents/AGENTS.md",
+            ".agents/GEMINI.md",
+            ".agent/rules/extra.md",
+            "src/GEMINI.md",
+            "docs/AGENTS.md",
+        )
+        for rel in file_cases:
             with tempfile.TemporaryDirectory() as tmp:
                 root = pathlib.Path(tmp)
                 _make_sample_repo(root)
-                target = root / name
-                if is_dir:
-                    target.mkdir()
-                else:
-                    target.write_text("x", encoding="utf-8")
+                _write_lf(root / rel, "# extra\n")
                 errors, _ = check_rules.check_rules(root)
-                self.assertTrue(any(name in e for e in errors), name)
+                self.assertTrue(
+                    any(
+                        rel in e or any(e.find(p) != -1 for p in (".agent/rules", ".agents/rules", ".claude") if rel.startswith(p + "/"))
+                        for e in errors
+                    ),
+                    f"missed {rel}: {errors}",
+                )
+
+        for rel_dir in (".claude", ".agents/rules", ".agent/rules"):
+            with tempfile.TemporaryDirectory() as tmp:
+                root = pathlib.Path(tmp)
+                _make_sample_repo(root)
+                (root / rel_dir).mkdir(parents=True)
+                errors, _ = check_rules.check_rules(root)
+                self.assertTrue(any(rel_dir in e for e in errors), f"missed dir {rel_dir}: {errors}")
+
+    def test_forbidden_module_imports_in_agents(self) -> None:
+        for snippet in ("@docs/rules/alpha.md", "@[Alpha](docs/rules/alpha.md)"):
+            with tempfile.TemporaryDirectory() as tmp:
+                root = pathlib.Path(tmp)
+                _make_sample_repo(root)
+                agents = (root / "AGENTS.md").read_text(encoding="utf-8")
+                _write_lf(root / "AGENTS.md", agents + f"\nSee {snippet}\n")
+                errors, _ = check_rules.check_rules(root)
+                self.assertTrue(
+                    any("imports rule module docs/rules/alpha.md" in e for e in errors),
+                    f"missed import {snippet!r}: {errors}",
+                )
+
+        # Backticked documentation examples must not trigger false positives.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            _make_sample_repo(root)
+            agents = (root / "AGENTS.md").read_text(encoding="utf-8")
+            _write_lf(root / "AGENTS.md", agents + "\nNever write `@docs/rules/alpha.md`.\n")
+            errors, _ = check_rules.check_rules(root)
+            self.assertEqual(errors, [])
+
+    def test_plan_orientation_register_budget(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            _make_sample_repo(root)
+            big_rows = "\n".join(f"| A.{i} | RESEARCH | I1 | {'x' * 150} |" for i in range(120))
+            plan = "\n".join(
+                [
+                    "# Plan",
+                    "",
+                    "### Active workflow register",
+                    "",
+                    "| Leaf | Workflow state | Class | Current decision |",
+                    "|---|---|---|---|",
+                    big_rows,
+                    "",
+                    "## Phase A",
+                    "",
+                ]
+            )
+            _write_lf(root / "PLAN.md", plan)
+            errors, _ = check_rules.check_rules(root)
+            self.assertTrue(any("### Active workflow register" in e for e in errors), errors)
 
     def test_trigger_and_paths_parity_mismatches(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

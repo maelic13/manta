@@ -2,26 +2,32 @@
 """Validate AGENTS.md, docs/rules/*.md budgets/parity, and triggered modules.
 
 Checks:
-- No CLAUDE.md or .claude/ at repository root.
-- AGENTS.md exists, has no mixed line endings, <= 200 lines, and <= 18,000
-  bytes under worst-case CRLF UTF-8 encoding.
+- No alternate tool stubs, directories, or nested rule files (CLAUDE.md,
+  CLAUDE.local.md, GEMINI.md, AGENTS.override.md, .claude/, .agents/rules/,
+  .agent/rules/, nested AGENTS.md/CLAUDE.md/GEMINI.md, etc.).
+- AGENTS.md exists, has no mixed line endings, <= 200 lines, <= 18,000 bytes
+  under worst-case CRLF UTF-8 encoding, and never imports a rule module.
 - Every module in AGENTS.md's trigger table exists under docs/rules/, every
   file in docs/rules/ is listed in the table, each module is <= 18,000 bytes
   under worst-case CRLF encoding, and its **Trigger:** and **Paths:** header
   lines match the table word-for-word.
 - All Paths patterns are valid comma-separated backticked POSIX globs/prefixes.
+- If docs/PLAN.md or PLAN.md exists, its `### Active workflow register`
+  section is unique and <= 18,000 bytes under worst-case CRLF encoding.
 
 Usage:
   python tools/diag/check_rules.py
+  python tools/diag/check_rules.py --triggered [--base <rev>]
   python tools/diag/check_rules.py --triggered [PATH ...]
-  python tools/diag/check_rules.py --triggered --base origin/master
 """
 
 from __future__ import annotations
 
 import argparse
 import functools
+import os
 import pathlib
+import posixpath
 import re
 import subprocess
 import sys
@@ -30,13 +36,56 @@ from typing import Iterable
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 MAX_BYTES = 18_000
 MAX_CORE_LINES = 200
-FORBIDDEN_AGENT_FILES = ("CLAUDE.md", ".claude")
+ORIENTATION_BUDGET = 18_000
+REGISTER_HEADING = "### Active workflow register"
 RULES_REL_DIR = "docs/rules"
+
+FORBIDDEN_ROOT_PATHS = (
+    "CLAUDE.md",
+    "CLAUDE.local.md",
+    "GEMINI.md",
+    "AGENTS.override.md",
+    ".claude",
+    ".agents/AGENTS.md",
+    ".agents/GEMINI.md",
+    ".agents/rules",
+    ".agent/rules",
+)
+FORBIDDEN_DIR_PREFIXES = (
+    ".claude/",
+    ".agents/rules/",
+    ".agent/rules/",
+)
+FORBIDDEN_NESTED_NAMES = {
+    "AGENTS.md",
+    "AGENTS.override.md",
+    "CLAUDE.md",
+    "CLAUDE.local.md",
+    "GEMINI.md",
+}
+SKIP_WALK_DIRS = {
+    ".git",
+    ".zig-cache",
+    "zig-out",
+    "zig-pkg",
+    "local",
+    ".venv",
+    "venv",
+    "node_modules",
+}
 
 TRIGGER_LINE_RE = re.compile(r"^\*\*Trigger:\*\*\s*(.+?)\s*$")
 PATHS_LINE_RE = re.compile(r"^\*\*Paths:\*\*\s*(.+?)\s*$")
 MODULE_LINK_RE = re.compile(r"^\[([^\]]+)\]\(([^)]+)\)$")
 BACKTICK_TOKEN_RE = re.compile(r"`([^`]+)`")
+FENCE_RE = re.compile(r"(?ms)^(```|~~~).*?^\1[^\n]*$")
+INLINE_SPAN_RE = re.compile(r"`[^`\n]*`")
+INCLUDE_RE = re.compile(r"@\[[^\]\n]*\]\(([^)\s]+)\)")
+IMPORT_RE = re.compile(r"(?<![\w@/.])@((?:~/|\.{0,2}/)?[\w.-]+(?:/[\w.-]+)*)")
+
+
+class GitError(Exception):
+    """Raised when a git query invoked by check_rules fails."""
 
 
 def crlf_byte_len(text: str) -> int:
@@ -290,15 +339,136 @@ def match_pattern(rel_path: str, pattern: str) -> bool:
     return _match_segments(pat_segs, path_segs)
 
 
-def check_rules(root: pathlib.Path = ROOT) -> tuple[list[str], list[dict]]:
-    """Validate AGENTS.md and docs/rules/*.md; return (errors, parsed_modules)."""
-    errors: list[str] = []
+def _tree_files(root: pathlib.Path) -> list[str]:
+    """Return sorted repo-relative POSIX paths for tracked+unignored files (or os.walk)."""
+    top = subprocess.run(
+        ["git", "-C", str(root), "rev-parse", "--show-toplevel"],
+        capture_output=True,
+        check=False,
+    )
+    if top.returncode == 0:
+        try:
+            top_resolved = pathlib.Path(
+                top.stdout.decode("utf-8", errors="replace").strip()
+            ).resolve()
+            if top_resolved == root.resolve():
+                listed = subprocess.run(
+                    [
+                        "git",
+                        "-C",
+                        str(root),
+                        "ls-files",
+                        "-z",
+                        "--cached",
+                        "--others",
+                        "--exclude-standard",
+                    ],
+                    capture_output=True,
+                    check=False,
+                )
+                if listed.returncode == 0:
+                    return sorted(
+                        {
+                            p
+                            for p in listed.stdout.decode("utf-8", errors="replace").split("\0")
+                            if p
+                        }
+                    )
+        except OSError:
+            pass
 
-    for forbidden in FORBIDDEN_AGENT_FILES:
-        target = root / forbidden
+    found: list[str] = []
+    for base, dirs, names in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in SKIP_WALK_DIRS]
+        for name in names:
+            rel = os.path.relpath(os.path.join(base, name), root).replace("\\", "/")
+            found.append(rel)
+    return sorted(found)
+
+
+def _find_module_imports(
+    text: str, known_modules: set[str]
+) -> list[str]:
+    """Return rule module paths imported via @path or @[label](path) outside code."""
+    prose = INLINE_SPAN_RE.sub(" ", FENCE_RE.sub(" ", text))
+    raw_targets = INCLUDE_RE.findall(prose) + IMPORT_RE.findall(prose)
+    imported: list[str] = []
+    for raw in raw_targets:
+        cleaned = raw.rstrip(".,;:").replace("\\", "/")
+        norm = posixpath.normpath(cleaned)
+        if norm in known_modules or norm.startswith(f"{RULES_REL_DIR}/"):
+            if norm not in imported:
+                imported.append(norm)
+    return imported
+
+
+def _check_plan_orientation(root: pathlib.Path) -> list[str]:
+    """Ensure active PLAN register fits within ORIENTATION_BUDGET if present."""
+    docs_plan = root / "docs" / "PLAN.md"
+    root_plan = root / "PLAN.md"
+    if docs_plan.is_file():
+        plan_path = docs_plan
+        label = "docs/PLAN.md"
+    elif root_plan.is_file():
+        plan_path = root_plan
+        label = "PLAN.md"
+    else:
+        return []
+
+    plan_text, errs = read_normalized(plan_path, label)
+    if errs:
+        return errs
+
+    lines = plan_text.split("\n")
+    starts = [i for i, line in enumerate(lines) if line.rstrip() == REGISTER_HEADING]
+    if len(starts) != 1:
+        return [
+            f"{label}: expected exactly 1 '{REGISTER_HEADING}' section, found {len(starts)}"
+        ]
+
+    end = len(lines)
+    for j in range(starts[0] + 1, len(lines)):
+        if re.match(r"#{1,3} ", lines[j]):
+            end = j
+            break
+    section_text = "\n".join(lines[starts[0] : end]) + "\n"
+    size = crlf_byte_len(section_text)
+    if size > ORIENTATION_BUDGET:
+        return [
+            f"{label}: '{REGISTER_HEADING}' is {size} bytes under CRLF "
+            f"(limit {ORIENTATION_BUDGET})"
+        ]
+    return []
+
+
+def check_rules(root: pathlib.Path = ROOT) -> tuple[list[str], list[dict]]:
+    """Validate AGENTS.md, stubs/imports, docs/rules/*.md, and PLAN register."""
+    errors: list[str] = []
+    seen_forbidden: set[str] = set()
+
+    for rel in FORBIDDEN_ROOT_PATHS:
+        target = root / rel
         if target.exists() or target.is_symlink():
+            seen_forbidden.add(rel)
             errors.append(
-                f"forbidden agent instruction path present: {forbidden} (AGENTS.md is the sole contract)"
+                f"forbidden alternate agent instruction path present: {rel} "
+                "(AGENTS.md is the sole contract)"
+            )
+
+    for rel in _tree_files(root):
+        if rel in seen_forbidden:
+            continue
+        base = rel.rsplit("/", 1)[-1]
+        if any(rel.startswith(prefix) for prefix in FORBIDDEN_DIR_PREFIXES):
+            if not any(rel.startswith(p + "/") for p in seen_forbidden):
+                errors.append(
+                    f"forbidden alternate agent rule path present: {rel} "
+                    "(AGENTS.md is the sole contract)"
+                )
+        elif base in FORBIDDEN_NESTED_NAMES and rel != "AGENTS.md":
+            errors.append(
+                f"forbidden nested/alternate agent instruction file: {rel} "
+                "(AGENTS.md is the sole contract)"
             )
 
     agents_path = root / "AGENTS.md"
@@ -335,8 +505,15 @@ def check_rules(root: pathlib.Path = ROOT) -> tuple[list[str], list[dict]]:
     }
     table_paths = {m["path"] for m in modules}
 
+    for mod_imp in _find_module_imports(agents_text, table_paths | disk_files):
+        errors.append(
+            f"AGENTS.md imports rule module {mod_imp}; modules must be named by path, never imported"
+        )
+
     for orphan in sorted(disk_files - table_paths):
-        errors.append(f"unlisted file in {RULES_REL_DIR}/ (not in AGENTS.md table): {orphan}")
+        errors.append(
+            f"unlisted file in {RULES_REL_DIR}/ (not in AGENTS.md table): {orphan}"
+        )
 
     for mod in modules:
         rel_path = mod["path"]
@@ -375,6 +552,7 @@ def check_rules(root: pathlib.Path = ROOT) -> tuple[list[str], list[dict]]:
         mod["patterns"] = patterns
         mod["crlf_bytes"] = mod_bytes
 
+    errors.extend(_check_plan_orientation(root))
     return errors, modules
 
 
@@ -402,47 +580,26 @@ def triggered_modules(
     return results
 
 
-def git_changed_paths(root: pathlib.Path, base: str | None = None) -> list[str]:
-    """Collect changed/untracked paths from git working tree and optional base ref."""
-    paths: set[str] = set()
-
-    status = subprocess.run(
-        ["git", "status", "--porcelain", "-z"],
-        cwd=root,
+def _run_git_z(root: pathlib.Path, *args: str) -> list[str]:
+    """Run a NUL-delimited git command, raising GitError on non-zero exit."""
+    proc = subprocess.run(
+        ["git", "-C", str(root), *args],
         capture_output=True,
         check=False,
     )
-    if status.returncode == 0:
-        tokens = status.stdout.decode("utf-8", errors="replace").split("\0")
-        idx = 0
-        while idx < len(tokens):
-            entry = tokens[idx]
-            idx += 1
-            if len(entry) < 4:
-                continue
-            code = entry[:2]
-            path = entry[3:]
-            if path:
-                paths.add(path)
-            if ("R" in code or "C" in code) and idx < len(tokens):
-                # Also consume rename source path entry in -z output.
-                if tokens[idx]:
-                    paths.add(tokens[idx])
-                idx += 1
+    if proc.returncode != 0:
+        detail = proc.stderr.decode("utf-8", errors="replace").strip()
+        cmd_str = "git " + " ".join(args)
+        raise GitError(f"{cmd_str} failed (exit {proc.returncode}): {detail}")
+    return [item for item in proc.stdout.decode("utf-8", errors="replace").split("\0") if item]
 
-    if base:
-        diff = subprocess.run(
-            ["git", "diff", "--name-only", "-z", f"{base}...HEAD"],
-            cwd=root,
-            capture_output=True,
-            check=False,
-        )
-        if diff.returncode == 0:
-            for item in diff.stdout.decode("utf-8", errors="replace").split("\0"):
-                if item:
-                    paths.add(item)
 
-    return sorted(paths)
+def git_changed_paths(root: pathlib.Path, base: str = "master") -> list[str]:
+    """Collect union of committed branch changes, working-tree changes, and untracked files."""
+    committed = _run_git_z(root, "diff", "--name-only", "-z", f"{base}...HEAD")
+    worktree = _run_git_z(root, "diff", "--name-only", "-z", "HEAD")
+    untracked = _run_git_z(root, "ls-files", "-o", "--exclude-standard", "-z")
+    return sorted(set(committed + worktree + untracked))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -459,12 +616,13 @@ def main(argv: list[str] | None = None) -> int:
         "--triggered",
         nargs="*",
         metavar="PATH",
-        help="List rule modules triggered by PATH... (or git changed files if none given).",
+        help="List rule modules triggered by PATH... (or git changes vs --base + working tree).",
     )
     parser.add_argument(
         "--base",
+        default=None,
         metavar="REF",
-        help="With --triggered (and no explicit paths), also include git diff REF...HEAD.",
+        help="Base git ref for --triggered when no PATHs are given (default: master).",
     )
     parser.add_argument(
         "--quiet",
@@ -472,6 +630,16 @@ def main(argv: list[str] | None = None) -> int:
         help="With --triggered, print only triggered module paths, one per line.",
     )
     args = parser.parse_args(argv)
+
+    if args.base is not None and args.triggered is None:
+        print("check_rules: ERROR: --base requires --triggered", file=sys.stderr)
+        return 1
+    if args.triggered and args.base is not None:
+        print(
+            "check_rules: ERROR: --base cannot be combined with explicit PATH arguments",
+            file=sys.stderr,
+        )
+        return 1
 
     root = args.root.resolve()
     errors, modules = check_rules(root)
@@ -481,18 +649,33 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     if args.triggered is not None:
-        paths = args.triggered if args.triggered else git_changed_paths(root, args.base)
+        if args.triggered:
+            paths = args.triggered
+        else:
+            base = args.base if args.base is not None else "master"
+            try:
+                paths = git_changed_paths(root, base)
+            except GitError as exc:
+                print(f"check_rules: FAIL: {exc}", file=sys.stderr)
+                return 1
+
         hits = triggered_modules(modules, paths)
         if args.quiet:
             for mod_path, _ in hits:
                 print(mod_path)
-        elif not paths:
+            return 0
+
+        if not paths:
             print("check_rules: no changed paths to check")
         elif not hits:
             print(f"check_rules: no rule modules triggered for {len(paths)} path(s)")
         else:
             for mod_path, matched in hits:
                 print(f"{mod_path}: {', '.join(matched)}")
+        print(
+            "Reminder: Paths triggers only -- check each module's Trigger (activity) "
+            "column in AGENTS.md by hand."
+        )
         return 0
 
     print(f"check_rules: PASS ({len(modules)} rule module(s) verified)")
