@@ -24,14 +24,14 @@
 
 ## 3. Match harnesses and shared conditions
 
-- **Primary vs backup:** use the harness and SPSA tooling that `docs/PLAN.md` and `docs/EXPERIMENTS.md` name as current; never substitute a parked or unqualified harness silently. Target architecture (`A.4.1`): pinned **Colosseum CLI** via portable Python (`tools/colosseum.py` + TOML profiles once added in `A.4.1`) as primary harness, keeping `fastchess` and `weather-factory` working as backup cross-checks through unified `tools/harness_common.py` guards (once added in `A.4.1`).
+- **Primary vs backup:** use the harness and SPSA tooling that `docs/PLAN.md` and `docs/EXPERIMENTS.md` name as current; never substitute a parked or unqualified harness silently. Target architecture (`A.4.1`): pinned **Colosseum CLI `0.5.0`** via portable Python (`tools/colosseum.py` + TOML profiles once added in `A.4.1`; upgrade to `0.6.0` on demand once released to adopt `spsa read`, `host-load`, and durable `nps`) as primary harness, keeping `fastchess` and `weather-factory` working as backup cross-checks through unified `tools/harness_common.py` guards (once added in `A.4.1`).
 - **Portable Python tooling:** write all new and migrated harness, SPSA, NPS, profiling, and diagnostic tools in portable Python rather than `.ps1` scripts; verify on Windows x64 first and fix other platforms on demand.
 - **Zero adjudication (ADR-0071):** measured games end **only by the rules of chess** — no resignation threshold, no draw-after-N-moves rule, no move cap, across SPRT, SPSA, and datagen alike. Never reintroduce adjudication to make a run cheaper.
 - **Standard match contract:** `3+0.03`, `Hash=64`, `Threads=1` (explicit sibling-free physical cores for 4T, never SMT siblings), `UHO_Lichess_4852_v1.epd` paired/reversed in random order, 20 ms margin, kept per-slot processes, 14 concurrent games on pinned physical cores excluding CPU 0 (15 slots for SPSA), standardized `10 ms` opponent clock overhead, `<= 0.5%` fault ceiling, PGN pentanomial recount.
 
 ## 4. Two-step pooled NPS and inline-attributing profiler (`A.4.3`)
 
-- **Pooled NPS (`tools/nps_read.py`, once added in `A.4.3`):** run interleaved cycles over 4 clean PGO (or ReleaseFast) builds per arm with an idle-host check and antivirus warmup:
+- **Two-step NPS (`tools/nps_read.py` on `0.5.0`, migrating to `colosseum-cli nps` + `host-load` on demand once `0.6.0`+ ships durable `--positions-file`):** run interleaved cycles over clean PGO (or ReleaseFast) builds per arm with an idle-host check and antivirus warmup (verify whether Zig PGO builds are deterministic single images before pooling 4 copies per arm):
   - Step 1: 2 cycles (`+-0.4%`), accept `>= +0.9%` / `NO_CHANGE <= +0.1%`.
   - Step 2: 6 cycles (`+-0.3%`), accept `>= +0.5%` with CI > 0; reject cycles `> 1%` from arm median.
   - Measure on **both** `bench 13` AND the frozen 200-position game cohort at matched node budget so memory/prefetch gains hidden by L3-resident bench are observed.

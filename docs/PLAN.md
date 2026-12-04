@@ -86,19 +86,21 @@ two ordered stages:
    `[0,3]` SPRT).
 9. **Measurement discipline and cross-engine reads.** Theory truth, conversion,
    tree shape, NPS, and Elo have no fixed exchange rate. Measure speed via
-   two-step interleaved pooled reads (`bench 13` + 200-position game cohort)
-   on an idle host. Use live Stockfish, Rarog, and Basilisk binaries for real
-   differential, board-replay, equal-node, and pool measurements.
+   two-step interleaved reads (`bench 13` + 200-position game cohort; verify
+   PGO image determinism before pooling identical copies, and migrate from
+   `nps_read.py` to `colosseum-cli nps` on demand once durable `--positions-file`
+   ships) on an idle host. Use live Stockfish, Rarog, and Basilisk binaries for
+   real differential, board-replay, equal-node, and pool measurements.
 10. **Freeze predictions before exposure.** Commit experiment registrations
     before building or running them; append calibration afterwards without
     rewriting the prediction.
 11. **Latest stable Zig.** Manta tracks the **latest stable Zig release**
     (`0.17.1` today). Deprecated APIs, compatibility shims, and suboptimal
     patterns are forbidden. New stable Zig releases land as ad-hoc between-units
-    PRs following the 6-step upgrade protocol (release-note & feature survey,
-    pre-registered ledger row, full multi-profile qualification, `code_compare.py`
-    normalized instruction diff, conditional pooled NPS read, and changelog
-    update).
+    PRs following the 6-step upgrade protocol (release-note & minor-feature
+    survey, pre-registered ledger row, full multi-profile qualification,
+    `code_compare.py` normalized instruction diff across plain and PGO builds,
+    conditional NPS read only when instructions differ, and changelog update).
 12. **Clean commits, chunked squash PRs, open-PR workflow, and `/local/`.** Deliver
     work in bigger coherent chunks (e.g., a complete parent step or
     dependency-complete cluster per short-lived branch and PR rather than
@@ -154,10 +156,10 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 | A.2.4 | RESEARCH | I1 | Upgrade CI and tag-driven `release.yml` for the 5 supported platforms (`windows`/`linux` × `x64`/`arm64` + `macos-arm64`), `ci-ok`, `release-ok`, `documents`, `bench-agreement`, `verify_isa`, unpack-verify, static CRT. |
 | A.3.1 | RESEARCH | I2 | Build 4-tier universal x86-64 binary with symbol isolation, single baseline Fathom, and `universal/dispatch.zig` (slow-PEXT AMD guard + `MANTA_ISA`). |
 | A.3.2 | RESEARCH | V | Add `verify_isa.py`, Intel SDE CI tier-selection tests, and pooled-NPS parity gate vs single-tier `pext`. |
-| A.4.1 | RESEARCH | I1 | Adopt pinned Colosseum CLI via portable Python (`tools/colosseum.py` + TOML profiles) with shared `harness_common.py` guards and fastchess/weather-factory backup (verified on Windows x64 first). |
-| A.4.2 | RESEARCH | I1 | Implement Rule 7c single-run SPSA pipeline, `spsa_read.py`, `spsa_theta_audit.py`, and curvature sweep runner in portable Python. |
-| A.4.3 | RESEARCH | I1 | Implement two-step pooled-NPS (`nps_build_pool.py`, `nps_read.py` for `bench 13` + 200-position game cohort) and user-mode inline-attributing profiler in Python. |
-| A.4.4 | RESEARCH | I1 | Migrate deterministic fingerprint from `bench 6` to `bench 13` (40 FENs + EBF), rate probes, WAC/STS/canary runner, and cross-engine meters. |
+| A.4.1 | RESEARCH | I1 | Adopt pinned `colosseum-cli` `0.5.0` via portable Python (`tools/colosseum.py` + TOML profiles; re-pin `0.6.0` on demand once released) with shared `harness_common.py` guards and fastchess/weather-factory backup (verified on Windows x64 first). |
+| A.4.2 | RESEARCH | I1 | Implement Rule 7c single-run SPSA pipeline, `spsa_read.py` (migrate to `colosseum-cli spsa read --json` on demand once `0.6.0` ships), `spsa_theta_audit.py`, and curvature sweep runner in portable Python. |
+| A.4.3 | RESEARCH | I1 | Implement two-step NPS reads (`bench 13` + 200-position game cohort; check PGO determinism first, migrate to `colosseum-cli nps` + `host-load` on demand once `0.6.0`+ ships) and user-mode inline-attributing profiler in Python. |
+| A.4.4 | RESEARCH | I1 | Migrate deterministic fingerprint from `bench 6` to `bench 13` (40 FENs + EBF), rate probes, WAC/STS/canary runner (preferring `colosseum-cli suite`), and cross-engine meters. |
 | A.5.1 | RESEARCH | R3 | Audit board/movegen/SEE and build real-search replay benchmark comparing Manta vs Stockfish, Basilisk, Rarog, and Pawnocchio. |
 | A.5.2 | RESEARCH | I2 | Rebuild board state: drop dead keys/`MoveDelta`, cache `pinned`/`checkers`/`checking_squares`, add Cuckoo repetition, benchmark plain vs compressed PEXT. |
 | A.5.3 | RESEARCH | I2 | Rebuild pin-aware SEE and staged legal move generation without duplicate work across stages. |
@@ -235,19 +237,26 @@ infrastructure, measurement harnesses, fast board/movegen/SEE foundation, and
 - **A.4 Measurement harnesses, SPSA, NPS pools, profiler, and diagnostic instruments — `I1`.**
   Stand up Colosseum, Rule 7c SPSA, pooled NPS, inline profiling, and fixed-node
   diagnostic runners in portable Python (verified on Windows x64 first).
-    - **A.4.1 Adopt pinned Colosseum CLI in Python (`colosseum.py`) with shared guards and fastchess/weather-factory backup — `I1`.**
-      Add `tools/colosseum.py`, committed zero-adjudication TOML configs,
-      shared `harness_common.py` guards, `colosseum_recount.py`, and calibrate
-      null (tested on Windows x64 first).
+    - **A.4.1 Adopt pinned Colosseum CLI (`0.5.0`) in Python (`colosseum.py`) with shared guards and fastchess/weather-factory backup — `I1`.**
+      Pin released `colosseum-cli 0.5.0` first (upgrading to `0.6.0` on demand
+      once ready), add `tools/colosseum.py`, committed zero-adjudication TOML
+      configs, shared `harness_common.py` guards, `colosseum_recount.py`, and
+      calibrate null (tested on Windows x64 first).
     - **A.4.2 Rule 7c single-run SPSA pipeline and gradient-z checkpoint reader — `I1`.**
-      Add `spsa_config_to_colosseum.py`, `spsa_read.py`, `spsa_theta_audit.py`,
-      `spsa_convergence_model.py`, and zero-game curvature sweep tooling.
-    - **A.4.3 Two-step pooled-NPS (`bench 13` + 200-position game cohort) and inline-attributing profiler — `I1`.**
+      Add `spsa_config_to_colosseum.py`, `spsa_read.py` (replaced by
+      `colosseum-cli spsa read --json` + thin threshold check on demand once
+      `0.6.0` ships), `spsa_theta_audit.py`, `spsa_convergence_model.py`, and
+      zero-game curvature sweep tooling.
+    - **A.4.3 Two-step NPS reads (`bench 13` + 200-position game cohort) and inline-attributing profiler — `I1`.**
       Add portable Python `nps_build_pool.py` and `nps_read.py` with idle-host
-      guard, plus DWARF/PDB + `llvm-symbolizer` hotspot profiling (no ETW PMC).
+      guard (verifying whether Zig PGO builds are deterministic single images
+      before pooling copies, and migrating to `colosseum-cli nps` + `host-load`
+      on demand once `0.6.0`+ ships), plus DWARF/PDB + `llvm-symbolizer`
+      hotspot profiling (no ETW PMC).
     - **A.4.4 `bench 13` fingerprint migration, rate probes, WAC/STS/canary runner, and cross-engine meters — `I1`.**
-      Switch authoritative bench to 40-position `bench 13` + EBF, add `conversion_audit.py`,
-      fixed-node WAC/STS/canary runner, and search-rate counters.
+      Switch authoritative bench to 40-position `bench 13` + EBF, add
+      `conversion_audit.py`, fixed-node WAC/STS/canary checks (using
+      `colosseum-cli suite` where applicable), and search-rate counters.
 - **A.5 Board, move generation, and SEE rework — `R3`.**
   Eliminate the `0.638` board/SEE deficit so board speed never bottlenecks
   search or HCE.

@@ -18,9 +18,9 @@
     - [ ] **A.3.1** Multi-tier Zig universal build, symbol isolation, and baseline `universal/dispatch.zig` — **RESEARCH / I2**
     - [ ] **A.3.2** ISA contract verification, Intel SDE selection test in CI, and pooled-NPS parity gate — **RESEARCH / V**
 - [ ] **A.4** Measurement harnesses, SPSA, NPS pools, profiler, and diagnostic instruments — **I1**
-    - [ ] **A.4.1** Adopt pinned Colosseum CLI in Python (`colosseum.py`) with shared guards and fastchess/weather-factory backup — **RESEARCH / I1**
+    - [ ] **A.4.1** Adopt pinned Colosseum CLI (`0.5.0`) in Python (`colosseum.py`) with shared guards and fastchess/weather-factory backup — **RESEARCH / I1**
     - [ ] **A.4.2** Rule 7c single-run SPSA pipeline and gradient-z checkpoint reader — **RESEARCH / I1**
-    - [ ] **A.4.3** Two-step pooled-NPS (`bench 13` + 200-position game cohort) and inline-attributing profiler — **RESEARCH / I1**
+    - [ ] **A.4.3** Two-step NPS reads (`bench 13` + 200-position game cohort) and inline-attributing profiler — **RESEARCH / I1**
     - [ ] **A.4.4** `bench 13` fingerprint migration, rate probes, WAC/STS/canary runner, and cross-engine meters — **RESEARCH / I1**
 - [ ] **A.5** Board, move generation, and SEE rework — **R3**
     - [ ] **A.5.1** Board/movegen/SEE audit and real-search replay benchmark vs Stockfish, Basilisk, Rarog, and Pawnocchio — **RESEARCH / R3**
