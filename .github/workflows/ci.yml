@@ -14,6 +14,46 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  documents:
+    name: documents and tools
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      - name: Fetch pull request refs for commit citation checks
+        shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags \
+            "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" \
+            "+refs/pull/*/head:refs/remotes/origin/pr/*" || true
+
+      - name: Check rules, documents, architecture, and provenance
+        run: |
+          set -euo pipefail
+          python3 tools/diag/check_rules.py
+          python3 tools/diag/guide_board.py --check
+          python3 tools/diag/check_guide.py
+          python3 tools/diag/check_freeze.py
+          python3 tools/diag/check_dispositions.py
+          python3 tools/diag/check_citations.py
+          python3 tools/diag/check_arch.py
+          python3 tools/diag/phase_sweep.py --links
+
+      - name: Test CI and diagnostic Python tools
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tools/ci -p "test_*.py" -v
+          python3 -m unittest discover -s tools/diag -p "test_*.py" -v
+
   quality:
     name: quality and tests
     runs-on: ubuntu-24.04
@@ -22,8 +62,6 @@ jobs:
       - name: Check out
         uses: actions/checkout@v7
         with:
-          fetch-depth: 0
-          fetch-tags: true
           persist-credentials: false
 
       - name: Set up Zig
@@ -37,23 +75,11 @@ jobs:
       - name: Format and AST lint
         run: zig build lint
 
-      - name: Test CI release scripts
-        run: python3 -m unittest discover -s tools/ci -p "test_*.py" -v
-
-      - name: Check rules, documents, architecture, and provenance
+      - name: Compile all roots (default and -Dtune=true)
         run: |
-          python3 tools/diag/check_rules.py
-          python3 tools/diag/guide_board.py --check
-          python3 tools/diag/check_guide.py
-          python3 tools/diag/check_freeze.py
-          python3 tools/diag/check_dispositions.py
-          python3 tools/diag/check_citations.py
-          python3 tools/diag/check_arch.py
-          python3 tools/diag/phase_sweep.py --links
-          python3 -m unittest discover -s tools/diag -p "test_*.py" -v
-
-      - name: Compile all roots
-        run: zig build check
+          set -euo pipefail
+          zig build check
+          zig build check -Dtune=true
 
       - name: Test Debug
         run: zig build test -Doptimize=Debug
@@ -62,29 +88,46 @@ jobs:
       - name: Test ReleaseFast
         run: zig build test -Doptimize=ReleaseFast
 
+      - name: Build and verify ISA contracts across all x86-64 tiers
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(python3 tools/ci/release_check.py version)"
+          for tier in base sse42 avx2 pext avx512; do
+            echo "=== tier: $tier ==="
+            zig build dist -Dtier="$tier"
+            python3 tools/diag/verify_isa.py --tier "$tier" \
+              --binary "zig-out/dist/manta-v${version}-linux-x86-64-${tier}"
+          done
+
   native:
     name: native ${{ matrix.label }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
         include:
           - runner: ubuntu-24.04
-            label: linux-x86-64
+            label: linux-x64
             tier: sse42
+            dist_suffix: linux-x86-64-sse42
           - runner: ubuntu-24.04-arm
             label: linux-arm64
             tier: arm64
+            dist_suffix: linux-arm64
           - runner: windows-2025
-            label: windows-x86-64
+            label: windows-x64
             tier: sse42
+            dist_suffix: windows-x86-64-sse42.exe
           - runner: windows-11-arm
             label: windows-arm64
             tier: arm64
+            dist_suffix: windows-arm64.exe
           - runner: macos-26
             label: macos-arm64
             tier: arm64
+            dist_suffix: macos-arm64
     steps:
       - name: Check out
         uses: actions/checkout@v7
@@ -111,22 +154,88 @@ jobs:
       - name: Build canonical portable artifact
         run: zig build dist -Dtier=${{ matrix.tier }}
 
-      - name: Smoke-test executable
-        run: zig build run -Dtier=${{ matrix.tier }}
+      - name: Ensure objdump is available on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $found = python -c "import sys; sys.path.insert(0, 'tools/diag'); import verify_isa; print(verify_isa.find_objdump() or '')"
+          if (-not $found.Trim()) {
+            Write-Host "llvm-objdump not found; installing LLVM via winget"
+            winget install -e --id LLVM.LLVM --accept-package-agreements --accept-source-agreements --silent
+          } else {
+            Write-Host "Found objdump: $found"
+          }
 
-  gate:
-    name: gate
+      - name: Verify ISA contract and smoke-test executable
+        shell: bash
+        run: |
+          set -euo pipefail
+          interpreter=python3
+          command -v python3 >/dev/null || interpreter=python
+          version="$("$interpreter" tools/ci/release_check.py version | tr -d '\r')"
+          binary="zig-out/dist/manta-v${version}-${{ matrix.dist_suffix }}"
+          test -f "$binary"
+          "$interpreter" tools/diag/verify_isa.py --tier "${{ matrix.tier }}" --binary "$binary"
+          "$interpreter" tools/ci/release_smoke.py "$binary" "$version" "nodes-${{ matrix.label }}.txt"
+
+      - name: Upload bench node count
+        uses: actions/upload-artifact@v7
+        with:
+          name: nodes-${{ matrix.label }}
+          path: nodes-${{ matrix.label }}.txt
+          if-no-files-found: error
+
+  bench-agreement:
+    name: cross-platform bench agreement
+    needs: [native]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Download platform node counts
+        uses: actions/download-artifact@v7
+        with:
+          pattern: nodes-*
+          merge-multiple: true
+          path: nodes
+
+      - name: Require five platforms and one identical node count
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(nodes/nodes-*.txt)
+          test "${#files[@]}" -eq 5 || {
+            echo "::error::expected 5 platform node files, found ${#files[@]}"
+            ls -la nodes
+            exit 1
+          }
+          unique_file="$(mktemp)"
+          for file in "${files[@]}"; do
+            value="$(tr -d '\r\n' < "$file")"
+            [[ "$value" =~ ^[0-9]+$ ]] || { echo "::error::invalid node count in $file: $value"; exit 1; }
+            echo "$(basename "$file"): $value"
+            echo "$value" >> "$unique_file"
+          done
+          distinct="$(sort -u "$unique_file" | wc -l)"
+          if [ "$distinct" -ne 1 ]; then
+            echo "::error::platforms disagree on bench node count"
+            sort -u "$unique_file"
+            exit 1
+          fi
+          echo "all 5 platforms agree: $(sort -u "$unique_file") nodes"
+
+  ci-ok:
+    name: ci-ok
     if: ${{ always() }}
-    needs: [quality, native]
+    needs: [documents, quality, native, bench-agreement]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Require every CI job
         shell: bash
         env:
-          QUALITY_RESULT: ${{ needs.quality.result }}
-          NATIVE_RESULT: ${{ needs.native.result }}
+          RESULTS: ${{ toJSON(needs.*.result) }}
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}
         run: |
-          printf 'quality=%s\nnative=%s\n' "$QUALITY_RESULT" "$NATIVE_RESULT"
-          test "$QUALITY_RESULT" = success
-          test "$NATIVE_RESULT" = success
+          echo "$RESULTS"
+          [ "$FAILED" = "false" ] || { echo "::error::one or more required CI jobs did not succeed"; exit 1; }

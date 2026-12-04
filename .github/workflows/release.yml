@@ -38,7 +38,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
-            git fetch origin master
+            git fetch origin master --tags
             python3 tools/ci/release_check.py check "$GITHUB_REF_NAME" --base origin/master --notes release-notes.md
             mode=release
             version="${GITHUB_REF_NAME#v}"
@@ -66,7 +66,7 @@ jobs:
           if-no-files-found: error
 
   build:
-    name: Build ${{ matrix.label }}
+    name: Build ${{ matrix.os_name }}-${{ matrix.arch }}
     needs: prepare
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
@@ -75,30 +75,35 @@ jobs:
       matrix:
         include:
           - runner: ubuntu-24.04
-            label: linux-x86-64
+            os_name: linux
+            arch: x64
             tier: sse42
             dist_suffix: linux-x86-64-sse42
-            suffix: linux-x86-64
+            static_flag: "-Dstatic=true"
           - runner: ubuntu-24.04-arm
-            label: linux-arm64
+            os_name: linux
+            arch: arm64
             tier: arm64
             dist_suffix: linux-arm64
-            suffix: linux-arm64
+            static_flag: "-Dstatic=true"
           - runner: windows-2025
-            label: windows-x86-64
+            os_name: windows
+            arch: x64
             tier: sse42
             dist_suffix: windows-x86-64-sse42.exe
-            suffix: windows-x86-64.exe
+            static_flag: ""
           - runner: windows-11-arm
-            label: windows-arm64
+            os_name: windows
+            arch: arm64
             tier: arm64
             dist_suffix: windows-arm64.exe
-            suffix: windows-arm64.exe
+            static_flag: ""
           - runner: macos-26
-            label: macos-arm64
+            os_name: macos
+            arch: arm64
             tier: arm64
             dist_suffix: macos-arm64
-            suffix: macos-arm64
+            static_flag: ""
 
     steps:
       - name: Check out
@@ -110,44 +115,134 @@ jobs:
         uses: ./.github/actions/setup-zig
         timeout-minutes: 6
 
+      - name: Verify exact Zig
+        shell: bash
+        run: test "$(zig version)" = "0.17.1"
+
       - name: Build portable release artifact
         shell: bash
         run: |
           set -euo pipefail
           version="${{ needs.prepare.outputs.version }}"
-          zig build dist -Dtier=${{ matrix.tier }} -Dversion="$version"
-          mkdir -p release-output
+          zig build dist -Dtier=${{ matrix.tier }} -Dversion="$version" ${{ matrix.static_flag }}
           built="zig-out/dist/manta-v${version}-${{ matrix.dist_suffix }}"
           test -f "$built"
-          cp "$built" "release-output/manta-v${version}-${{ matrix.suffix }}"
 
-      - name: Smoke-test and fingerprint executable
+      - name: Package release archive and unpack for verification
+        id: asset
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${{ needs.prepare.outputs.version }}"
+          built="zig-out/dist/manta-v${version}-${{ matrix.dist_suffix }}"
+          interpreter=python3
+          command -v python3 >/dev/null || interpreter=python
+          archive_path="$("$interpreter" tools/ci/package_release.py package \
+            --binary "$built" \
+            --version "$version" \
+            --os "${{ matrix.os_name }}" \
+            --arch "${{ matrix.arch }}" \
+            --out-dir asset | tr -d '\r')"
+          unpacked_bin="$("$interpreter" tools/ci/package_release.py unpack \
+            --archive "$archive_path" \
+            --dest unpacked | tr -d '\r')"
+          test -f "$archive_path"
+          test -f "$unpacked_bin"
+          archive_name="$(basename "$archive_path")"
+          echo "archive=$archive_name" >> "$GITHUB_OUTPUT"
+          echo "bin=$unpacked_bin" >> "$GITHUB_OUTPUT"
+          echo "packaged $archive_name -> unpacked $unpacked_bin"
+
+      - name: Ensure objdump is available on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $found = python -c "import sys; sys.path.insert(0, 'tools/diag'); import verify_isa; print(verify_isa.find_objdump() or '')"
+          if (-not $found.Trim()) {
+            Write-Host "llvm-objdump not found; installing LLVM via winget"
+            winget install -e --id LLVM.LLVM --accept-package-agreements --accept-source-agreements --silent
+          } else {
+            Write-Host "Found objdump: $found"
+          }
+
+      - name: Verify ISA contract on unpacked binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          interpreter=python3
+          command -v python3 >/dev/null || interpreter=python
+          "$interpreter" tools/diag/verify_isa.py \
+            --tier "${{ matrix.tier }}" \
+            --binary "${{ steps.asset.outputs.bin }}"
+
+      - name: Verify static CRT and platform runtime contract on unpacked binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          bin="${{ steps.asset.outputs.bin }}"
+          case "${{ matrix.os_name }}" in
+            linux)
+              if readelf -l "$bin" | grep -q INTERP; then
+                echo "::error::Linux release binary is dynamically linked (has PT_INTERP)"
+                readelf -d "$bin" | grep NEEDED || true
+                exit 1
+              fi
+              echo "Linux static musl CRT verified: no PT_INTERP"
+              ;;
+            macos)
+              minos="$(vtool -show-build "$bin" | awk '$1 == "minos" {print $2}')"
+              echo "macOS minimum deployment version: $minos"
+              [ "$minos" = "11.0" ] || {
+                echo "::error::macOS asset requires minos $minos, expected 11.0"
+                exit 1
+              }
+              ;;
+            windows)
+              readobj="$(command -v llvm-readobj || true)"
+              if [ -z "$readobj" ] && [ -f "/c/Program Files/LLVM/bin/llvm-readobj.exe" ]; then
+                readobj="/c/Program Files/LLVM/bin/llvm-readobj.exe"
+              fi
+              if [ -n "$readobj" ]; then
+                imports="$("$readobj" --coff-imports "$bin" | grep -i 'Name:' || true)"
+                echo "$imports"
+                if echo "$imports" | grep -qiE 'libgcc|libwinpthread|vcruntime|msvcp|msys|cygwin'; then
+                  echo "::error::Windows binary imports non-OS runtime DLL"
+                  exit 1
+                fi
+                echo "Windows OS-only DLL import contract verified"
+              else
+                echo "llvm-readobj unavailable; skipping optional COFF import check"
+              fi
+              ;;
+          esac
+
+      - name: Smoke-test and fingerprint unpacked binary
         shell: bash
         run: |
           set -euo pipefail
           version="${{ needs.prepare.outputs.version }}"
           expected="${{ needs.prepare.outputs.expected_nodes }}"
-          binary="release-output/manta-v${version}-${{ matrix.suffix }}"
+          bin="${{ steps.asset.outputs.bin }}"
+          archive="${{ steps.asset.outputs.archive }}"
           interpreter=python3
           command -v python3 >/dev/null || interpreter=python
-          "$interpreter" tools/ci/release_smoke.py "$binary" "$version" "release-output/bench-${{ matrix.label }}.txt"
-          nodes="$(tr -d '\r\n' < "release-output/bench-${{ matrix.label }}.txt")"
+          "$interpreter" tools/ci/release_smoke.py "$bin" "$version" "asset/${archive}.nodes"
+          nodes="$(tr -d '\r\n' < "asset/${archive}.nodes")"
           test "$nodes" = "$expected" || {
             echo "::error::bench-6 fingerprint $nodes differs from declared $expected"
             exit 1
           }
 
-      - name: Upload release candidate
+      - name: Upload release asset
         uses: actions/upload-artifact@v7
         with:
-          name: release-${{ matrix.label }}
-          path: release-output/*
+          name: asset-${{ matrix.os_name }}-${{ matrix.arch }}
+          path: asset/*
           if-no-files-found: error
 
   collect:
     name: Verify the complete matrix
     needs: [prepare, build]
-    if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -156,75 +251,32 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Require every build
-        env:
-          RESULTS: ${{ toJSON(needs.*.result) }}
-        run: |
-          echo "$RESULTS"
-          exit ${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')) && 1 || 0 }}
-
-      - name: Download release candidates
+      - name: Download release assets
         uses: actions/download-artifact@v7
         with:
-          pattern: release-*
+          pattern: asset-*
           merge-multiple: true
-          path: release-output
+          path: bundle
 
-      - name: Require five assets and one fingerprint
-        shell: bash
-        run: |
-          set -euo pipefail
-          expected="${{ needs.prepare.outputs.expected_nodes }}"
-          shopt -s nullglob
-          files=(release-output/bench-*.txt)
-          test "${#files[@]}" -eq 5
-          for file in "${files[@]}"; do
-            value=$(<"$file")
-            value=${value%$'\r'}
-            [[ "$value" =~ ^[0-9]+$ ]]
-            echo "$file: $value"
-            test "$value" = "$expected"
-          done
-
-      - name: Package release archives
+      - name: Verify five archives, contents, executable bits, and one fingerprint
         shell: bash
         run: |
           set -euo pipefail
           version="${{ needs.prepare.outputs.version }}"
-          mkdir -p dist
-          for asset in \
-            "manta-v${version}-linux-x86-64" \
-            "manta-v${version}-linux-arm64" \
-            "manta-v${version}-windows-x86-64.exe" \
-            "manta-v${version}-windows-arm64.exe" \
-            "manta-v${version}-macos-arm64"; do
-            test -f "release-output/$asset"
-            folder="${asset%.exe}"
-            mkdir -p "$folder"
-            cp "release-output/$asset" "$folder/$asset"
-            cp LICENSE "$folder/LICENSE.txt"
-            cp third_party/fathom/LICENSE "$folder/LICENSE-Fathom.txt"
-            cp README.md "$folder/README.md"
-            cp CHANGELOG.md "$folder/CHANGELOG.md"
-            if [[ "$asset" == *.exe ]]; then
-              zip -r "dist/$folder.zip" "$folder"
-            else
-              chmod +x "$folder/$asset"
-              tar -czf "dist/$folder.tar.gz" "$folder"
-            fi
-            rm -rf "$folder"
-          done
-          cd dist
-          test "$(ls | wc -l)" -eq 5
-          sha256sum ./* | sed 's# \./# #' | tee SHA256SUMS.tmp
-          mv SHA256SUMS.tmp SHA256SUMS
-          ls -la
+          expected="${{ needs.prepare.outputs.expected_nodes }}"
+          python3 tools/ci/package_release.py verify-bundle \
+            --bundle-dir bundle \
+            --version "$version" \
+            --expected-nodes "$expected" \
+            --write-checksums
+          (cd bundle && sha256sum --check SHA256SUMS)
+          ls -la bundle
 
       - name: Upload packaged bundle
         uses: actions/upload-artifact@v7
         with:
           name: manta-${{ needs.prepare.outputs.mode }}-${{ github.sha }}
-          path: dist/*
+          path: bundle/*
           if-no-files-found: error
           retention-days: ${{ needs.prepare.outputs.mode == 'candidate' && 30 || 90 }}
 
@@ -245,7 +297,7 @@ jobs:
 
       - name: Verify tagged commit is on release line
         run: |
-          git fetch origin master
+          git fetch origin master --tags
           python3 tools/ci/release_check.py line "$GITHUB_REF_NAME" --base origin/master
 
       - name: Download packaged bundle
@@ -267,7 +319,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" bundle/manta-v*.zip bundle/manta-v*.tar.gz bundle/SHA256SUMS \
+          gh release create "$GITHUB_REF_NAME" bundle/manta-*.zip bundle/manta-*.tar.gz bundle/SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" --verify-tag --latest \
             --title "Manta ${{ needs.prepare.outputs.version }}" \
             --notes-file notes/release-notes.md
+
+  release-ok:
+    name: release-ok
+    if: ${{ always() }}
+    needs: [prepare, build, collect]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every release verification job
+        shell: bash
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}
+        run: |
+          echo "$RESULTS"
+          [ "$FAILED" = "false" ] || { echo "::error::one or more required release jobs did not succeed"; exit 1; }

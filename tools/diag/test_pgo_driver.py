@@ -38,8 +38,9 @@ class PgoDriverTests(unittest.TestCase):
 
     def test_linux_link_flags_include_pthread_and_math(self):
         self.assertEqual(pgo_driver.link_extra_flags("linux"), ["-lpthread", "-lm"])
-        self.assertEqual(pgo_driver.link_extra_flags("windows"), [])
-        self.assertEqual(pgo_driver.link_extra_flags("macos"), [])
+        self.assertEqual(pgo_driver.link_extra_flags("linux", static=True), ["-static", "-lpthread", "-lm"])
+        self.assertEqual(pgo_driver.link_extra_flags("windows", static=True), [])
+        self.assertEqual(pgo_driver.link_extra_flags("macos", static=False), [])
 
 
 if __name__ == "__main__":

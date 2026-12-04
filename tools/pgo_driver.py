@@ -139,9 +139,12 @@ def run_training_bench(binary: pathlib.Path, depth: int) -> int:
             proc.wait()
 
 
-def link_extra_flags(os_tag: str) -> list[str]:
+def link_extra_flags(os_tag: str, static: bool = False) -> list[str]:
     if os_tag == "linux":
-        return ["-lpthread", "-lm"]
+        flags = ["-lpthread", "-lm"]
+        if static:
+            flags = ["-static", *flags]
+        return flags
     return []
 
 
@@ -168,7 +171,9 @@ def build_pgo(args: argparse.Namespace) -> int:
     profdata_tool = find_tool(args.llvm_profdata, "LLVM_PROFDATA", "llvm-profdata")
     zig_cpu = zig_cpu_for_tier(args.tier, args.arch)
     arch_flags = clang_arch_flags(args.tier, args.arch)
-    extra_link = link_extra_flags(args.os)
+    target_flags = ["-target", args.zig_target] if args.zig_target else []
+    train_link = link_extra_flags(args.os, static=False)
+    final_link = link_extra_flags(args.os, static=args.static)
 
     output_path = pathlib.Path(args.output)
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -185,6 +190,7 @@ def build_pgo(args: argparse.Namespace) -> int:
                     "cc",
                     "-O3",
                     "-std=c11",
+                    *target_flags,
                     f"-mcpu={zig_cpu}",
                     "-mllvm",
                     "-align-all-functions=6",
@@ -229,12 +235,13 @@ def build_pgo(args: argparse.Namespace) -> int:
                 [
                     args.zig,
                     "cc",
+                    *target_flags,
                     f"-mcpu={zig_cpu}",
                     str(gen_obj),
                     str(tbprobe_obj),
                     str(syzygy_obj),
                     prof_lib,
-                    *extra_link,
+                    *train_link,
                     "-o",
                     str(train_bin),
                 ]
@@ -269,11 +276,12 @@ def build_pgo(args: argparse.Namespace) -> int:
             [
                 args.zig,
                 "cc",
+                *target_flags,
                 f"-mcpu={zig_cpu}",
                 str(pgo_obj),
                 str(tbprobe_obj),
                 str(syzygy_obj),
-                *extra_link,
+                *final_link,
                 "-o",
                 str(output_path),
             ]
@@ -297,6 +305,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--profile-out", default="", help="Optional path to save merged .profdata")
     ap.add_argument("--clang", default=None, help="Explicit clang binary path")
     ap.add_argument("--llvm-profdata", default=None, help="Explicit llvm-profdata binary path")
+    ap.add_argument("--zig-target", default="", help="Optional explicit -target triple for zig cc")
+    ap.add_argument("--static", action="store_true", help="Link static musl CRT on Linux")
     return ap.parse_args(argv)
 
 
