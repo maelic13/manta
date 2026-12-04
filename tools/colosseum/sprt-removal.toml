@@ -1,0 +1,7 @@
+# Removal or simplification gate: [-1.75, 0.25] nElo.
+
+extend = "sprt-default.toml"
+
+[options]
+elo0 = -1.75
+elo1 = 0.25

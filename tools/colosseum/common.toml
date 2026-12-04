@@ -1,0 +1,17 @@
+# Conditions every Manta workflow shares on Colosseum CLI. Inherited, never run
+# on its own: `extend = "common.toml"` from a workflow file, or pass it with
+# --run-file beside an explicit command.
+#
+# Zero adjudication (ADR-0071, natural-v1): measured games end only by the rules
+# of chess. Paths resolve relative to this file.
+
+[options]
+book = "../books/UHO_Lichess_4852_v1.epd"
+book-order = "random"
+
+# One game per physical core, core 0 left to the operating system.
+placement = "auto"
+headroom-cores = 1
+
+# Keep each slot's two engine processes across games so startup cost is paid once.
+engine-processes = "per-slot"

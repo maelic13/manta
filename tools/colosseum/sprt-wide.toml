@@ -1,0 +1,7 @@
+# Wide gate for justified large priors only: [0, 10] nElo.
+
+extend = "sprt-default.toml"
+
+[options]
+elo0 = 0
+elo1 = 10

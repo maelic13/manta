@@ -1,0 +1,18 @@
+# Rule 7c single-run SPSA tune policy: 15 slots, 30 games/iteration,
+# r-end 0.00155, zero adjudication.
+# Generate per-group tune/run files with:
+#   python tools/spsa_config_to_colosseum.py <group> --rule7c --ceiling 6000
+
+extend = "common.toml"
+command = ["spsa"]
+
+[options]
+concurrency = 15
+games-per-iteration = 30
+r-end = 0.00155
+
+base-ms = 3000
+increment-ms = 30
+margin-ms = 20
+
+option = ["Hash=64", "Threads=1"]
