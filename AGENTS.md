@@ -60,7 +60,7 @@ Read every triggered module in full before acting in its scope; when unsure whet
 
 ## 7. Git, commits, squash PRs & Open PR workflow
 
-- `master` is the sole trunk. Put each coherent unit on a short-lived branch from `master` (merge `master` in before PR if it moved), commit in small verified steps without asking, and separate engine commits from tooling or documentation commits.
+- `master` is the sole trunk. Deliver work in bigger coherent chunks (e.g., a complete parent step or dependency-complete cluster per short-lived branch and PR rather than micro-PRs per sub-leaf). Merge `master` in before PR if it moved, commit in small verified steps without asking, and separate engine commits from tooling or documentation commits.
 - Never amend, push, delete a remote branch, open or merge a PR, or rewrite history unless explicitly asked.
 - **Standing "Open PR" 4-step workflow** (when the maintainer asks to open or do a PR, execute all four steps without asking):
   1. **Clean-up:** check `git status`, merge `origin/master` if `master` moved, remove stray files, and run scoped local checks (`zig build lint`, doc checks, relevant tests).

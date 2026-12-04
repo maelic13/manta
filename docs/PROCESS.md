@@ -192,10 +192,11 @@ release lands as an ad-hoc between-units PR:
 ## 7. Branches, PRs, phase-close sweep, and releases
 
 - **Trunk & branches:** `master` stays on `X.Y.Z-dev` between releases (`X.Y.Z`
-  on release PRs). Each coherent unit lives on a short-lived branch from
-  `master`, commits in small verified steps (engine separate from tooling/docs),
-  and merges via PR as one Stockfish/Linux-style squash commit with **zero AI
-  attribution**.
+  on release PRs). Deliver work in bigger coherent chunks (e.g., a complete
+  parent step or dependency-complete cluster per short-lived branch and PR
+  rather than micro-PRs per sub-leaf), commit in small verified steps (engine
+  separate from tooling/docs), and merge via PR as one Stockfish/Linux-style
+  squash commit with **zero AI attribution**.
 - **Standing "Open PR" 4-step workflow:** when asked to open/do a PR: (1) clean
   up (`git status`, merge `origin/master` if moved, remove stray files, run
   scoped local checks), (2) `git push -u origin <branch>`, (3) `gh pr create

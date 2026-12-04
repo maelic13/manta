@@ -8,7 +8,7 @@ implemented. The canonical process examples live in the
 Later phases may activate a transcript when its required capability exists,
 but they may not silently change an expected line, ordering rule, state
 transition, or failure policy. A deliberate change updates this contract, its
-transcripts, `REQUIREMENTS.md`, and the owning plan entry together.
+transcripts, `docs/DESIGN.md`, and the owning `docs/PLAN.md` entry together.
 
 ## 1. Text framing and bounds
 
@@ -157,7 +157,7 @@ finishes the active job's required publication exactly once, and joins its
 owned workers before committing the prepared position or option value.
 
 A resource-changing option follows the stricter ownership order in
-`ARCHITECTURE.md`: validate syntax and range, stop and join workers, retain the
+`docs/DESIGN.md` (originally ADR-0002 / ADR-0007): validate syntax and range, stop and join workers, retain the
 old generation, construct and validate the replacement while idle, swap only
 on success, then destroy the old generation. A construction failure therefore
 leaves the old resource and option value active, although the preceding search
@@ -202,7 +202,7 @@ job.
 | `go` | Search form in §6 or diagnostic `go perft <depth>` | Search info and one `bestmove`, or perft records only | Replaces an active job in order. |
 | `stop` | `stop` | Required search or diagnostic completion, if active | Urgent and epoch-tagged; otherwise no-op. |
 | `ponderhit` | `ponderhit` | Retained or eventual `bestmove` when normal limits end | Valid only for matching ponder epoch; otherwise no-op. |
-| `bench` | `bench [depth] [repeats]` | Frozen bench position records and summary only | Diagnostic job; contract is in `PLAN.md` §4.2 and ADR-0021. |
+| `bench` | `bench [depth] [repeats]` | Frozen bench position records and summary only | Diagnostic job; contract is in `docs/DESIGN.md` and ADR-0021. |
 | `quit` | `quit` | None required | Urgent bounded shutdown with exit code 0. |
 | EOF | Input stream closes | None required | Same lifecycle as `quit`. |
 
@@ -296,7 +296,7 @@ Perft never emits search `info` or `bestmove` records.
 
 ### 6.4 Bench output
 
-`bench` follows the versioned 40-position work contract in `PLAN.md` §4.2.
+`bench` follows the versioned 40-position work contract in `docs/DESIGN.md` and ADR-0021.
 Arguments are positive decimal integers and requested depth shares the
 authoritative depth ceiling. `manta-search-bench-v1` defaults to depth `13`
 since 1.2.1; recorded fingerprints keep naming depth `6` explicitly

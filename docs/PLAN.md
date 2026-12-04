@@ -99,10 +99,12 @@ two ordered stages:
     pre-registered ledger row, full multi-profile qualification, `code_compare.py`
     normalized instruction diff, conditional pooled NPS read, and changelog
     update).
-12. **Clean commits, squash PRs, open-PR workflow, and `/local/`.** Engine,
-    tooling, and documentation changes go in separate commits on short-lived
-    branches and land via PR as one Stockfish/Linux-style squash commit with
-    zero AI attribution. When the maintainer asks to open a PR, clean up/verify
+12. **Clean commits, chunked squash PRs, open-PR workflow, and `/local/`.** Deliver
+    work in bigger coherent chunks (e.g., a complete parent step or
+    dependency-complete cluster per short-lived branch and PR rather than
+    micro-PRs). Separate engine, tooling, and documentation commits inside the
+    branch, and land via PR as one Stockfish/Linux-style squash commit with zero
+    AI attribution. When the maintainer asks to open a PR, clean up/verify
     locally, push, create the PR, and watch/auto-fix CI checks until green. At
     each phase close, run `phase_sweep.py` to archive closed phase text and
     unreferenced study files into `/local/` while keeping the sweep's parent
@@ -191,7 +193,7 @@ infrastructure, measurement harnesses, fast board/movegen/SEE foundation, and
   Split rules under strict 18 KB budgets, establish forward-only document
   ownership, configure `/local/` separation, and align GitHub PR/branch rules.
     - **A.1.1 Single agent-agnostic `AGENTS.md`, modular `docs/rules/`, and `check_rules.py` — `I1`, CLOSED 2026-12-04.**
-      Core `AGENTS.md` (≤18,000 B, ≤200 lines, Gemini + Claude tier table,
+      Core `AGENTS.md` (≤18,000 B, ≤200 lines, capability-class model table,
       no `CLAUDE.md`/`.claude/`) plus 6 triggered modules (`research`, `engine`,
       `measurement`, `gating`, `documents`, `evidence`) enforced in CI.
     - **A.1.2 Migrate roadmap, ledger, `PROCESS.md`, `DESIGN.md`, and `HISTORY.md` into `docs/` — `M`, CLOSED 2026-12-04.**

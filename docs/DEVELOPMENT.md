@@ -110,8 +110,8 @@ are stated in the canonical filename.
 
 `zig build fmt` checks canonical formatting and parses every repository Zig
 source. `zig build policy` checks required files, local Markdown links and
-anchors, PLAN/GUIDE step synchronization, requirement IDs, dependency
-direction and public-reference policy. Both are included in `zig build lint`.
+anchors, PLAN/GUIDE synchronization, dependency direction and public-reference
+policy. Both are included in `zig build lint`.
 `zig build test` also builds Manta and drives every currently active canonical
 UCI transcript as a real child process with bounded waits.
 

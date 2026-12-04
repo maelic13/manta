@@ -62,9 +62,7 @@ flowchart TD
     facade --> eval
     facade --> chess
     facade --> score
-    uci --> engine
-    uci --> chess
-    uci --> score
+    uci --> facade
     adapters --> engine
     adapters --> search
     adapters --> eval
@@ -78,13 +76,19 @@ flowchart TD
     search --> score
     eval --> chess
     eval --> score
+    score --> chess
 ```
 
 - Arrows mean "may import or depend on"; edges not drawn are forbidden, and no
   inward domain/policy module (`chess`, `score`, `eval`, `search`, `engine`)
   may import `src/uci/` or perform direct stdout/stderr I/O.
-- `src/uci/` talks to search/eval only through `src/engine/` (plus `chess`
-  notation for legal PV formatting and `score` conversions for `cp`/`mate`).
+- `src/uci/` imports the `manta` facade (`src/manta.zig`) and never bypasses
+  the boundary with direct relative imports into `src/chess/`, `src/eval/`, or
+  `src/search/` (using `engine` for control, `chess`/`score` for legal PV and
+  `cp`/`mate` formatting, and `search` only for `CompletedIteration` / tune
+  parameter descriptors).
+- `src/score.zig` depends only on `src/chess/types.zig` (`max_ply`) to keep one
+  shared ply limit across the codebase.
 - Port contracts live with the inward consumer that owns the need (command/event
   sinks in `engine`, tablebase probe contract in `search`, evaluator interfaces
   in `eval`). Runtime indirection belongs only at approved coarse boundaries.
@@ -107,8 +111,9 @@ flowchart TD
   must never manufacture terminal, draw/rule-50, or tablebase scores owned by search.
 
 ### Evaluation and endgame recognizers (`src/eval/endgame.zig`)
-- Seven-piece cutoff (`@popCount(occupied) <= 7`) gates 17 exact-signature
-  recognizers (`kxk` through `krppkrp`).
+- Seven-piece cutoff (`@popCount(occupied) <= 7`) gates 16 exact-signature
+  recognizers (`kbnk` through `krppkrp`) plus the bare-king `kxk` fallback (17
+  `Kind` variants total).
 - Recognizers emit only white-relative ordinary `Value` or `Scale` factors (never
   mate, draw, or tablebase verdicts). Heuristic scaling never asserts a draw it
   cannot prove (guarded by floor constants once Phase `D.3` completes).
@@ -123,8 +128,11 @@ flowchart TD
   payload), .release)`. Probes check `guard_before != 0`, `guard_before ==
   guard_after`, and `guard_after == validation(key, payload)` so torn or mixed
   SMP reads become misses.
-- Stored mate scores normalize to/from root-relative vs node-ply distance on
-  store and probe; `static_eval` stores raw (rule-50 undamped) evaluation when
+- Stored mate and tablebase scores (`isDistanceRelative`) normalize to/from
+  node-relative vs root-relative ply distance on store and probe;
+  `scoreFromTableWithClock` also guards mate scores against `rule50` (demoting
+  undeliverable mates where `distance > 99 - min(rule50, 99)` to
+  `±mate_min_raw`). `static_eval` stores raw (rule-50 undamped) evaluation when
   representable.
 - Every TT move consumer must validate legality on the live position before use.
 

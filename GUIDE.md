@@ -1,6 +1,6 @@
 # Manta development guide
 
-<!-- board: generated from PLAN.md by `python tools/diag/guide_board.py`; edit PLAN, never this block -->
+<!-- board: generated from docs/PLAN.md by `python tools/diag/guide_board.py`; edit docs/PLAN.md, never this block -->
 **Now: A.1.3** (`I1`): Set up `/local/`, `phase_sweep.py`, doc checkers, and GitHub PR/branch rules.
 
 ## Phase A — Process, repository, build/tiers, instruments, board rework, and baselines

@@ -38,7 +38,7 @@ monoliths are preserved at `git show 986b658:REQUIREMENTS.md` and
 ## 3. Completed current-roadmap work (Phase A)
 
 - **2026-12-04 — `A.1.1` CLOSED:** Split monolithic `AGENTS.md` into an
-  agent-agnostic core (`85` lines, `10,828` CRLF bytes) plus six triggered
+  agent-agnostic core (`<=18 KB`, `<=200` lines) plus six triggered
   modules (`docs/rules/{research,engine,measurement,gating,documents,evidence}.md`),
   added `tools/diag/check_rules.py` (budgets, stub/import/register guards,
   `--triggered` git diff union), and wired rule + board checks into CI.
