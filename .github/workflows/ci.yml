@@ -38,6 +38,12 @@ jobs:
       - name: Test CI release scripts
         run: python3 -m unittest discover -s tools/ci -p "test_*.py" -v
 
+      - name: Check agent rules and diagnostic scripts
+        run: |
+          python3 tools/diag/check_rules.py
+          python3 tools/diag/guide_board.py --check
+          python3 -m unittest discover -s tools/diag -p "test_*.py" -v
+
       - name: Compile all roots
         run: zig build check
 
