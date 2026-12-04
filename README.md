@@ -42,7 +42,9 @@ profile-guided tiers (`base`, `sse42`, `avx2`, and `pext`). They run on any
 64-bit Intel or AMD processor and automatically select the fastest tier at
 startup (avoiding slow microcoded `pext` on AMD Bulldozer/Excavator and
 Zen 1/2). Set `MANTA_ISA=base|sse42|avx2|pext` to force a specific supported
-tier. The ARM downloads run on any 64-bit ARM processor.
+tier. The Windows and Linux downloads are self-contained (static CRT on Linux),
+the macOS download requires macOS 11 or newer, and the ARM downloads run on any
+64-bit ARM processor.
 
 ## Use Manta
 
@@ -100,8 +102,9 @@ Useful build options are:
 | Option | Meaning |
 |---|---|
 | `-Dtier=auto` | Host's best portable tier (`pext`, `avx2`, `sse42`, `base`, or `arm64`); this is the default |
-| `-Dtier=base\|sse42\|avx2\|pext\|avx512\|native\|arm64` | Select an explicit single CPU tier (`avx2` is `x86-64-v3` without PEXT; `pext` enables fast BMI2 PEXT) |
+| `-Dtier=base\|sse42\|avx2\|pext\|avx512\|universal\|native\|arm64` | Select an explicit CPU tier (`avx2` is `x86-64-v3` without PEXT; `pext` enables fast BMI2 PEXT; `universal` bundles `base`/`sse42`/`avx2`/`pext`) |
 | `-Dpgo=true` | Build with LLVM profile-guided optimization trained on `bench 13` (requires `ReleaseFast`, `clang`, and `llvm-profdata`) |
+| `-Dstatic=true` | Link a static musl C runtime on Linux (no glibc dependency) |
 | `-Doptimize=Debug\|ReleaseSafe\|ReleaseFast\|ReleaseSmall` | Select the Zig optimization mode |
 | `-Dversion=X.Y.Z` | Override the embedded semantic version for a controlled build |
 

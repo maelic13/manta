@@ -50,10 +50,11 @@ Manta <version> by Miloslav Macurek (<tier>, <kinds>)
 
 `<version>` is the authoritative UCI identity: `X.Y.Z` on releases, and
 `dev-<yyyymmdd>-<8hex>` (or `dev-<yyyymmdd>-m-<8hex>` for a dirty tree) on
-development builds. `<tier>` and `<kinds>` describe the CPU tier and build
-configuration (such as `native` or `portable`, non-default optimization modes,
-and `tune`). The startup line is not repeated. Failure before successful
-initialization writes only to stderr and exits non-zero.
+development builds. `<tier>` and `<kinds>` describe the CPU tier (`base`, `sse42`, `avx2`, `pext`,
+`avx512`, `arm64`, or `native`) and build configuration (`release` or
+non-default optimization modes, plus optional `pgo` and `tune`). The startup
+line is not repeated. Failure before successful initialization writes only to
+stderr and exits non-zero.
 
 Every accepted `uci` command emits a fresh handshake in this order:
 
