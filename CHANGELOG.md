@@ -8,6 +8,9 @@ All notable user-visible changes to Manta are recorded here. The format follows
 
 ### Changed
 
+- `ReleaseFast` builds now align Manta functions to 64 bytes and support
+  optional LLVM profile-guided optimization (`-Dpgo=true`) trained on
+  `bench 13`.
 - `zig build` now defaults to the host's best portable CPU tier (`pext`, `avx2`,
   `sse42`, `base`, or `arm64`) instead of host-specific `-mcpu=native`, and
   exposes explicit `-Dtier=base|sse42|avx2|pext|avx512|native|arm64` builds

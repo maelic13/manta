@@ -104,12 +104,13 @@ Useful build options are:
 |---|---|
 | `-Dtier=auto` | Host's best portable tier (`pext`, `avx2`, `sse42`, `base`, or `arm64`); this is the default |
 | `-Dtier=base\|sse42\|avx2\|pext\|avx512\|native\|arm64` | Select an explicit single CPU tier (`avx2` is `x86-64-v3` without PEXT; `pext` enables fast BMI2 PEXT) |
+| `-Dpgo=true` | Build with LLVM profile-guided optimization trained on `bench 13` (requires `ReleaseFast`, `clang`, and `llvm-profdata`) |
 | `-Doptimize=Debug\|ReleaseSafe\|ReleaseFast\|ReleaseSmall` | Select the Zig optimization mode |
 | `-Dversion=X.Y.Z` | Override the embedded semantic version for a controlled build |
 
-Cross-compilation and raw `-Dtarget`/`-Dcpu` overrides are not supported, and
-`-Dpgo` fails until the measured PGO pipeline is implemented. Release artifacts
-are built natively on each supported platform.
+Cross-compilation and raw `-Dtarget`/`-Dcpu` overrides are not supported.
+`ReleaseFast` builds align all Manta functions to 64 bytes for stable code
+layout. Release artifacts are built natively on each supported platform.
 
 To run the focused development gate or the complete test suite:
 
