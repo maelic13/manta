@@ -14,7 +14,8 @@ Full v1 (`0`–`6.5`) run prose is preserved in Git at `git show 986b658:EXPERIM
 - Measured games end **only by the rules of chess**: ADR-0071 (`natural-v1`)
   removed resignation, draw-count, and move-cap adjudication on `2026-09-12`.
   Results across operational-boundary changes are **not comparable** without an
-  identical-binary null calibration (executed under Colosseum setup in `A.4.1`).
+  identical-binary null calibration (waived for `colosseum-cli 0.5.0` in `A.4.1`
+  by maintainer decision; already calibrated on the same 5950X host in Rarog).
 
 ## 2. Active Phase A–I experiment index
 
@@ -35,7 +36,7 @@ Full v1 (`0`–`6.5`) run prose is preserved in Git at `git show 986b658:EXPERIM
 | Mate windows | `MAN-S35` complete non-root window clip | Stopped neutral at 1,998 games (`+4.00 ± 9.32` Elo; maintainer exception) |
 | Selective search | `MAN-S36` coordinated selective-search core | H1 over `MAN-S35` after 670 games (`+108.68 ± 17.86` Elo) |
 | PV verification | `MAN-S37` principal-node TT refusal | Stopped neutral at 2,442 games (`-1.42 ± 10.11` Elo; maintainer retention) |
-| Deterministic identity | One-thread depth-6 bench (`bench 6 1`) | `355,879` nodes (`359,045` before `MAN-S37`; migrating to `bench 13` in `A.4.4`) |
+| Deterministic identity | One-thread depth-13 bench (`bench 13 1`) | `40,577,257` nodes, EBF `2.832` (legacy `bench 6 1` = `355,879` nodes) |
 
 ## 4. Cumulative and tuning history (`v1.0.0`–`v1.2.2`)
 

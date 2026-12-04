@@ -139,10 +139,9 @@ Bench always uses one thread and its own 16 MiB hash, whatever `Threads` and
 taken and the speed in nodes per second.
 
 Speed depends on your computer, but the node count does not, so it shows
-whether your copy of Manta behaves correctly. The quick check is `bench 6`,
-which takes well under a second: Manta 1.2.2 searches `355,879` nodes on every
-supported system. A plain `bench` takes about half a minute on a fast desktop
-and gives a steadier speed reading.
+whether your copy of Manta behaves correctly. A plain `bench` (depth 13 across
+40 positions) takes about twenty seconds on a fast desktop and gives both a
+steady speed reading and the exact fingerprint: Manta 1.2.2 searches `40,577,257` nodes on every supported system.
 
 ## License
 
