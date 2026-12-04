@@ -180,6 +180,51 @@ pub fn targetQuery(tier: Tier, arch: std.Target.Cpu.Arch) std.Target.Query {
     };
 }
 
+/// Compiler target query for a resolved build tier, host OS, and static CRT mode.
+/// - On Linux with `static_crt`, targets musl so `zig cc -static` emits a fully
+///   static ELF with no `PT_INTERP` / glibc dependency.
+/// - On macOS, pins deployment target `11.0` (first Apple Silicon release) so
+///   `minos` stays deterministic regardless of runner macOS version.
+pub fn targetQueryFor(
+    tier: Tier,
+    arch: std.Target.Cpu.Arch,
+    os: std.Target.Os.Tag,
+    static_crt: bool,
+) std.Target.Query {
+    var query = targetQuery(tier, arch);
+    if (os == .linux and static_crt) {
+        query.abi = .musl;
+    }
+    if (os == .macos) {
+        query.os_version_min = .{ .semver = .{ .major = 11, .minor = 0, .patch = 0 } };
+    }
+    return query;
+}
+
+/// Explicit `-target` triple for `zig build-obj` / `zig cc` when static Linux
+/// musl or pinned macOS deployment target is required; null means host default.
+pub fn zigTargetTriple(
+    arch: std.Target.Cpu.Arch,
+    os: std.Target.Os.Tag,
+    static_crt: bool,
+) ?[]const u8 {
+    if (os == .linux and static_crt) {
+        return switch (arch) {
+            .x86_64 => "x86_64-linux-musl",
+            .aarch64 => "aarch64-linux-musl",
+            else => null,
+        };
+    }
+    if (os == .macos) {
+        return switch (arch) {
+            .aarch64 => "aarch64-macos.11.0",
+            .x86_64 => "x86_64-macos.11.0",
+            else => null,
+        };
+    }
+    return null;
+}
+
 pub const NameError = error{
     InvalidVersion,
     UnsupportedOperatingSystem,
@@ -377,6 +422,18 @@ test "portable tier queries never inherit host CPU and match exact ISA floors" {
     try std.testing.expect(x86.featureSetHasAll(avx512_features, .{ .avx512f, .avx512bw, .avx512vl, .bmi2 }));
 
     try std.testing.expect(targetQuery(.arm64, .aarch64).cpu_model == .baseline);
+
+    const linux_static = targetQueryFor(.sse42, .x86_64, .linux, true);
+    try std.testing.expectEqual(@as(?std.Target.Abi, .musl), linux_static.abi);
+    try std.testing.expectEqualStrings("x86_64-linux-musl", zigTargetTriple(.x86_64, .linux, true).?);
+    try std.testing.expectEqualStrings("aarch64-linux-musl", zigTargetTriple(.aarch64, .linux, true).?);
+    try std.testing.expect(zigTargetTriple(.x86_64, .linux, false) == null);
+    try std.testing.expect(zigTargetTriple(.x86_64, .windows, true) == null);
+
+    const mac_q = targetQueryFor(.arm64, .aarch64, .macos, false);
+    try std.testing.expectEqual(@as(u32, 11), mac_q.os_version_min.?.semver.major);
+    try std.testing.expectEqual(@as(u32, 0), mac_q.os_version_min.?.semver.minor);
+    try std.testing.expectEqualStrings("aarch64-macos.11.0", zigTargetTriple(.aarch64, .macos, false).?);
 }
 
 test "build policy rejects 32-bit architectures, unknown tiers, and cross-arch tiers" {

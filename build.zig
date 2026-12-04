@@ -26,6 +26,11 @@ pub fn build(b: *std.Build) void {
         "tune",
         "Expose tune-only search and time parameters through UCI for SPSA",
     ) orelse false;
+    const static_crt = b.option(
+        bool,
+        "static",
+        "Link a static musl C runtime on Linux (portable release binaries)",
+    ) orelse false;
     if (b.option([]const u8, "target", "Cross-compilation is not supported") != null or
         b.option([]const u8, "cpu", "Use -Dtier instead of raw CPU features") != null)
     {
@@ -33,11 +38,20 @@ pub fn build(b: *std.Build) void {
     }
 
     const host_cpu = b.graph.host.result.cpu;
+    const host_os = b.graph.host.result.os.tag;
+    if (static_crt and host_os == .macos) {
+        buildFatal("-Dstatic=true is unsupported on macOS (macOS does not support static libSystem)", .{});
+    }
     const configuration = artifact.resolve(.{
         .tier = tier,
         .pgo = pgo,
     }, host_cpu) catch |err| buildConfigurationError(b, err, tier);
-    const target = b.resolveTargetQuery(artifact.targetQuery(configuration.tier, host_cpu.arch));
+    const target = b.resolveTargetQuery(artifact.targetQueryFor(
+        configuration.tier,
+        host_cpu.arch,
+        host_os,
+        static_crt,
+    ));
     const optimize = b.option(
         std.lang.Optimize,
         "optimize",
@@ -119,6 +133,7 @@ pub fn build(b: *std.Build) void {
             b,
             target.result,
             configuration,
+            static_crt,
             omit_frame_pointer orelse false,
             build_options,
             search_build_options,
@@ -696,6 +711,7 @@ fn buildAlignedReleaseFast(
     b: *std.Build,
     target: std.Target,
     configuration: artifact.Configuration,
+    static_crt: bool,
     omit_frame_pointer: bool,
     build_options: *std.Build.Step.Options,
     search_build_options: *std.Build.Step.Options,
@@ -708,6 +724,7 @@ fn buildAlignedReleaseFast(
 ) std.Build.LazyPath {
     const zig_cpu = artifact.zigCpuName(configuration.tier);
     const mcpu_arg = b.fmt("-mcpu={s}", .{zig_cpu});
+    const zig_target = artifact.zigTargetTriple(target.cpu.arch, target.os.tag, static_crt);
 
     // Emit unoptimized whole-program Zig LLVM IR (`--verbose-llvm-bc`) rather
     // than post-opt `-femit-llvm-bc`: re-running `-O3` over already-optimized
@@ -723,6 +740,7 @@ fn buildAlignedReleaseFast(
         "-lc",
         mcpu_arg,
     });
+    if (zig_target) |triple| emit_bc.addArgs(&.{ "-target", triple });
     if (omit_frame_pointer) emit_bc.addArg("-fomit-frame-pointer");
     emit_bc.addArgs(&.{
         "-I",
@@ -766,6 +784,8 @@ fn buildAlignedReleaseFast(
             "--train-depth",
             b.fmt("{d}", .{pgo_depth}),
         });
+        if (zig_target) |triple| pgo_cmd.addArgs(&.{ "--zig-target", triple });
+        if (static_crt) pgo_cmd.addArg("--static");
         if (pgo_profile.len != 0) {
             pgo_cmd.addArgs(&.{ "--profile-in", pgo_profile });
         }
@@ -784,6 +804,7 @@ fn buildAlignedReleaseFast(
         "-O3",
         mcpu_arg,
     });
+    if (zig_target) |triple| compile_manta.addArgs(&.{ "-target", triple });
     if (omit_frame_pointer) compile_manta.addArg("-fomit-frame-pointer");
     compile_manta.addArgs(&.{
         "-mllvm",
@@ -801,6 +822,9 @@ fn buildAlignedReleaseFast(
         "-O3",
         "-std=c11",
         mcpu_arg,
+    });
+    if (zig_target) |triple| compile_tbprobe.addArgs(&.{ "-target", triple });
+    compile_tbprobe.addArgs(&.{
         "-mllvm",
         "-align-all-functions=6",
         "-I",
@@ -818,6 +842,9 @@ fn buildAlignedReleaseFast(
         "-O3",
         "-std=c11",
         mcpu_arg,
+    });
+    if (zig_target) |triple| compile_syzygy.addArgs(&.{ "-target", triple });
+    compile_syzygy.addArgs(&.{
         "-mllvm",
         "-align-all-functions=6",
         "-I",
@@ -830,6 +857,8 @@ fn buildAlignedReleaseFast(
     compile_syzygy.setCwd(b.path("."));
 
     const link_cmd = b.addSystemCommand(&.{ b.graph.zig_exe, "cc", mcpu_arg });
+    if (zig_target) |triple| link_cmd.addArgs(&.{ "-target", triple });
+    if (target.os.tag == .linux and static_crt) link_cmd.addArg("-static");
     link_cmd.addFileArg(manta_obj);
     link_cmd.addFileArg(tbprobe_obj);
     link_cmd.addFileArg(syzygy_obj);
