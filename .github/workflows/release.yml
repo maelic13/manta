@@ -76,18 +76,28 @@ jobs:
         include:
           - runner: ubuntu-24.04
             label: linux-x86-64
+            tier: sse42
+            dist_suffix: linux-x86-64-sse42
             suffix: linux-x86-64
           - runner: ubuntu-24.04-arm
             label: linux-arm64
+            tier: arm64
+            dist_suffix: linux-arm64
             suffix: linux-arm64
           - runner: windows-2025
             label: windows-x86-64
+            tier: sse42
+            dist_suffix: windows-x86-64-sse42.exe
             suffix: windows-x86-64.exe
           - runner: windows-11-arm
             label: windows-arm64
+            tier: arm64
+            dist_suffix: windows-arm64.exe
             suffix: windows-arm64.exe
           - runner: macos-26
             label: macos-arm64
+            tier: arm64
+            dist_suffix: macos-arm64
             suffix: macos-arm64
 
     steps:
@@ -105,11 +115,11 @@ jobs:
         run: |
           set -euo pipefail
           version="${{ needs.prepare.outputs.version }}"
-          zig build dist -Dportable -Dversion="$version"
+          zig build dist -Dtier=${{ matrix.tier }} -Dversion="$version"
           mkdir -p release-output
-          built="zig-out/dist/manta-v${version}-${{ matrix.suffix }}"
+          built="zig-out/dist/manta-v${version}-${{ matrix.dist_suffix }}"
           test -f "$built"
-          cp "$built" "release-output/$(basename "$built")"
+          cp "$built" "release-output/manta-v${version}-${{ matrix.suffix }}"
 
       - name: Smoke-test and fingerprint executable
         shell: bash

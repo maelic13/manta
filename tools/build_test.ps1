@@ -9,15 +9,14 @@
     COMPILER MISMATCH between the two sides of a match, and it can only see the
     compiler through this sidecar.
 
-    Two flavours:
+    Tier selection:
 
-      Native (default): `zig build -Dnative` — codegen tuned for this exact
-      host CPU. Use for local A/B testing where both sides are built the same
-      way; do NOT distribute.
+      Default (`-Tier auto`): `zig build` — host's best portable tier (`pext`,
+      `avx2`, `sse42`, `base`, or `arm64`), never `-mcpu=native`.
 
-      Portable (-Portable): `zig build -Dportable` — the supported platform
-      baseline, i.e. what actually ships. Use when the gate must reflect the
-      released artifact.
+      Explicit (`-Tier base|sse42|avx2|pext|avx512|native|arm64`): passes
+      `-Dtier=<tier>` directly to `zig build`. `-Portable` is a shorthand for
+      `-Tier sse42` (or `arm64` on ARM64).
 
     -Pgo adds `-Dpgo` to either flavour. Keep PGO consistent across BOTH sides
     of a match: a PGO/non-PGO pair measures the profile, not the change.
@@ -35,8 +34,11 @@
 .PARAMETER Suffix
     Short label for the output file: manta-<Suffix>.exe
 
+.PARAMETER Tier
+    Target CPU tier (`auto`, `base`, `sse42`, `avx2`, `pext`, `avx512`, `native`, `arm64`). Default: `auto`.
+
 .PARAMETER Portable
-    Build the supported platform baseline instead of a host-native binary.
+    Shorthand for the baseline portable tier (`sse42` on x86-64, `arm64` on ARM64).
 
 .PARAMETER Pgo
     Add -Dpgo (the measured PGO pipeline, when available).
@@ -70,6 +72,8 @@
 #>
 param(
     [Parameter(Mandatory)][string]$Suffix,
+    [ValidateSet("auto", "base", "sse42", "avx2", "pext", "avx512", "native", "arm64")]
+    [string]$Tier = "auto",
     [switch]$Portable,
     [switch]$Pgo,
     [switch]$Tune,
@@ -106,20 +110,7 @@ function Write-EngineManifest {
         [Parameter(Mandatory)][int]$Depth,
         [Parameter(Mandatory)][string]$RepositoryRoot,
         [Parameter(Mandatory)][string]$BuildCommand,
-        [Parameter(Mandatory)][bool]$ContextualSpace,
-        [Parameter(Mandatory)][bool]$ShelterDangerCoupling,
-        [Parameter(Mandatory)][bool]$CorrectionHistory,
         [Parameter(Mandatory)][bool]$Tune,
-        [Parameter(Mandatory)][bool]$RootConfidenceTime,
-        [Parameter(Mandatory)][bool]$IntegratedTime,
-        [Parameter(Mandatory)][bool]$StabilityAspiration,
-        [Parameter(Mandatory)][bool]$LiveHistoryStaging,
-        [Parameter(Mandatory)][bool]$NonrootCheckExtension,
-        [Parameter(Mandatory)][bool]$MateWindows,
-        [Parameter(Mandatory)][bool]$SelectiveCore,
-        [Parameter(Mandatory)][bool]$SingularExclusionHorizon,
-        [Parameter(Mandatory)][bool]$PvTableRefusal,
-        [Parameter(Mandatory)][bool]$QsearchTacticalGeneration,
         [switch]$SkipBench
     )
 
@@ -144,28 +135,14 @@ function Write-EngineManifest {
     }
 
     $manifest = [ordered]@{
-        schema_version     = 9
+        schema_version     = 10
         engine             = $binary.Name
         binary_sha256      = $binaryHash
         binary_size_bytes  = $binary.Length
         suffix             = $Suffix
         flavor             = $Flavor
-        build_command       = $BuildCommand
-        contextual_space   = $ContextualSpace
-        shelter_danger_coupling = $ShelterDangerCoupling
-        correction_history = $CorrectionHistory
-        tune                = $Tune
-        root_confidence_time = $RootConfidenceTime
-        integrated_time     = $IntegratedTime
-        stability_aspiration = $StabilityAspiration
-        live_history_staging = $LiveHistoryStaging
-        nonroot_check_extension = $NonrootCheckExtension
-        mate_windows = $MateWindows
-        selective_core = $SelectiveCore
-        singular_exclusion_horizon = $SingularExclusionHorizon
-        pv_table_refusal = $PvTableRefusal
-        qsearch_tactical_generation = $QsearchTacticalGeneration
-        search_spsa_bake    = $false
+        build_command      = $BuildCommand
+        tune               = $Tune
         git_sha            = $sha
         git_tree           = $tree
         git_branch         = $branch
@@ -197,11 +174,15 @@ if (-not (Test-Path -LiteralPath (Join-Path $repoRoot "build.zig") -PathType Lea
 }
 Push-Location $repoRoot
 try {
-    $buildArgs = @("build")
-    $buildArgs += if ($Portable) { "-Dportable" } else { "-Dnative" }
+    $selectedTier = if ($Portable) {
+        if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq [System.Runtime.InteropServices.Architecture]::Arm64) { "arm64" } else { "sse42" }
+    } else {
+        $Tier
+    }
+    $buildArgs = @("build", "-Dtier=$selectedTier")
     if ($Pgo) { $buildArgs += "-Dpgo" }
     if ($Tune) { $buildArgs += "-Dtune=true" }
-    $flavor = "$(if ($Portable) { 'portable' } else { 'native' })$(if ($Pgo) { '-pgo' } else { '' })$(if ($Tune) { '-tune' } else { '' })"
+    $flavor = "$selectedTier$(if ($Pgo) { '-pgo' } else { '' })$(if ($Tune) { '-tune' } else { '' })"
 
     Write-Host ""
     Write-Host "Building Manta ($flavor) - suffix: $Suffix"
@@ -228,19 +209,7 @@ try {
     $buildCommand = "zig $($buildArgs -join ' ')"
     Write-EngineManifest -BinaryPath $dest -Suffix $Suffix -Flavor $flavor -Depth $BenchDepth `
         -RepositoryRoot $repoRoot -BuildCommand $buildCommand `
-        -ContextualSpace ([bool]$ContextualSpace) `
-        -ShelterDangerCoupling ([bool]$ShelterDangerCoupling) `
-        -CorrectionHistory ([bool]$CorrectionHistory) -Tune ([bool]$Tune) `
-        -RootConfidenceTime ([bool]$RootConfidenceTime) `
-        -IntegratedTime $integratedTimeEnabled `
-        -StabilityAspiration ([bool]$StabilityAspiration) `
-        -LiveHistoryStaging $liveHistoryStagingEnabled `
-        -NonrootCheckExtension $nonrootCheckExtensionEnabled `
-        -MateWindows $mateWindowsEnabled `
-        -SelectiveCore $selectiveCoreEnabled `
-        -SingularExclusionHorizon ([bool]$SingularExclusionHorizon) `
-        -PvTableRefusal $pvTableRefusalEnabled `
-        -QsearchTacticalGeneration $qsearchTacticalGenerationEnabled -SkipBench:$BuildOnly
+        -Tune ([bool]$Tune) -SkipBench:$BuildOnly
     Write-Host ""
     Write-Host "Done: $dest"
     Write-Host ""

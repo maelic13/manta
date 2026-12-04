@@ -72,14 +72,19 @@ jobs:
         include:
           - runner: ubuntu-24.04
             label: linux-x86-64
+            tier: sse42
           - runner: ubuntu-24.04-arm
             label: linux-arm64
+            tier: arm64
           - runner: windows-2025
             label: windows-x86-64
+            tier: sse42
           - runner: windows-11-arm
             label: windows-arm64
+            tier: arm64
           - runner: macos-26
             label: macos-arm64
+            tier: arm64
     steps:
       - name: Check out
         uses: actions/checkout@v7
@@ -104,10 +109,10 @@ jobs:
         run: zig build test -Doptimize=ReleaseSafe --summary all
 
       - name: Build canonical portable artifact
-        run: zig build dist -Dportable
+        run: zig build dist -Dtier=${{ matrix.tier }}
 
       - name: Smoke-test executable
-        run: zig build run -Dportable
+        run: zig build run -Dtier=${{ matrix.tier }}
 
   gate:
     name: gate
