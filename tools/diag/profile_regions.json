@@ -1,0 +1,122 @@
+{
+  "schema": "manta-profile-regions-v1",
+  "_comment": [
+    "Each sample is attributed to the source file of its innermost engine frame",
+    "via llvm-symbolizer inline chains. Stdlib/Zig-runtime frames are skipped",
+    "outward; samples with no engine frame are charged to `runtime`; samples",
+    "outside the engine image are charged to `system`.",
+    "Paths are repo-relative (forward slashes) so identically named files like",
+    "`src/chess/root.zig` and `src/search/root.zig` never collide."
+  ],
+  "min_inline_share": 0.25,
+  "max_unresolved_share": 0.05,
+  "min_engine_share": 0.85,
+  "regions": [
+    [
+      "board",
+      [
+        "src/chess/draw.zig",
+        "src/chess/fen.zig",
+        "src/chess/history.zig",
+        "src/chess/move.zig",
+        "src/chess/notation.zig",
+        "src/chess/perft.zig",
+        "src/chess/position.zig",
+        "src/chess/queries.zig",
+        "src/chess/root.zig",
+        "src/chess/state.zig",
+        "src/chess/transition.zig",
+        "src/chess/types.zig",
+        "src/chess/zobrist.zig"
+      ]
+    ],
+    [
+      "attacks",
+      [
+        "src/chess/attacks.zig",
+        "src/chess/generated/magics.zig"
+      ]
+    ],
+    [
+      "movegen",
+      [
+        "src/chess/movegen.zig"
+      ]
+    ],
+    [
+      "see",
+      [
+        "src/chess/see.zig"
+      ]
+    ],
+    [
+      "eval",
+      [
+        "src/eval/cohorts.zig",
+        "src/eval/contract.zig",
+        "src/eval/endgame.zig",
+        "src/eval/fit.zig",
+        "src/eval/hce.zig",
+        "src/eval/hce_params.zig",
+        "src/eval/kpk.zig",
+        "src/eval/phase.zig",
+        "src/eval/root.zig",
+        "src/eval/trace.zig",
+        "src/eval/winnability.zig",
+        "src/generate_kpk.zig",
+        "src/score.zig"
+      ]
+    ],
+    [
+      "ordering",
+      [
+        "src/search/ordering.zig"
+      ]
+    ],
+    [
+      "tt",
+      [
+        "src/search/tt.zig"
+      ]
+    ],
+    [
+      "search",
+      [
+        "src/search/baseline.zig",
+        "src/search/diagnostics.zig",
+        "src/search/observation.zig",
+        "src/search/params.zig",
+        "src/search/root.zig",
+        "src/search/types.zig"
+      ]
+    ],
+    [
+      "tablebases",
+      [
+        "src/engine/syzygy.zig",
+        "src/engine/syzygy_abi.c",
+        "src/search/tablebase.zig",
+        "third_party/fathom/stdendian.h",
+        "third_party/fathom/tbchess.c",
+        "third_party/fathom/tbconfig.h",
+        "third_party/fathom/tbprobe.c",
+        "third_party/fathom/tbprobe.h"
+      ]
+    ],
+    [
+      "driver",
+      [
+        "src/engine/bench.zig",
+        "src/engine/options.zig",
+        "src/engine/root.zig",
+        "src/engine/runtime.zig",
+        "src/engine/time.zig",
+        "src/main.zig",
+        "src/manta.zig",
+        "src/uci/protocol.zig",
+        "src/uci/session.zig",
+        "src/uci/tests.zig"
+      ]
+    ]
+  ]
+}
