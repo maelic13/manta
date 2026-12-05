@@ -96,7 +96,12 @@ pub fn build(b: *std.Build) void {
     build_options.addOption(bool, "transcript_hooks", false);
     const search_build_options = b.addOptions();
     search_build_options.addOption(bool, "tune", tune);
+    search_build_options.addOption(bool, "board_trace", false);
     const search_build_options_module = search_build_options.createModule();
+    const traced_search_build_options = b.addOptions();
+    traced_search_build_options.addOption(bool, "tune", tune);
+    traced_search_build_options.addOption(bool, "board_trace", true);
+    const traced_search_build_options_module = traced_search_build_options.createModule();
     const tier_options = b.addOptions();
     tier_options.addOption(bool, "use_pext", configuration.use_pext);
     const tier_options_module = tier_options.createModule();
@@ -299,6 +304,7 @@ pub fn build(b: *std.Build) void {
     });
     const transcript_search_build_options = b.addOptions();
     transcript_search_build_options.addOption(bool, "tune", false);
+    transcript_search_build_options.addOption(bool, "board_trace", false);
     const transcript_manta = b.addModule("manta-transcript", .{
         .root_source_file = b.path("src/manta.zig"),
         .target = target,
@@ -435,6 +441,103 @@ pub fn build(b: *std.Build) void {
         .name = "board-benchmark-tests",
         .root_module = b.createModule(.{
             .root_source_file = b.path("tools/board_bench.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{.{ .name = "manta", .module = manta }},
+        }),
+    });
+    const board_micro = b.addExecutable(.{
+        .name = "manta-board-micro",
+        .use_llvm = true,
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tools/board_micro.zig"),
+            .target = target,
+            .optimize = optimize,
+            .omit_frame_pointer = omit_frame_pointer,
+            .imports = &.{.{ .name = "manta", .module = manta }},
+        }),
+    });
+    const run_board_micro = b.addRunArtifact(board_micro);
+    run_board_micro.addPassthruArgs();
+    const board_micro_step = b.step(
+        "board-micro",
+        "Run the cross-engine-board-v3 microbenchmark",
+    );
+    board_micro_step.dependOn(&run_board_micro.step);
+    const install_board_micro = b.addInstallArtifact(board_micro, .{});
+    const board_micro_binary_step = b.step(
+        "board-micro-bin",
+        "Build and install the cross-engine-board-v3 microbenchmark without running it",
+    );
+    board_micro_binary_step.dependOn(&install_board_micro.step);
+
+    const board_micro_tests = b.addTest(.{
+        .name = "board-micro-tests",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tools/board_micro.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{.{ .name = "manta", .module = manta }},
+        }),
+    });
+    const manta_traced = b.createModule(.{
+        .root_source_file = b.path("src/manta.zig"),
+        .target = target,
+        .optimize = optimize,
+        .omit_frame_pointer = omit_frame_pointer,
+        .imports = &.{
+            .{ .name = "search_build_options", .module = traced_search_build_options_module },
+            .{ .name = "tier_options", .module = tier_options_module },
+        },
+    });
+    attachFathom(b, manta_traced);
+    const board_trace_record = b.addExecutable(.{
+        .name = "manta-board-trace-record",
+        .use_llvm = true,
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tools/board_trace_record.zig"),
+            .target = target,
+            .optimize = optimize,
+            .omit_frame_pointer = omit_frame_pointer,
+            .imports = &.{.{ .name = "manta", .module = manta_traced }},
+        }),
+    });
+    const install_board_trace_record = b.addInstallArtifact(board_trace_record, .{});
+    const board_trace_record_step = b.step(
+        "board-trace-record-bin",
+        "Build and install the search board-operation trace recorder",
+    );
+    board_trace_record_step.dependOn(&install_board_trace_record.step);
+
+    const board_replay = b.addExecutable(.{
+        .name = "manta-board-replay",
+        .use_llvm = true,
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tools/board_replay.zig"),
+            .target = target,
+            .optimize = optimize,
+            .omit_frame_pointer = omit_frame_pointer,
+            .imports = &.{.{ .name = "manta", .module = manta }},
+        }),
+    });
+    const run_board_replay = b.addRunArtifact(board_replay);
+    run_board_replay.addPassthruArgs();
+    const board_replay_step = b.step(
+        "board-replay",
+        "Run the real-search board-operation replay benchmark",
+    );
+    board_replay_step.dependOn(&run_board_replay.step);
+    const install_board_replay = b.addInstallArtifact(board_replay, .{});
+    const board_replay_binary_step = b.step(
+        "board-replay-bin",
+        "Build and install the real-search board replay benchmark",
+    );
+    board_replay_binary_step.dependOn(&install_board_replay.step);
+
+    const board_replay_tests = b.addTest(.{
+        .name = "board-replay-tests",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tools/board_replay.zig"),
             .target = target,
             .optimize = optimize,
             .imports = &.{.{ .name = "manta", .module = manta }},
@@ -628,6 +731,11 @@ pub fn build(b: *std.Build) void {
     check_step.dependOn(&differential_tests.step);
     check_step.dependOn(&board_bench.step);
     check_step.dependOn(&board_bench_tests.step);
+    check_step.dependOn(&board_micro.step);
+    check_step.dependOn(&board_micro_tests.step);
+    check_step.dependOn(&board_trace_record.step);
+    check_step.dependOn(&board_replay.step);
+    check_step.dependOn(&board_replay_tests.step);
     check_step.dependOn(&eval_bench.step);
     check_step.dependOn(&eval_bench_tests.step);
     check_step.dependOn(&search_observe.step);
@@ -658,6 +766,8 @@ pub fn build(b: *std.Build) void {
         dispatch_tests,
         differential_tests,
         board_bench_tests,
+        board_micro_tests,
+        board_replay_tests,
         eval_bench_tests,
         search_observe_tests,
         search_attribution_tests,
