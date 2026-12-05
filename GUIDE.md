@@ -1,7 +1,7 @@
 # Manta development guide
 
 <!-- board: generated from docs/PLAN.md by `python tools/diag/guide_board.py`; edit docs/PLAN.md, never this block -->
-**Now: A.5.1** (`R3`): Board/movegen/SEE audit and real-search replay benchmark vs Stockfish, Basilisk, Rarog, and Pawnocchio.
+**Now: A.5.2** (`I2`): Rebuild board state, lazy pin/check cache, Cuckoo repetition, and guarded PEXT vs PDEP.
 
 ## Phase A — Process, repository, build/tiers, instruments, board rework, and baselines
 
@@ -23,9 +23,9 @@
     - [x] **A.4.3** Two-step NPS reads (`bench 13` + 200-position game cohort) and inline-attributing profiler — CLOSED 2026-12-04
     - [x] **A.4.4** `bench 13` fingerprint migration, rate probes, WAC/STS/canary runner, and cross-engine meters — CLOSED 2026-12-04
 - [ ] **A.5** Board, move generation, and SEE rework — **R3**
-    - [ ] **A.5.1** Board/movegen/SEE audit and real-search replay benchmark vs Stockfish, Basilisk, Rarog, and Pawnocchio — **RESEARCH / R3**
-    - [ ] **A.5.2** Rebuild board state, cached pins/checks, Cuckoo repetition, and guarded PEXT vs PDEP — **RESEARCH / I2**
-    - [ ] **A.5.3** Fast pin-aware SEE and staged legal move generation without duplicate work — **RESEARCH / I2**
+    - [x] **A.5.1** Board/movegen/SEE audit and real-search replay benchmark vs Stockfish, Basilisk, Rarog, and Pawnocchio — CLOSED 2026-12-05
+    - [ ] **A.5.2** Rebuild board state, lazy pin/check cache, Cuckoo repetition, and guarded PEXT vs PDEP — **READY_FOR_IMPLEMENTATION / I2**
+    - [ ] **A.5.3** Fast pin-aware SEE, ray-guarded `isLegal`, staged legal movegen, and `givesCheck` — **READY_FOR_IMPLEMENTATION / I2**
     - [ ] **A.5.4** Full correctness/fuzz/perft/41-SEE-fixture verification and pooled-NPS gate — **RESEARCH / V**
 - [ ] **A.6** UCI protocol robustness, lifecycle hardening, and Phase A baselines — **I2**
     - [ ] **A.6.1** Fix `Syzygy50MoveRule`, negative clock clamp, `MultiPV`, `UCI_ShowWDL` plumbing, and 0-alloc guard — **RESEARCH / I2**

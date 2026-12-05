@@ -149,10 +149,9 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 
 | Leaf | Workflow state | Class | Current decision |
 |---|---|---|---|
-| A.5.1 | RESEARCH | R3 | Audit board/movegen/SEE and build real-search replay benchmark comparing Manta vs Stockfish, Basilisk, Rarog, and Pawnocchio. |
-| A.5.2 | RESEARCH | I2 | Rebuild board state: drop dead keys/`MoveDelta`, cache `pinned`/`checkers`/`checking_squares`, add Cuckoo repetition, benchmark plain vs compressed PEXT. |
-| A.5.3 | RESEARCH | I2 | Rebuild pin-aware SEE and staged legal move generation without duplicate work across stages. |
-| A.5.4 | RESEARCH | V | Verify perft, fuzz, 41 SEE fixtures, exact `bench 13` / differential parity, and pass pooled-NPS gate (`>= 0.95x` Basilisk). |
+| A.5.2 | READY_FOR_IMPLEMENTATION | I2 | Rebuild board state per `analysis/a5_1_board_movegen_see_audit.md`: drop dead keys/`MoveDelta`, add lazy per-state `pinned`/`check_info` cache (eager caching refuted by 38.8%/91.8% non-use in `bench 13`), replace eager repetition walk + add Cuckoo `upcomingRepetition`, and A/B plain vs compressed PEXT on 5950X. |
+| A.5.3 | READY_FOR_IMPLEMENTATION | I2 | Implement Basilisk-style pin-aware SEE (fixing `.king = 0` LVA sort bug + 192 `see_v1.tsv` fixtures), ray-guarded `isLegal`, staged legal movegen reusing lazy `pinned`, and full `givesCheck`. |
+| A.5.4 | RESEARCH | V | Verify perft, fuzz, 41 SEE fixtures (192 total in `see_v1.tsv`), exact `bench 13` / differential parity, and pass pooled-NPS gate (`>= 0.95x` Basilisk). |
 | A.6.1 | RESEARCH | I2 | Fix `Syzygy50MoveRule` root bug, clamp negative UCI clocks, add `MultiPV` and `UCI_ShowWDL` plumbing, and add 0-alloc per-node test (1T & 4T). |
 | A.6.2 | RESEARCH | V | Measure 5950X Phase A baselines (pooled NPS, 1T/4T pool vs SF16 HCE / Rarog / Basilisk / 4 classical targets, search & eval deficit meters before Phase B HCE structure and Phase C search rebuilds). |
 | A.6.3 | RESEARCH | M | Cut optional `1.3.0` consolidation release (or carry `1.3.0-dev` into Phase B) and run Phase A closing sweep. |
@@ -162,7 +161,7 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 | Item | Value |
 |---|---|
 | Released baseline | `1.2.2` (`v1.2.2`, `bench 13` = `40,577,257`, legacy `bench 6` = `355,879`) |
-| Development head | `adb439e` (`a4-measurement-tooling`; Zig `0.17.1`; `bench 13` = `40,577,257` / EBF `2.832`) |
+| Development head | `9af05ca` (`a5-board-movegen-see`; Zig `0.17.1`; `bench 13` = `40,577,257` / EBF `2.832`) |
 | Active phase | `Phase A` |
 | Active experiment | `None` |
 | Long job | `None` |
@@ -288,16 +287,22 @@ infrastructure, measurement harnesses, fast board/movegen/SEE foundation, and
 - **A.5 Board, move generation, and SEE rework — `R3`.**
   Eliminate the `0.638` board/SEE deficit so board speed never bottlenecks
   search or HCE.
-    - **A.5.1 Board/movegen/SEE audit and real-search replay benchmark vs Stockfish, Basilisk, Rarog, and Pawnocchio — `R3`.**
-      Profile and capture a realistic search-order replay stream; price exact
-      columns against live reference engines before editing `src/chess/`.
-    - **A.5.2 Rebuild board state, cached pins/checks, Cuckoo repetition, and guarded PEXT vs PDEP — `I2`.**
-      Drop unused keys/`MoveDelta`, cache `pinned`/`checkers`/`checking_squares`
-      (Pawnocchio pattern), add O(1) Cuckoo repetition, and benchmark plain vs
-      compressed PEXT on 5950X.
-    - **A.5.3 Fast pin-aware SEE and staged legal move generation without duplicate work — `I2`.**
-      Eliminate in-loop SEE slowdown (`0.531x` cell) and double pin/king
-      computation across staged movegen; add fast `givesCheck` query.
+    - **A.5.1 Board/movegen/SEE audit and real-search replay benchmark vs Stockfish, Basilisk, Rarog, and Pawnocchio — `R3`, CLOSED 2026-12-05.**
+      Profiled `bench 13` (`26.91%` `src/chess/` self share), shipped
+      `cross-engine-board-v3` (`tools/board_micro.zig`, `board_micro_run.py`)
+      and live-wire-verified `bench 13` replay (`223.3M` records, `80.68 ns/node`
+      board cost: `SEE +29.50`, `gen +27.91`, `make/unmake 15.76`), refuted
+      eager pin/checksq caching (`38.8%` no-gen / `91.8%` unused `checking_squares`),
+      found the `Hce.see_values.king = 0` LVA-sort defect, and wrote
+      [a5_1_board_movegen_see_audit.md](../analysis/a5_1_board_movegen_see_audit.md)
+      with `READY_FOR_IMPLEMENTATION` handoffs for `A.5.2` and `A.5.3`.
+    - **A.5.2 Rebuild board state, lazy pin/check cache, Cuckoo repetition, and guarded PEXT vs PDEP — `I2`.**
+      Drop dead keys/`MoveDelta`, add lazy per-state `pinned`/`check_info`
+      cache, replace eager repetition walk + add Cuckoo `upcomingRepetition`,
+      and A/B plain vs compressed PEXT on 5950X.
+    - **A.5.3 Fast pin-aware SEE, ray-guarded `isLegal`, staged legal movegen, and `givesCheck` — `I2`.**
+      Fix the `.king = 0` LVA-sort defect and 3× SEE deficit, ray-guard
+      `isLegal`, reuse lazy `pinned` across stages, and add full `givesCheck`.
     - **A.5.4 Full correctness/fuzz/perft/41-SEE-fixture verification and pooled-NPS gate — `V`.**
       Prove zero regressions across fuzz, differential perft, 41 external SEE
       fixtures, exact `bench 13` parity, and pooled-NPS speed gate.

@@ -3,6 +3,7 @@
 016025dfccd2143505911c87d3cafdb44313aa22	Manta v1 pre-squash commit: Promote MAN-S34 and align bench output
 0a88627	Manta v1 pre-squash commit: eval: add shelter, attack maps and king safety
 0cdd42d	Manta v1 pre-squash commit: Qualify 5950X experiment host
+14332d4	Rarog repository HEAD audited in A.5.1
 1755dc8	Manta v1 pre-squash commit: Prepare MAN-S13 contextual reply history
 1755dc88190eb20762c9dce2de4d9d10ab64a271	Manta v1 pre-squash commit: Prepare MAN-S13 contextual reply history
 18929fb4c1b16b35c913761873c530faf095c4df	Manta v1 pre-squash commit: Prepare balanced quiet history candidate
@@ -14,6 +15,7 @@
 580a96f69b0418221f6e64559ae4240245e11845	Manta v1 pre-squash commit: Rebaseline the search tree in Step 6.5.2
 596159e	Manta v1 pre-squash commit: Retire adjudication from every measurement harness
 5af4bbb	Manta v1 pre-squash commit: Qualify MAN-S04 deterministic gates
+611307e	Rarog cross-engine-board-v3 reference binary commit (A.5.1)
 61e6f233879a132d966118ab2304f923eb855162	Stockfish bootstrap HCE snapshot reference commit (ADR-0016)
 632f93c	Manta v1 pre-squash commit: Wake UCI controller on search completion
 6a8767a0	Stockfish 16 HCE reference commit
@@ -24,18 +26,22 @@
 7892717a7e032f5b113a88b4af79ba15857be221	Manta v1 pre-squash commit: Prepare MAN-S12 ProbCut candidate
 7b4b61a	Manta v1 pre-squash fastchess bridge candidate commit
 81facb6	Manta v1 pre-squash MAN-E19/MAN-S29 candidate commit
+8ad0f81	Basilisk repository HEAD and cross-engine-board-v3 binary commit (A.5.1)
 93525fdd9d189002afdb47518c0d2d64e8066ea3	Stockfish 11 (sf_11) git tree hash
 9587eeeb	Stockfish final pre-NNUE classical HCE donor commit (short)
 9587eeeb5ed29f834d4f956b92e0e732877c47a7	Stockfish final pre-NNUE classical HCE donor commit (full)
+96b1f64e	Stockfish local checkout audited for upcoming_repetition and see_ge (A.5.1)
 9cc14ce	Manta v1 pre-squash commit: Prepare depth authority candidate
 a6a499b	Manta v1 pre-squash commit: eval: add the Step-5.3.0 residual harness
 ace48de	Manta v1 pre-squash commit: Prepare MAN-S11 shallow selectivity candidate
 ace48de929d94bf4be630ea7362dd5ff4efb280f	Manta v1 pre-squash commit: Prepare MAN-S11 shallow selectivity candidate
 aecb323	Manta v1 pre-squash commit: tablebase: complete the Step-5.3.2 correctness audit
+bd86090	Pawnocchio secondary Zig donor commit audited and benchmarked in A.5.1
 c3483fa9a7d7c0ffa9fcc32b467ca844cfb63790	Stockfish 11 (sf_11) release tag commit
 c9c6fef0dddc05d2e242c183acf5833149ab676d	Upstream Fathom Syzygy commit vendored in third_party/fathom/
 d43b6762dcaa61181d50b6250cb3fc8ff40ee893	Manta v1 pre-squash commit: Clarify reference-informed development strategy
 d7cfc74	Manta v1 pre-squash commit: eval: register fitted imbalance ablation
+edb0d9db	Stockfish 19 cross-engine-board-v3 reference binary commit (short)
 edb0d9db6731067ec50ce619ff372b463bc4dd5d	Stockfish search structural reference commit
 f5c61b2	Manta v1 pre-squash commit: Wake UCI controller on search completion
 f7ee461	Rarog reference commit (Update Rust to 1.100.1)
