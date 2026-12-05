@@ -3,6 +3,7 @@ const std = @import("std");
 const chess = @import("../chess/root.zig");
 const score = @import("../score.zig");
 const eval_contract = @import("../eval/contract.zig");
+const board_trace = @import("board_trace.zig");
 const diagnostics = @import("diagnostics.zig");
 const ordering = @import("ordering.zig");
 const params = @import("params.zig");
@@ -368,6 +369,7 @@ pub fn runRestrictedWorkerWithTablebaseAndParams(
         }
     } else {
         chess.movegen.generate(.all, root, &root_moves);
+        board_trace.recordGen(.all, root_moves.count);
     }
     if (root_moves.count == 0) return terminalRoot(root);
 
@@ -405,7 +407,9 @@ pub fn runRestrictedWorkerWithTablebaseAndParams(
     }
 
     const fallback = root_moves.slice()[0];
-    if (chess.draw.isSearchDraw(root, 0)) {
+    const root_draw = chess.draw.isSearchDraw(root, 0);
+    board_trace.recordIsSearchDraw(0, root_draw);
+    if (root_draw) {
         return .{
             .best_move = fallback,
             .evidence = evidence(0, .exact, .terminal),
@@ -1000,16 +1004,20 @@ fn negamaxNode(
         );
     context.thread.pv_lengths[ply] = 0;
 
-    if (ply != 0 and chess.draw.isSearchDraw(value, @intCast(ply)))
-        return resolvedWithAuthority(
-            .{ .raw = 0, .bound = .exact, .provenance = .terminal },
-            active_depth,
-            0,
-            .terminal,
-            .not_required,
-            restrictiveScope(node_scope, .history_local),
-            false,
-        );
+    if (ply != 0) {
+        const draw_hit = chess.draw.isSearchDraw(value, @intCast(ply));
+        board_trace.recordIsSearchDraw(@intCast(ply), draw_hit);
+        if (draw_hit)
+            return resolvedWithAuthority(
+                .{ .raw = 0, .bound = .exact, .provenance = .terminal },
+                active_depth,
+                0,
+                .terminal,
+                .not_required,
+                restrictiveScope(node_scope, .history_local),
+                false,
+            );
+    }
     if (ply >= chess.types.max_ply - 1)
         return resolved(
             .{ .raw = binding.evaluate(value).raw(), .bound = .exact, .provenance = .static_eval },
@@ -1469,9 +1477,11 @@ fn negamaxNode(
             for (restricted) |chess_move| moves.append(chess_move);
         } else {
             chess.movegen.generate(.all, value, &moves);
+            board_trace.recordGen(.all, moves.count);
         }
     } else if (delay_non_tactical_quiets) {
         chess.movegen.generate(.tacticals, value, &moves);
+        board_trace.recordGen(.tacticals, moves.count);
         context.observer.liveHistoryTacticals(moves.count);
         if (table_evidence.chess_move) |tt_move| {
             if (!chess.movegen.isTactical(value, tt_move)) moves.append(tt_move);
@@ -1481,11 +1491,13 @@ fn negamaxNode(
         // can update history before that proof, so delaying it adds no value.
         if (moves.count == 0) {
             chess.movegen.generateAppend(.non_tactical_quiets, value, &moves);
+            board_trace.recordGen(.non_tactical_quiets, moves.count);
             context.observer.liveHistoryQuiets(moves.count);
             delay_non_tactical_quiets = false;
         }
     } else {
         chess.movegen.generate(.all, value, &moves);
+        board_trace.recordGen(.all, moves.count);
     }
     context.observer.generated(moves.count);
     if (moves.count == 0) {
@@ -1941,7 +1953,9 @@ fn negamaxNode(
                         -context.params.see_pruning_unit * @as(i32, prospective_depth),
                     );
                     main_see_candidate = true;
-                    if (!binding.seeAtLeast(value, chess_move, threshold)) shallow_cause = .see;
+                    const see_ok = binding.seeAtLeast(value, chess_move, threshold);
+                    board_trace.recordSee(chess_move, threshold, see_ok);
+                    if (!see_ok) shallow_cause = .see;
                 }
             }
         } else if (comptime features.shallow_selectivity) {
@@ -2013,11 +2027,13 @@ fn negamaxNode(
                     depth,
                 );
                 const base_passed = binding.seeAtLeast(value, chess_move, base_threshold);
+                board_trace.recordSee(chess_move, base_threshold, base_passed);
                 const see_pruned = if (!base_passed)
                     true
                 else if (synchronized_threshold > base_threshold) blk: {
                     capture_futility_candidate = true;
                     const passed = binding.seeAtLeast(value, chess_move, synchronized_threshold);
+                    board_trace.recordSee(chess_move, synchronized_threshold, passed);
                     capture_futility_failed = !passed;
                     break :blk !passed;
                 } else false;
@@ -3161,7 +3177,9 @@ fn quiescenceNode(
             expectation,
         );
     context.thread.pv_lengths[ply] = 0;
-    if (chess.draw.isSearchDraw(value, @intCast(ply)))
+    const q_draw = chess.draw.isSearchDraw(value, @intCast(ply));
+    board_trace.recordIsSearchDraw(@intCast(ply), q_draw);
+    if (q_draw)
         return qsearchValue(
             .{ .raw = 0, .bound = .exact, .provenance = .terminal },
             restrictiveScope(q_scope, .history_local),
@@ -3279,6 +3297,7 @@ fn quiescenceNode(
             const appended_start = moves.count;
             chess.movegen.generateAppend(.quiet_checks, value, &moves);
             quiet_check_count = moves.count - appended_start;
+            board_trace.recordGen(.quiet_checks, quiet_check_count);
             if (quiet_check_count != 0) {
                 @memcpy(
                     quiet_checks[0..quiet_check_count],
@@ -3321,7 +3340,12 @@ fn quiescenceNode(
             // A check is searched only if it does not simply hang the mover.
             // `seeAtLeast` prices a quiet move's destination since ADR-0071 F's
             // review decision; before that it answered every quiet move `true`.
-            if (!quiet_check or !binding.seeAtLeast(value, chess_move, 0)) {
+            const qcheck_safe = if (quiet_check) blk: {
+                const ok = binding.seeAtLeast(value, chess_move, 0);
+                board_trace.recordSee(chess_move, 0, ok);
+                break :blk ok;
+            } else false;
+            if (!quiet_check or !qcheck_safe) {
                 if (quiet_check) {
                     // A dropped check is a quiescence SEE omission and is
                     // accounted as one, so the cross-cutting `see` aggregate
@@ -3334,10 +3358,11 @@ fn quiescenceNode(
         }
         const move_source = selection.source;
         const see_non_losing = if (comptime features.qsearch_see)
-            if (!in_check and is_capture and !is_promotion)
-                binding.seeAtLeast(value, chess_move, 0)
-            else
-                true
+            if (!in_check and is_capture and !is_promotion) blk: {
+                const ok = binding.seeAtLeast(value, chess_move, 0);
+                board_trace.recordSee(chess_move, 0, ok);
+                break :blk ok;
+            } else true
         else
             true;
         const negative_see_candidate = qsearchSeeCandidate(
@@ -3358,10 +3383,11 @@ fn quiescenceNode(
             alpha,
             see_non_losing,
         );
-        const delta_candidate = if (delta_threshold) |threshold|
-            !binding.seeAtLeast(value, chess_move, threshold)
-        else
-            false;
+        const delta_candidate = if (delta_threshold) |threshold| blk: {
+            const ok = binding.seeAtLeast(value, chess_move, threshold);
+            board_trace.recordSee(chess_move, threshold, ok);
+            break :blk !ok;
+        } else false;
         make(value, binding, context.thread, ply, chess_move);
         if (comptime features.search_context)
             context.thread.ply_contexts[ply + 1] = types.PlyContext.afterMove(
@@ -3568,6 +3594,7 @@ fn generateQsearchMoves(
     std.debug.assert(moves.count == 0);
     if (!tactical_only or in_check) {
         chess.movegen.generate(.all, value, moves);
+        board_trace.recordGen(.all, moves.count);
         return .{
             .has_legal_move = moves.count != 0,
             .generated_count = moves.count,
@@ -3575,11 +3602,13 @@ fn generateQsearchMoves(
     }
 
     chess.movegen.generate(.tacticals, value, moves);
+    board_trace.recordGen(.tacticals, moves.count);
     if (moves.count != 0) {
         return .{ .has_legal_move = true, .generated_count = moves.count };
     }
 
     chess.movegen.generate(.non_tactical_quiets, value, moves);
+    board_trace.recordGen(.non_tactical_quiets, moves.count);
     const quiet_count = moves.count;
     moves.count = 0;
     return .{
@@ -3704,7 +3733,11 @@ fn probeTable(
     var chess_move: ?chess.move.Move = null;
     if (record.chess_move.raw() == chess.move.Move.none.raw()) {
         chess_move = null;
-    } else if (record.chess_move.isChessMove() and chess.movegen.isLegal(value, record.chess_move)) {
+    } else if (record.chess_move.isChessMove() and blk: {
+        const legal = chess.movegen.isLegal(value, record.chess_move);
+        board_trace.recordIsLegal(record.chess_move, legal);
+        break :blk legal;
+    }) {
         chess_move = record.chess_move;
     } else {
         context.observer.ttLookup(.illegal_move);
@@ -3821,6 +3854,7 @@ fn make(
     chess_move: chess.move.Move,
 ) void {
     chess.transition.makeMove(value, chess_move, &thread.states[ply]);
+    board_trace.recordMake(chess_move, value.current.key);
     binding.update(value, .{ .delta = &thread.states[ply].delta, .direction = .forward });
 }
 
@@ -3833,6 +3867,7 @@ fn unmake(
 ) void {
     binding.update(value, .{ .delta = &thread.states[ply].delta, .direction = .backward });
     chess.transition.unmakeMove(value, chess_move);
+    board_trace.recordUnmake(chess_move);
 }
 
 fn makeNull(
@@ -3842,6 +3877,7 @@ fn makeNull(
     ply: usize,
 ) void {
     chess.transition.makeNull(value, &thread.states[ply]);
+    board_trace.recordNullMake(value.current.key);
     binding.update(value, .{ .delta = &thread.states[ply].delta, .direction = .forward });
 }
 
@@ -3849,6 +3885,7 @@ fn unmakeNull(value: *chess.position.Position, binding: anytype) void {
     const delta = &value.current.delta;
     binding.update(value, .{ .delta = delta, .direction = .backward });
     chess.transition.unmakeNull(value);
+    board_trace.recordNullUnmake();
 }
 
 /// Step-5.1.4.4 ProbCut is a bounded tactical proof attempt, not a static
@@ -3917,6 +3954,7 @@ fn tryProbCut(
     }
     var moves = chess.position.MoveList.init();
     chess.movegen.generate(.captures, value, &moves);
+    board_trace.recordGen(.captures, moves.count);
     context.observer.generated(moves.count);
     var picker = ordering.Picker.init(
         features.capture_history,

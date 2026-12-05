@@ -173,6 +173,7 @@ pub fn runWithFeaturesAndParams(
                 report.failed = true;
                 return report;
             };
+            search.board_trace.recordRoot(fen_text);
             var evaluator: eval.hce.Hce = .{};
             var evaluator_state: eval.hce.Hce.State = .{};
             var sink: eval.trace.Disabled = .{};
