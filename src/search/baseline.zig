@@ -3855,7 +3855,11 @@ fn make(
 ) void {
     chess.transition.makeMove(value, chess_move, &thread.states[ply]);
     board_trace.recordMake(chess_move, value.current.key);
-    binding.update(value, .{ .delta = &thread.states[ply].delta, .direction = .forward });
+    binding.update(value, .{
+        .chess_move = chess_move,
+        .captured = thread.states[ply].captured_piece,
+        .direction = .forward,
+    });
 }
 
 fn unmake(
@@ -3865,7 +3869,11 @@ fn unmake(
     ply: usize,
     chess_move: chess.move.Move,
 ) void {
-    binding.update(value, .{ .delta = &thread.states[ply].delta, .direction = .backward });
+    binding.update(value, .{
+        .chess_move = chess_move,
+        .captured = thread.states[ply].captured_piece,
+        .direction = .backward,
+    });
     chess.transition.unmakeMove(value, chess_move);
     board_trace.recordUnmake(chess_move);
 }
@@ -3878,12 +3886,11 @@ fn makeNull(
 ) void {
     chess.transition.makeNull(value, &thread.states[ply]);
     board_trace.recordNullMake(value.current.key);
-    binding.update(value, .{ .delta = &thread.states[ply].delta, .direction = .forward });
+    binding.update(value, .{ .direction = .forward });
 }
 
 fn unmakeNull(value: *chess.position.Position, binding: anytype) void {
-    const delta = &value.current.delta;
-    binding.update(value, .{ .delta = delta, .direction = .backward });
+    binding.update(value, .{ .direction = .backward });
     chess.transition.unmakeNull(value);
     board_trace.recordNullUnmake();
 }

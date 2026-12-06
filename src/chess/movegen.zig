@@ -169,7 +169,7 @@ fn generateFor(
         const checker = squareFromBit(checkers);
         break :blk checkers | attacks.between[king.index()][checker.index()];
     };
-    const pinned = pinnedPieces(value, us, king, occupied);
+    const pinned = queries.pinnedPieces(value);
 
     if (mode == .quiet_checks) {
         generateQuietChecks(us, value, king, pinned, check_mask, list);
@@ -582,30 +582,6 @@ fn appendPromotions(
     inline for ([_]types.PieceType{ .queen, .rook, .bishop, .knight }) |piece_type| {
         list.append(move.Move.promotion(from, to, piece_type));
     }
-}
-
-fn pinnedPieces(
-    value: *const position.Position,
-    comptime us: types.Color,
-    king: types.Square,
-    occupied: types.Bitboard,
-) types.Bitboard {
-    const them = us.opposite();
-    var pinners = (attacks.bishop_rays[king.index()] &
-        (value.physical.pieces(them, .bishop) | value.physical.pieces(them, .queen))) |
-        (attacks.rook_rays[king.index()] &
-            (value.physical.pieces(them, .rook) | value.physical.pieces(them, .queen)));
-    var pinned: types.Bitboard = 0;
-    while (pinners != 0) {
-        const pinner = popSquare(&pinners);
-        const blockers = attacks.between[king.index()][pinner.index()] & occupied;
-        if (@popCount(blockers) == 1 and
-            blockers & value.physical.by_color[us.index()] != 0)
-        {
-            pinned |= blockers;
-        }
-    }
-    return pinned;
 }
 
 fn pseudoLegalPawn(

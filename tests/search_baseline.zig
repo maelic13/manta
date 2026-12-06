@@ -33,7 +33,7 @@ const CountingEvaluator = struct {
         _: *const chess.position.Position,
         change: manta.eval.contract.Update,
     ) void {
-        const count: i32 = @intCast(change.delta.slice().len);
+        const count: i32 = @intCast(change.changeCount());
         switch (change.direction) {
             .forward => {
                 state.open_changes += count;

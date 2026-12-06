@@ -10,8 +10,6 @@ pub const PhysicalError = error{InvalidPieceEncoding};
 pub const Derived = struct {
     key: types.Key,
     pawn_key: types.Key,
-    minor_key: types.Key,
-    non_pawn_key: [2]types.Key,
     checkers: types.Bitboard,
 };
 
@@ -41,8 +39,6 @@ pub fn derive(value: *const position.Position) Derived {
     var result = Derived{
         .key = zobrist.tables.castling[value.current.castling_rights.raw()],
         .pawn_key = 0,
-        .minor_key = 0,
-        .non_pawn_key = @splat(0),
         .checkers = 0,
     };
 
@@ -50,15 +46,7 @@ pub fn derive(value: *const position.Position) Derived {
         if (piece == .none) continue;
         const piece_key = zobrist.tables.piece_square[piece.index()][square_index];
         result.key ^= piece_key;
-        switch (piece.pieceType()) {
-            .pawn => result.pawn_key ^= piece_key,
-            .knight, .bishop => {
-                result.minor_key ^= piece_key;
-                result.non_pawn_key[piece.color().index()] ^= piece_key;
-            },
-            .rook, .queen, .king => result.non_pawn_key[piece.color().index()] ^= piece_key,
-            .none => unreachable,
-        }
+        if (piece.pieceType() == .pawn) result.pawn_key ^= piece_key;
     }
 
     if (value.side_to_move == .black) result.key ^= zobrist.tables.side;
@@ -77,9 +65,8 @@ pub fn derive(value: *const position.Position) Derived {
 pub fn applyDerived(target: *position.PositionState, derived: Derived) void {
     target.key = derived.key;
     target.pawn_key = derived.pawn_key;
-    target.minor_key = derived.minor_key;
-    target.non_pawn_key = derived.non_pawn_key;
     target.checkers = derived.checkers;
+    target.cache_flags = 0;
 }
 
 pub fn isConsistent(value: *const position.Position) bool {
@@ -89,12 +76,27 @@ pub fn isConsistent(value: *const position.Position) bool {
 
     const expected = derive(value);
     const current = value.current;
-    return current.key == expected.key and
-        current.pawn_key == expected.pawn_key and
-        current.minor_key == expected.minor_key and
-        current.non_pawn_key[0] == expected.non_pawn_key[0] and
-        current.non_pawn_key[1] == expected.non_pawn_key[1] and
-        current.checkers == expected.checkers;
+    if (current.key != expected.key or
+        current.pawn_key != expected.pawn_key or
+        current.checkers != expected.checkers)
+    {
+        return false;
+    }
+    if ((current.cache_flags & position.PositionState.cache_pinned) != 0) {
+        const expected_pinned = queries.computeSliderBlockers(value, value.side_to_move, value.side_to_move);
+        if (current.pinned != expected_pinned) return false;
+    }
+    if ((current.cache_flags & position.PositionState.cache_check_info) != 0) {
+        const us = value.side_to_move;
+        const them = us.opposite();
+        const enemy_king = queries.kingSquare(value, them);
+        const occupied = value.physical.occupied();
+        const expected_blockers = queries.computeSliderBlockers(value, them, us);
+        if (current.blockers_for_enemy_king != expected_blockers) return false;
+        if (current.bishop_check_squares != @import("attacks.zig").bishop(enemy_king, occupied)) return false;
+        if (current.rook_check_squares != @import("attacks.zig").rook(enemy_king, occupied)) return false;
+    }
+    return true;
 }
 
 test "reconstruction detects redundant physical and derived-state drift" {

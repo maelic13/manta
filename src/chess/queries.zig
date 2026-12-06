@@ -4,6 +4,93 @@ const attacks = @import("attacks.zig");
 const position = @import("position.zig");
 const types = @import("types.zig");
 
+pub const CheckInfo = struct {
+    blockers_for_enemy_king: types.Bitboard,
+    bishop_checks: types.Bitboard,
+    rook_checks: types.Bitboard,
+
+    pub inline fn checkingSquares(
+        self: CheckInfo,
+        value: *const position.Position,
+        piece_type: types.PieceType,
+    ) types.Bitboard {
+        const them = value.side_to_move.opposite();
+        const enemy_king = kingSquare(value, them);
+        return switch (piece_type) {
+            .pawn => attacks.pawn[them.index()][enemy_king.index()],
+            .knight => attacks.knight[enemy_king.index()],
+            .bishop => self.bishop_checks,
+            .rook => self.rook_checks,
+            .queen => self.bishop_checks | self.rook_checks,
+            .king, .none => 0,
+        };
+    }
+};
+
+/// Computes pieces of `blocker_color` that are the sole occupant between
+/// `king_color`'s king and a slider of `king_color.opposite()`.
+///
+/// - When `blocker_color == king_color`, this returns `king_color`'s absolutely
+///   pinned pieces.
+/// - When `blocker_color == king_color.opposite()`, this returns discovered-check
+///   candidates for `blocker_color` against `king_color`'s king.
+pub fn computeSliderBlockers(
+    value: *const position.Position,
+    king_color: types.Color,
+    blocker_color: types.Color,
+) types.Bitboard {
+    const pinner_color = king_color.opposite();
+    const king = kingSquare(value, king_color);
+    const occupied = value.physical.occupied();
+    var snipers = (attacks.bishop_rays[king.index()] &
+        (value.physical.pieces(pinner_color, .bishop) | value.physical.pieces(pinner_color, .queen))) |
+        (attacks.rook_rays[king.index()] &
+            (value.physical.pieces(pinner_color, .rook) | value.physical.pieces(pinner_color, .queen)));
+    var blockers_out: types.Bitboard = 0;
+    const candidate_mask = value.physical.by_color[blocker_color.index()];
+    while (snipers != 0) {
+        const sniper = types.Square.fromIndex(@intCast(@ctz(snipers)));
+        snipers &= snipers - 1;
+        const between = attacks.between[king.index()][sniper.index()] & occupied;
+        if (between != 0 and (between & (between - 1)) == 0 and (between & candidate_mask) != 0) {
+            blockers_out |= between;
+        }
+    }
+    return blockers_out;
+}
+
+/// Returns the side-to-move's absolutely pinned pieces, lazily cached on
+/// `PositionState` on first demand at this node.
+pub inline fn pinnedPieces(value: *const position.Position) types.Bitboard {
+    const current = value.current;
+    if ((current.cache_flags & position.PositionState.cache_pinned) == 0) {
+        current.pinned = computeSliderBlockers(value, value.side_to_move, value.side_to_move);
+        current.cache_flags |= position.PositionState.cache_pinned;
+    }
+    return current.pinned;
+}
+
+/// Returns the side-to-move's discovered-check blockers and direct slider check
+/// squares against the opponent king, lazily cached on `PositionState`.
+pub inline fn checkInfo(value: *const position.Position) CheckInfo {
+    const current = value.current;
+    if ((current.cache_flags & position.PositionState.cache_check_info) == 0) {
+        const us = value.side_to_move;
+        const them = us.opposite();
+        const enemy_king = kingSquare(value, them);
+        const occupied = value.physical.occupied();
+        current.blockers_for_enemy_king = computeSliderBlockers(value, them, us);
+        current.bishop_check_squares = attacks.bishop(enemy_king, occupied);
+        current.rook_check_squares = attacks.rook(enemy_king, occupied);
+        current.cache_flags |= position.PositionState.cache_check_info;
+    }
+    return .{
+        .blockers_for_enemy_king = current.blockers_for_enemy_king,
+        .bishop_checks = current.bishop_check_squares,
+        .rook_checks = current.rook_check_squares,
+    };
+}
+
 pub fn kingSquare(value: *const position.Position, color: types.Color) types.Square {
     const square = value.physical.king_square[color.index()];
     std.debug.assert(square != .none and value.physical.pieceOn(square) == types.Piece.make(color, .king));
@@ -194,4 +281,40 @@ test "attack queries respect color and hypothetical occupancy" {
             .white,
         ),
     );
+}
+
+test "lazy pinnedPieces and checkInfo caches populate on demand and reset on transition" {
+    const fen = @import("fen.zig");
+    const move = @import("move.zig");
+    const state = @import("state.zig");
+    const transition = @import("transition.zig");
+
+    var root: position.PositionState = .{};
+    // White Re2 is pinned to Ke1 by Black Re8; White Nf6 blocks White Rf1 from Black Kf8.
+    var value = try fen.parse("4rk2/8/5N2/8/8/8/4R3/4KR2 w - - 0 1", &root);
+    try std.testing.expectEqual(@as(u8, 0), root.cache_flags);
+    try std.testing.expectEqual(types.Square.e2.bit(), pinnedPieces(&value));
+    try std.testing.expect((root.cache_flags & position.PositionState.cache_pinned) != 0);
+    try std.testing.expect((root.cache_flags & position.PositionState.cache_check_info) == 0);
+    try std.testing.expect(state.isConsistent(&value));
+
+    const info = checkInfo(&value);
+    try std.testing.expectEqual(types.Square.f6.bit(), info.blockers_for_enemy_king);
+    try std.testing.expect((info.rook_checks & types.Square.f7.bit()) != 0);
+    try std.testing.expect((root.cache_flags & position.PositionState.cache_check_info) != 0);
+    try std.testing.expect(state.isConsistent(&value));
+
+    var child: position.PositionState = .{
+        .cache_flags = position.PositionState.cache_pinned | position.PositionState.cache_check_info,
+        .pinned = ~@as(types.Bitboard, 0),
+        .blockers_for_enemy_king = ~@as(types.Bitboard, 0),
+    };
+    transition.makeMove(&value, move.Move.normal(.f6, .d7), &child);
+    try std.testing.expectEqual(@as(u8, 0), child.cache_flags);
+    try std.testing.expect(state.isConsistent(&value));
+    _ = pinnedPieces(&value);
+    _ = checkInfo(&value);
+    try std.testing.expect(state.isConsistent(&value));
+    transition.unmakeMove(&value, move.Move.normal(.f6, .d7));
+    try std.testing.expect(state.isConsistent(&value));
 }
