@@ -1163,6 +1163,11 @@ pub const RootConfidence = struct {
     }
 };
 
+pub const MultiPvLine = struct {
+    evidence: Evidence,
+    pv: PrincipalVariation,
+};
+
 pub const CompletedIteration = struct {
     depth: u16,
     selective_depth: u16,
@@ -1170,6 +1175,7 @@ pub const CompletedIteration = struct {
     evidence: Evidence,
     pv: PrincipalVariation,
     root_confidence: RootConfidenceSnapshot,
+    multi_pv: u16 = 1,
 };
 
 pub const Termination = enum {
@@ -1194,6 +1200,8 @@ pub const Result = struct {
 pub const Limits = struct {
     depth: u16 = 1,
     nodes: ?u64 = null,
+    /// Number of distinct top root lines to search and publish per depth.
+    multi_pv: u16 = 1,
     /// Minimum searched depth at which an interior tablebase probe is worth
     /// its file-backed cost. This is a cost boundary supplied by the caller,
     /// never a chess claim: a deeper floor changes how much work probing

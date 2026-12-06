@@ -172,6 +172,8 @@ fn runCase(
                     "option name SyzygyProbeDepth type spin default 1 min 1 max 100",
                     "option name SyzygyProbeLimit type spin default 7 min 0 max 7",
                     "option name Syzygy50MoveRule type check default true",
+                    "option name MultiPV type spin default 1 min 1 max 256",
+                    "option name UCI_ShowWDL type check default false",
                 };
                 for (declarations) |declaration| {
                     const actual = try awaitLine(io, &output, default_wait_ms);

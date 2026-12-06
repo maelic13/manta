@@ -637,7 +637,11 @@ fn parseGoField(
                 fields.bad_token = protocol.sanitize(keyword);
                 return error.MissingValue;
             };
-            const parsed = parseUnsigned(value_text) orelse {
+            const is_clock_field = switch (tag) {
+                .wtime, .btime, .winc, .binc => true,
+                else => false,
+            };
+            const parsed = (if (is_clock_field) parseClampedClock(value_text) else parseUnsigned(value_text)) orelse {
                 fields.bad_token = protocol.sanitize(value_text);
                 return error.InvalidNumber;
             };
@@ -723,6 +727,7 @@ fn validateGo(
         .received_ns = received_ns,
         .ponder = fields.ponder,
         .infinite = fields.infinite,
+        .wdl_material = score.wdlMaterial(position),
     } } };
 }
 
@@ -808,6 +813,20 @@ fn handleSetOption(shared: *Shared, state: *ControllerState, raw: []const u8) !v
             }
             state.syzygy_fifty_move_rule = honour;
         },
+        .multi_pv => |count| {
+            if (state.active != null) {
+                cancelActive(shared, state);
+                finishActive(shared, state, true);
+            }
+            state.multi_pv = count;
+        },
+        .uci_show_wdl => |enabled| {
+            if (state.active != null) {
+                cancelActive(shared, state);
+                finishActive(shared, state, true);
+            }
+            state.show_wdl = enabled;
+        },
         .syzygy_path => |path| {
             // Fathom initialization is not thread safe, so the handle is
             // replaced only with no search active, exactly like Hash.
@@ -886,6 +905,8 @@ const ParsedOption = union(enum) {
     syzygy_probe_depth: u16,
     syzygy_probe_limit: u8,
     syzygy_fifty_move_rule: bool,
+    multi_pv: u16,
+    uci_show_wdl: bool,
     search_param: struct { id: search.params.Id, value: i32 },
     time_param: struct { id: engine.time.ParamId, value: i32 },
     unknown: protocol.Sanitized,
@@ -983,6 +1004,7 @@ fn parsePublicOption(spec: options.Spec, value: ?[]const u8) ParsedOption {
             return switch (spec.id) {
                 .ponder => .{ .ponder = parsed },
                 .syzygy_fifty_move_rule => .{ .syzygy_fifty_move_rule = parsed },
+                .uci_show_wdl => .{ .uci_show_wdl = parsed },
                 else => unreachable,
             };
         },
@@ -1005,6 +1027,7 @@ fn parsePublicOption(spec: options.Spec, value: ?[]const u8) ParsedOption {
                 .move_overhead => .{ .move_overhead = parsed },
                 .syzygy_probe_depth => .{ .syzygy_probe_depth = @intCast(parsed) },
                 .syzygy_probe_limit => .{ .syzygy_probe_limit = @intCast(parsed) },
+                .multi_pv => .{ .multi_pv = @intCast(parsed) },
                 else => unreachable,
             };
         },
@@ -1133,6 +1156,8 @@ fn drainSearchProgress(shared: *Shared, state: *ControllerState, active: *Runtim
                 elapsedMilliseconds(spec.received_ns, iteration.observed_ns),
                 iteration.aggregate_nodes,
                 state.hash.table.hashfull(),
+                state.show_wdl,
+                spec.wdl_material,
             ))) return;
             active.last_published_iteration_nodes = iteration.completed.nodes;
         },
@@ -1160,6 +1185,7 @@ fn publishRetainedInfo(shared: *Shared, state: *ControllerState, active: *Runtim
         result,
         Runtime.aggregateNodes(active),
         state.hash.table.hashfull(),
+        state.show_wdl,
     );
     active.completion_waiting = true;
 }
@@ -1202,6 +1228,8 @@ fn finishActive(shared: *Shared, state: *ControllerState, publish: bool) void {
                         result,
                         elapsedMilliseconds(spec.received_ns, monotonicNs(shared.io)),
                         state.hash.table.hashfull(),
+                        state.show_wdl,
+                        spec.wdl_material,
                     ));
                 }
                 if (finished.time_telemetry) |telemetry|
@@ -1249,6 +1277,7 @@ fn publishFinalSearchInfoIfNeeded(
     result: Runtime.SearchResult,
     displayed_nodes: u64,
     hashfull: u16,
+    show_wdl: bool,
 ) void {
     if (active.last_published_iteration_nodes != null and
         active.last_published_iteration_nodes.? == result.nodes) return;
@@ -1258,6 +1287,8 @@ fn publishFinalSearchInfoIfNeeded(
         displayed,
         elapsedMilliseconds(spec.received_ns, monotonicNs(shared.io)),
         hashfull,
+        show_wdl,
+        spec.wdl_material,
     ));
     active.last_published_iteration_nodes = result.nodes;
 }
@@ -1388,6 +1419,8 @@ fn completedIterationInfo(
     elapsed_ms: u64,
     displayed_nodes: u64,
     hashfull: u16,
+    show_wdl: bool,
+    wdl_material: u16,
 ) Line {
     std.debug.assert(completed.pv.length != 0);
     return searchInfo(.{
@@ -1398,33 +1431,53 @@ fn completedIterationInfo(
         .nodes = displayed_nodes,
         .tablebase_hits = tablebase_hits,
         .selective_depth = completed.selective_depth,
-    }, elapsed_ms, hashfull);
+    }, elapsed_ms, hashfull, show_wdl, wdl_material);
+}
+
+fn infoWdl(result: Runtime.SearchResult, material: u16) score.Wdl {
+    if (result.evidence.provenance == .terminal and !result.evidence.value.isMate()) {
+        return .{ .win = 0, .draw = 1000, .loss = 0 };
+    }
+    return score.wdl(result.evidence.value, material);
 }
 
 /// Fields follow the order interfaces are used to reading: depth, seldepth,
-/// score, then the counters, then the line itself. `hashfull` is permille of
-/// table occupancy. `tbhits` is emitted only when tablebases actually
-/// contributed, so a deployment without them shows the same fields as before.
-fn searchInfo(result: Runtime.SearchResult, elapsed_ms: u64, hashfull: u16) Line {
+/// multipv, score, optional wdl, then the counters, then the line itself.
+/// `hashfull` is permille of table occupancy. `tbhits` is emitted only when
+/// tablebases actually contributed, so a deployment without them shows the
+/// same fields as before.
+fn searchInfo(
+    result: Runtime.SearchResult,
+    elapsed_ms: u64,
+    hashfull: u16,
+    show_wdl: bool,
+    wdl_material: u16,
+) Line {
     const completed_depth: u16 = if (result.completed) |completed| completed.depth else 0;
     const nps = if (elapsed_ms == 0) result.nodes *| 1000 else (result.nodes *| 1000) / elapsed_ms;
     if (result.best_move == null) {
+        var line: Line = .{};
+        var writer = std.Io.Writer.fixed(&line.bytes);
+        writer.print("info depth {d} score ", .{completed_depth}) catch @panic("search info exceeds its fixed buffer");
         if (result.evidence.value.isMate()) {
-            return lineFmt(
-                "info depth {d} score mate {d} nodes {d} nps {d} hashfull {d} time {d}",
-                .{ completed_depth, mateMoves(result.evidence.value), result.nodes, nps, hashfull, elapsed_ms },
-            );
+            writer.print("mate {d}", .{mateMoves(result.evidence.value)}) catch @panic("search info exceeds its fixed buffer");
+        } else {
+            writer.print("cp {d}", .{result.evidence.value.raw()}) catch @panic("search info exceeds its fixed buffer");
         }
-        return lineFmt(
-            "info depth {d} score cp {d} nodes {d} nps {d} hashfull {d} time {d}",
-            .{ completed_depth, result.evidence.value.raw(), result.nodes, nps, hashfull, elapsed_ms },
-        );
+        if (show_wdl) {
+            const w = infoWdl(result, wdl_material);
+            writer.print(" wdl {d} {d} {d}", .{ w.win, w.draw, w.loss }) catch @panic("search info exceeds its fixed buffer");
+        }
+        writer.print(" nodes {d} nps {d} hashfull {d} time {d}", .{ result.nodes, nps, hashfull, elapsed_ms }) catch @panic("search info exceeds its fixed buffer");
+        line.len = @intCast(writer.buffered().len);
+        return line;
     }
 
     var line: Line = .{};
     var writer = std.Io.Writer.fixed(&line.bytes);
     const selective_depth = if (result.completed) |completed| completed.selective_depth else result.selective_depth;
-    writer.print("info depth {d} seldepth {d} score ", .{ completed_depth, selective_depth }) catch @panic("search info exceeds its fixed buffer");
+    const multi_pv: u16 = if (result.completed) |completed| completed.multi_pv else 1;
+    writer.print("info depth {d} seldepth {d} multipv {d} score ", .{ completed_depth, selective_depth, multi_pv }) catch @panic("search info exceeds its fixed buffer");
     if (result.evidence.value.isMate()) {
         writer.print("mate {d}", .{mateMoves(result.evidence.value)}) catch @panic("search info exceeds its fixed buffer");
     } else {
@@ -1434,6 +1487,10 @@ fn searchInfo(result: Runtime.SearchResult, elapsed_ms: u64, hashfull: u16) Line
         .exact => {},
         .lower => writer.writeAll(" lowerbound") catch @panic("search info exceeds its fixed buffer"),
         .upper => writer.writeAll(" upperbound") catch @panic("search info exceeds its fixed buffer"),
+    }
+    if (show_wdl) {
+        const w = infoWdl(result, wdl_material);
+        writer.print(" wdl {d} {d} {d}", .{ w.win, w.draw, w.loss }) catch @panic("search info exceeds its fixed buffer");
     }
     writer.print(" nodes {d} nps {d} hashfull {d}", .{ result.nodes, nps, hashfull }) catch @panic("search info exceeds its fixed buffer");
     if (result.tablebase_hits != 0) {
@@ -1496,6 +1553,16 @@ fn parseUnsigned(text: []const u8) ?u64 {
     if (text.len == 0) return null;
     for (text) |byte| if (!std.ascii.isDigit(byte)) return null;
     return std.fmt.parseInt(u64, text, 10) catch null;
+}
+
+/// Clamps negative GUI clock/increment integers (`-1`, `-500`, ...) to zero
+/// while still rejecting malformed tokens, signs on non-digits, and u64 overflow.
+fn parseClampedClock(text: []const u8) ?u64 {
+    if (text.len > 1 and text[0] == '-') {
+        _ = parseUnsigned(text[1..]) orelse return null;
+        return 0;
+    }
+    return parseUnsigned(text);
 }
 
 fn parseSingleUnsigned(text: []const u8) ?u64 {
@@ -1682,6 +1749,22 @@ test "go numeric and clock validation is transactional at u64 boundaries" {
     try std.testing.expectEqual(@as(u64, 11), zero_clock.received_ns);
     const clamped = parseGo(&position, "go depth 999999", 0, false).job.normal;
     try std.testing.expectEqual(@as(u16, chess.types.max_ply - 1), clamped.limits.depth);
+
+    // Negative GUI clocks and increments clamp to zero without rejecting go.
+    const neg_clock = parseGo(&position, "go wtime -150 btime -1 winc -25 binc -9999", 17, false).job.normal;
+    try std.testing.expectEqual(@as(u64, 0), neg_clock.time_input.?.clock.remaining_ms);
+    try std.testing.expectEqual(@as(u64, 0), neg_clock.time_input.?.clock.increment_ms);
+    const opp_neg = parseGo(&position, "go wtime 5000 btime -42 winc 100 binc -10", 19, false).job.normal;
+    try std.testing.expectEqual(@as(u64, 5000), opp_neg.time_input.?.clock.remaining_ms);
+    try std.testing.expectEqual(@as(u64, 100), opp_neg.time_input.?.clock.increment_ms);
+    // Malformed negative tokens and negative non-clock limits stay rejected.
+    try std.testing.expect(parseGo(&position, "go wtime -", 0, false) == .invalid);
+    try std.testing.expect(parseGo(&position, "go wtime -abc", 0, false) == .invalid);
+    try std.testing.expect(parseGo(&position, "go wtime +100", 0, false) == .invalid);
+    try std.testing.expect(parseGo(&position, "go movetime -10", 0, false) == .invalid);
+    try std.testing.expect(parseGo(&position, "go depth -1", 0, false) == .invalid);
+    try std.testing.expect(parseGo(&position, "go nodes -5", 0, false) == .invalid);
+    try std.testing.expect(parseGo(&position, "go movestogo -3", 0, false) == .invalid);
 }
 
 test "ponder parsing requires the active option and a game clock" {
@@ -1719,6 +1802,14 @@ test "setoption registry normalizes names and enforces active ranges" {
     try std.testing.expect(parseSetOption("setoption name pOnDeR value TRUE").ponder);
     try std.testing.expect(!parseSetOption("setoption name Ponder value false").ponder);
     try std.testing.expect(parseSetOption("setoption name Ponder value maybe") == .invalid);
+    try std.testing.expectEqual(@as(u16, 1), parseSetOption("setoption name MultiPV value 1").multi_pv);
+    try std.testing.expectEqual(@as(u16, 256), parseSetOption("setoption name multipv value 256").multi_pv);
+    try std.testing.expect(parseSetOption("setoption name MultiPV value 0") == .invalid);
+    try std.testing.expect(parseSetOption("setoption name MultiPV value 257") == .invalid);
+    try std.testing.expect(parseSetOption("setoption name UCI_ShowWDL value true").uci_show_wdl);
+    try std.testing.expect(!parseSetOption("setoption name uci_showwdl value FALSE").uci_show_wdl);
+    try std.testing.expect(parseSetOption("setoption name UCI_ShowWDL value yes") == .invalid);
+    try std.testing.expect(!parseSetOption("setoption name Syzygy50MoveRule value false").syzygy_fifty_move_rule);
     try std.testing.expect(parseSetOption("setoption name Future Knob value 1") == .unknown);
     if (comptime search.params.tune_enabled) {
         const tuned = parseSetOption("setoption name probcutmargin value 125").search_param;
@@ -2109,4 +2200,85 @@ test "a new search reports only its own work, never the previous search's" {
     }
     try std.testing.expect(lines != 0);
     finishActive(&shared, &state, false);
+}
+
+test "UCI session emits sorted MultiPV lines, optional WDL permille, and plays on negative clocks" {
+    const io = std.testing.io;
+    var state = try ControllerState.init(std.testing.allocator);
+    defer state.deinit();
+    try state.startWorker(io);
+
+    var command_storage: [command_capacity]protocol.Command = undefined;
+    var output_storage: [output_capacity]OutputEvent = undefined;
+    var command_queue = std.Io.Queue(protocol.Command).init(&command_storage);
+    var output_queue = std.Io.Queue(OutputEvent).init(&output_storage);
+    var shutdown: std.Io.Event = .unset;
+    var controller_done: std.Io.Event = .unset;
+    var presenter_done: std.Io.Event = .unset;
+    var shared: Shared = .{
+        .io = io,
+        .allocator = std.testing.allocator,
+        .version = "test",
+        .build_info = "test",
+        .transcript_hooks = false,
+        .commands = &command_queue,
+        .output = &output_queue,
+        .shutdown = &shutdown,
+        .controller_done = &controller_done,
+        .presenter_done = &presenter_done,
+    };
+
+    try handleSetOption(&shared, &state, "setoption name MultiPV value 3");
+    try handleSetOption(&shared, &state, "setoption name UCI_ShowWDL value true");
+    try std.testing.expectEqual(@as(u16, 3), state.multi_pv);
+    try std.testing.expect(state.show_wdl);
+
+    handleGo(&shared, &state, "go depth 3", 0);
+    try std.testing.expect(state.active != null);
+    finishActive(&shared, &state, true);
+
+    var buffer: [1]OutputEvent = undefined;
+    var multipv_seen: [3]usize = .{ 0, 0, 0 };
+    var saw_bestmove = false;
+    while (try output_queue.get(io, &buffer, 0) == 1) {
+        const text = buffer[0].line.slice();
+        if (std.mem.startsWith(u8, text, "bestmove ")) {
+            saw_bestmove = true;
+            continue;
+        }
+        if (!isSearchDepthLine(text)) continue;
+        // Every MultiPV line must include `multipv <1..3>` and `wdl <W> <D> <L>` summing to 1000.
+        const mpv_at = std.mem.find(u8, text, " multipv ") orelse return error.MissingMultiPv;
+        const mpv_rest = text[mpv_at + " multipv ".len ..];
+        const mpv_end = std.mem.findScalar(u8, mpv_rest, ' ') orelse mpv_rest.len;
+        const mpv_idx = try std.fmt.parseInt(usize, mpv_rest[0..mpv_end], 10);
+        try std.testing.expect(mpv_idx >= 1 and mpv_idx <= 3);
+        multipv_seen[mpv_idx - 1] += 1;
+
+        const wdl_at = std.mem.find(u8, text, " wdl ") orelse return error.MissingWdl;
+        var wdl_tokens = std.mem.tokenizeScalar(u8, text[wdl_at + " wdl ".len ..], ' ');
+        const w = try std.fmt.parseInt(u16, wdl_tokens.next().?, 10);
+        const d = try std.fmt.parseInt(u16, wdl_tokens.next().?, 10);
+        const l = try std.fmt.parseInt(u16, wdl_tokens.next().?, 10);
+        try std.testing.expectEqual(@as(u16, 1000), w + d + l);
+    }
+    try std.testing.expect(saw_bestmove);
+    try std.testing.expectEqual(@as(usize, 3), multipv_seen[0]);
+    try std.testing.expectEqual(@as(usize, 3), multipv_seen[1]);
+    try std.testing.expectEqual(@as(usize, 3), multipv_seen[2]);
+
+    // Disabling UCI_ShowWDL omits `wdl`, and negative clocks still produce a legal bestmove.
+    try handleSetOption(&shared, &state, "setoption name MultiPV value 1");
+    try handleSetOption(&shared, &state, "setoption name UCI_ShowWDL value false");
+    handleGo(&shared, &state, "go wtime -100 btime -50", 0);
+    try std.testing.expect(state.active != null);
+    finishActive(&shared, &state, true);
+
+    var saw_neg_bestmove = false;
+    while (try output_queue.get(io, &buffer, 0) == 1) {
+        const text = buffer[0].line.slice();
+        try std.testing.expect(std.mem.find(u8, text, " wdl ") == null);
+        if (std.mem.startsWith(u8, text, "bestmove ")) saw_neg_bestmove = true;
+    }
+    try std.testing.expect(saw_neg_bestmove);
 }

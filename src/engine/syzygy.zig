@@ -234,6 +234,7 @@ pub const Handle = struct {
         self: Handle,
         position: *const chess.position.Position,
         legal_moves: []const chess.move.Move,
+        use_rule_fifty: bool,
         out: *[chess.types.move_capacity]tablebase.RankedRootMove,
     ) ?usize {
         if (!self.isLoaded()) return null;
@@ -276,7 +277,7 @@ pub const Handle = struct {
             ep,
             turn,
             has_repeated,
-            true,
+            use_rule_fifty,
             &results,
         );
         if (ok == 0) {
@@ -294,7 +295,7 @@ pub const Handle = struct {
                 0,
                 ep,
                 turn,
-                true,
+                use_rule_fifty,
                 &results,
             );
         }
@@ -303,7 +304,7 @@ pub const Handle = struct {
         var count: usize = 0;
         for (results.moves[0..results.size]) |ranked| {
             const matched = matchLegalMove(legal_moves, ranked.move) orelse return null;
-            out[count] = .{ .move = matched, .rank = ranked.tb_rank };
+            out[count] = .{ .move = matched, .rank = ranked.tb_rank, .score = ranked.tb_score };
             count += 1;
         }
         return count;

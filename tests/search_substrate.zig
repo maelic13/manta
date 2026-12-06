@@ -3133,3 +3133,348 @@ test "a root verdict is never taken from the transposition table" {
         }
     }
 }
+
+const StubRootProber = struct {
+    calls: u64 = 0,
+    last_use_rule_fifty: ?bool = null,
+
+    pub fn isLoaded(_: *const StubRootProber) bool {
+        return true;
+    }
+
+    pub fn probeWdl(_: *const StubRootProber, _: *const chess.position.Position) search.tablebase.ProbeResult {
+        return .{ .unavailable = .not_loaded };
+    }
+
+    pub fn probeRootMoves(
+        self: *StubRootProber,
+        _: *const chess.position.Position,
+        legal_moves: []const chess.move.Move,
+        use_rule_fifty: bool,
+        out: *[chess.types.move_capacity]search.tablebase.RankedRootMove,
+    ) ?usize {
+        self.calls += 1;
+        self.last_use_rule_fifty = use_rule_fifty;
+        if (legal_moves.len < 2) return null;
+        // Model a position where move 0 is a cursed win (ranks highest only
+        // when rule-50 is ignored) and move 1 is a clean win/draw under rule-50.
+        for (legal_moves, 0..) |chess_move, idx| {
+            const rank: i32 = if (!use_rule_fifty)
+                (if (idx == 0) 1000 else 0)
+            else
+                (if (idx == 1) 1000 else 0);
+            out[idx] = .{ .move = chess_move, .rank = rank };
+        }
+        return legal_moves.len;
+    }
+};
+
+test "Syzygy50MoveRule propagates to root probing and MultiPV bypasses root TB filtering" {
+    const fen_text = "8/8/8/8/8/4k3/3R4/K7 w - - 0 1";
+    var legal_root: chess.position.PositionState = .{};
+    const probe_pos = try chess.fen.parse(fen_text, &legal_root);
+    var legal = chess.position.MoveList.init();
+    chess.movegen.generate(.all, &probe_pos, &legal);
+    try std.testing.expect(legal.count >= 2);
+
+    for ([_]bool{ true, false }) |use_rule_fifty| {
+        var root: chess.position.PositionState = .{};
+        var position = try chess.fen.parse(fen_text, &root);
+        var harness: Harness = .{};
+        var observer: search.diagnostics.Counters = .{};
+        var control: search.types.NeverStop = .{};
+        var prober: StubRootProber = .{};
+
+        const result = search.baseline.runRestrictedWithTablebase(
+            .{},
+            &position,
+            harness.binding(),
+            .{ .depth = 2, .tablebase_use_rule_fifty = use_rule_fifty },
+            &control,
+            &harness.thread,
+            null,
+            null,
+            &observer,
+            null,
+            &prober,
+        );
+        try std.testing.expectEqual(@as(u64, 1), prober.calls);
+        try std.testing.expectEqual(@as(?bool, use_rule_fifty), prober.last_use_rule_fifty);
+        const expected_move = if (use_rule_fifty) legal.slice()[1] else legal.slice()[0];
+        try std.testing.expectEqual(expected_move.raw(), result.best_move.?.raw());
+    }
+
+    // MultiPV > 1 must skip root TB filtering so all top lines remain rankable.
+    var multi_root: chess.position.PositionState = .{};
+    var multi_pos = try chess.fen.parse(fen_text, &multi_root);
+    var multi_harness: Harness = .{};
+    var multi_observer: search.diagnostics.Counters = .{};
+    var multi_control: search.types.NeverStop = .{};
+    var multi_prober: StubRootProber = .{};
+    _ = search.baseline.runRestrictedWithTablebase(
+        .{},
+        &multi_pos,
+        multi_harness.binding(),
+        .{ .depth = 2, .multi_pv = 3, .tablebase_use_rule_fifty = true },
+        &multi_control,
+        &multi_harness.thread,
+        null,
+        null,
+        &multi_observer,
+        null,
+        &multi_prober,
+    );
+    try std.testing.expectEqual(@as(u64, 0), multi_prober.calls);
+}
+
+const MultiPvRecorder = struct {
+    lines: [64]search.types.CompletedIteration = undefined,
+    count: usize = 0,
+
+    pub fn shouldStop(_: *MultiPvRecorder) bool {
+        return false;
+    }
+
+    pub fn completedIteration(self: *MultiPvRecorder, completed: search.types.CompletedIteration) void {
+        if (self.count < self.lines.len) {
+            self.lines[self.count] = completed;
+            self.count += 1;
+        }
+    }
+};
+
+test "MultiPV produces distinct legal root moves sorted non-increasing by score" {
+    const fen_text = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
+    var root: chess.position.PositionState = .{};
+    var position = try chess.fen.parse(fen_text, &root);
+    const original_key = position.current.key;
+    var harness: Harness = .{};
+    var storage: [1 << 12]search.tt.Cluster = undefined;
+    var table = search.tt.Table.init(&storage);
+    var heuristics: search.ordering.State = .{};
+    var observer: search.diagnostics.Disabled = .{};
+    var recorder: MultiPvRecorder = .{};
+
+    const target_depth: u16 = 4;
+    const requested_pv: u16 = 3;
+    const result = search.baseline.runWith(
+        &position,
+        harness.binding(),
+        .{ .depth = target_depth, .multi_pv = requested_pv },
+        &recorder,
+        &harness.thread,
+        &table,
+        &heuristics,
+        &observer,
+    );
+
+    try std.testing.expectEqual(original_key, position.current.key);
+    try std.testing.expect(chess.state.isConsistent(&position));
+    try std.testing.expectEqual(@as(usize, target_depth * requested_pv), recorder.count);
+
+    for (1..target_depth + 1) |d| {
+        const base = (d - 1) * requested_pv;
+        const depth_lines = recorder.lines[base .. base + requested_pv];
+        for (depth_lines, 0..) |line, idx| {
+            try std.testing.expectEqual(@as(u16, @intCast(d)), line.depth);
+            try std.testing.expectEqual(@as(u16, @intCast(idx + 1)), line.multi_pv);
+            try std.testing.expect(line.pv.length != 0);
+            try expectLegalPv(fen_text, line.pv.slice());
+            if (idx > 0) {
+                try std.testing.expect(depth_lines[idx - 1].evidence.value.raw() >= line.evidence.value.raw());
+                for (depth_lines[0..idx]) |prior| {
+                    try std.testing.expect(prior.pv.moves[0].raw() != line.pv.moves[0].raw());
+                }
+            }
+        }
+    }
+
+    const final_best = recorder.lines[(target_depth - 1) * requested_pv];
+    try std.testing.expectEqual(final_best.pv.moves[0].raw(), result.best_move.?.raw());
+    try std.testing.expectEqual(final_best.evidence.value.raw(), result.evidence.value.raw());
+}
+
+test "MultiPV clamps to restricted searchmoves and does not stop early on a single mate-in-1" {
+    // White has a mate in 1 (Qg7#) alongside non-mating moves. MultiPV=3 must
+    // still reach depth 3 so lines 2 and 3 are searched beyond depth 1.
+    const mate_fen = "7k/8/6K1/8/8/8/8/6Q1 w - - 0 1";
+    var root: chess.position.PositionState = .{};
+    var position = try chess.fen.parse(mate_fen, &root);
+    var harness: Harness = .{};
+    var observer: search.diagnostics.Disabled = .{};
+    var recorder: MultiPvRecorder = .{};
+
+    const chosen = [_]chess.move.Move{
+        try chess.notation.parseLegal(&position, "g1a1"),
+        try chess.notation.parseLegal(&position, "g1b1"),
+        try chess.notation.parseLegal(&position, "g1a7"),
+    };
+    const result = search.baseline.runRestricted(
+        &position,
+        harness.binding(),
+        .{ .depth = 3, .multi_pv = 5 },
+        &recorder,
+        &harness.thread,
+        null,
+        null,
+        &observer,
+        &chosen,
+    );
+
+    // Requested 5 lines, restricted to 3 moves -> exactly 3 lines per depth * 3 depths.
+    try std.testing.expectEqual(@as(usize, 9), recorder.count);
+    try std.testing.expectEqual(@as(u16, 3), result.completed.?.depth);
+    try std.testing.expect(result.evidence.value.isMate());
+    for (recorder.lines[6..9]) |line| {
+        var in_chosen = false;
+        for (chosen) |c_move| if (c_move.raw() == line.pv.moves[0].raw()) {
+            in_chosen = true;
+        };
+        try std.testing.expect(in_chosen);
+    }
+}
+
+const AllocGuard = struct {
+    io: std.Io,
+    inner: std.mem.Allocator,
+    mutex: std.Io.Mutex = .init,
+    forbid: std.atomic.Value(bool) = .init(false),
+    total_allocs: std.atomic.Value(u64) = .init(0),
+    forbidden_allocs: std.atomic.Value(u64) = .init(0),
+
+    fn allocator(self: *AllocGuard) std.mem.Allocator {
+        return .{
+            .ptr = self,
+            .vtable = &.{
+                .alloc = alloc,
+                .resize = resize,
+                .remap = remap,
+                .free = free,
+            },
+        };
+    }
+
+    fn alloc(ctx: *anyopaque, len: usize, alignment: std.mem.Alignment, ret_addr: usize) ?[*]u8 {
+        const self: *AllocGuard = @ptrCast(@alignCast(ctx));
+        _ = self.total_allocs.fetchAdd(1, .monotonic);
+        if (self.forbid.load(.acquire)) {
+            _ = self.forbidden_allocs.fetchAdd(1, .monotonic);
+            return null;
+        }
+        self.mutex.lockUncancelable(self.io);
+        defer self.mutex.unlock(self.io);
+        return self.inner.rawAlloc(len, alignment, ret_addr);
+    }
+
+    fn resize(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) bool {
+        const self: *AllocGuard = @ptrCast(@alignCast(ctx));
+        if (new_len > memory.len) {
+            _ = self.total_allocs.fetchAdd(1, .monotonic);
+            if (self.forbid.load(.acquire)) {
+                _ = self.forbidden_allocs.fetchAdd(1, .monotonic);
+                return false;
+            }
+        }
+        self.mutex.lockUncancelable(self.io);
+        defer self.mutex.unlock(self.io);
+        return self.inner.rawResize(memory, alignment, new_len, ret_addr);
+    }
+
+    fn remap(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) ?[*]u8 {
+        const self: *AllocGuard = @ptrCast(@alignCast(ctx));
+        if (new_len > memory.len) {
+            _ = self.total_allocs.fetchAdd(1, .monotonic);
+            if (self.forbid.load(.acquire)) {
+                _ = self.forbidden_allocs.fetchAdd(1, .monotonic);
+                return null;
+            }
+        }
+        self.mutex.lockUncancelable(self.io);
+        defer self.mutex.unlock(self.io);
+        return self.inner.rawRemap(memory, alignment, new_len, ret_addr);
+    }
+
+    fn free(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, ret_addr: usize) void {
+        const self: *AllocGuard = @ptrCast(@alignCast(ctx));
+        self.mutex.lockUncancelable(self.io);
+        defer self.mutex.unlock(self.io);
+        self.inner.rawFree(memory, alignment, ret_addr);
+    }
+};
+
+fn runZeroAllocSearch(
+    guard: *AllocGuard,
+    controller: *manta.engine.runtime.Controller,
+    io: std.Io,
+    depth: u16,
+) !struct { allocs: u64, nodes: u64 } {
+    var cancel = std.atomic.Value(u64).init(0);
+    var ponderhit = std.atomic.Value(u64).init(0);
+    var ponderhit_ns = std.atomic.Value(u64).init(0);
+    var wake: std.Io.Semaphore = .{};
+    var legal = chess.position.MoveList.init();
+    chess.movegen.generate(.all, &controller.game.position, &legal);
+
+    const before = guard.total_allocs.load(.acquire);
+    _ = try manta.engine.runtime.start(
+        controller,
+        io,
+        &cancel,
+        &ponderhit,
+        &ponderhit_ns,
+        &wake,
+        .{ .normal = .{
+            .limits = .{ .depth = depth },
+            .root_moves = chess.position.MoveList.init(),
+            .legal_root_move_count = @intCast(legal.count),
+            .restricted = false,
+            .time_input = null,
+            .received_ns = 0,
+            .wdl_material = manta.score.wdlMaterial(&controller.game.position),
+        } },
+    );
+    // Arm the guard across the entire live worker search execution (1T & 4T).
+    guard.forbid.store(true, .release);
+    const active = &controller.active.?;
+    while (!active.done.isSet()) {
+        while (active.progress.take(io)) |_| {}
+        wake.waitUncancelable(io);
+    }
+    while (active.progress.take(io)) |_| {}
+    guard.forbid.store(false, .release);
+
+    const finished = manta.engine.runtime.finish(controller, io);
+    const after = guard.total_allocs.load(.acquire);
+    const result = finished.completion.normal;
+    try std.testing.expect(result.best_move != null);
+    try std.testing.expect(chess.movegen.isLegal(&controller.game.position, result.best_move.?));
+    return .{ .allocs = after - before, .nodes = result.nodes };
+}
+
+test "search hot path performs zero heap allocations per node at 1T and 4T" {
+    // Hot-path contract: zero heap allocation during live worker execution at
+    // both 1T and 4T (including MultiPV > 1), and constant setup allocation
+    // independent of depth and searched node count.
+    const io = std.testing.io;
+    var guard = AllocGuard{ .io = io, .inner = std.testing.allocator };
+    var controller = try manta.engine.runtime.Controller.init(guard.allocator());
+    defer controller.deinit();
+    try controller.startWorker(io);
+
+    for ([_]u16{ 1, 4 }) |threads| {
+        try controller.resizeThreads(threads);
+        for ([_]u16{ 1, 3 }) |multi_pv| {
+            controller.multi_pv = multi_pv;
+            controller.hash.table.clear();
+            controller.clearSearchState();
+            const shallow = try runZeroAllocSearch(&guard, &controller, io, 2);
+            controller.hash.table.clear();
+            controller.clearSearchState();
+            const deep = try runZeroAllocSearch(&guard, &controller, io, 5);
+
+            try std.testing.expectEqual(@as(u64, 0), guard.forbidden_allocs.load(.acquire));
+            try std.testing.expectEqual(shallow.allocs, deep.allocs);
+            try std.testing.expect(deep.nodes > shallow.nodes);
+        }
+    }
+}

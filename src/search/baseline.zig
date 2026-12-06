@@ -321,11 +321,12 @@ pub fn runRestrictedWithTablebaseAndParams(
     );
 }
 
-/// SMP-only execution controls. Ordinary callers retain the default entry
-/// point above, including its generation advance and depth-one start.
+/// SMP-only and MultiPV execution controls. Ordinary callers retain the
+/// default entry point above, including its generation advance and depth-one start.
 pub const WorkerExecution = struct {
     start_depth: u16 = 1,
     advance_table_generation: bool = true,
+    multi_pv_lines: ?[]types.MultiPvLine = null,
 };
 
 pub fn runRestrictedWorkerWithTablebaseAndParams(
@@ -376,16 +377,25 @@ pub fn runRestrictedWorkerWithTablebaseAndParams(
     // Tablebase root filtering restricts the root to the moves that preserve
     // the proven outcome, then lets ordinary search choose among them. It is
     // skipped when the caller already restricted the root, because an explicit
-    // `searchmoves` list is a user instruction that outranks a table.
+    // `searchmoves` list is a user instruction that outranks a table, and when
+    // MultiPV requests more than one line so suboptimal moves remain rankable.
+    const requested_multi_pv: u16 = @max(limits.multi_pv, 1);
     var filtered_root_storage: [chess.types.move_capacity]chess.move.Move = undefined;
     // The effective restriction also governs root transposition use: an entry
     // stored for the unrestricted root does not describe a narrowed root, which
     // is the same reason an explicit `searchmoves` list suppresses root TT.
     var effective_root_restriction = restricted_root_moves;
     if (comptime features.syzygy) {
-        if (restricted_root_moves == null and @hasDecl(@TypeOf(prober.*), "probeRootMoves")) {
+        if (restricted_root_moves == null and requested_multi_pv == 1 and
+            @hasDecl(@TypeOf(prober.*), "probeRootMoves"))
+        {
             var ranked: [chess.types.move_capacity]tablebase.RankedRootMove = undefined;
-            if (prober.probeRootMoves(root, root_moves.slice(), &ranked)) |ranked_count| {
+            if (prober.probeRootMoves(
+                root,
+                root_moves.slice(),
+                limits.tablebase_use_rule_fifty,
+                &ranked,
+            )) |ranked_count| {
                 // The tables resolved the root, so this counts as a hit for
                 // reporting even when every move turns out to be equally good
                 // and nothing is filtered away.
@@ -447,6 +457,22 @@ pub fn runRestrictedWorkerWithTablebaseAndParams(
     };
     if (comptime features.search_context)
         thread.ply_contexts[0] = types.PlyContext.root(root.current.checkers != 0);
+
+    const effective_multi_pv: usize = @min(@as(usize, requested_multi_pv), root_moves.count);
+    if (effective_multi_pv > 1) {
+        return runMultiPvLoop(
+            features,
+            &context,
+            root,
+            &root_moves,
+            binding,
+            control,
+            execution,
+            normalized_depth,
+            effective_multi_pv,
+            result,
+        );
+    }
 
     var depth: u16 = @max(execution.start_depth, 1);
     while (depth <= normalized_depth) : (depth += 1) {
@@ -546,6 +572,212 @@ pub fn runRestrictedWorkerWithTablebaseAndParams(
         }
     }
     return result;
+}
+
+/// Outlined MultiPV iterative deepening loop. Kept separate and `noinline` so
+/// single-PV (`MultiPV == 1`) pays zero stack or codegen overhead and preserves
+/// its exact deterministic fingerprint.
+noinline fn runMultiPvLoop(
+    comptime features: types.Features,
+    context: anytype,
+    root: *chess.position.Position,
+    root_moves: *chess.position.MoveList,
+    binding: anytype,
+    control: anytype,
+    execution: WorkerExecution,
+    normalized_depth: u16,
+    effective_multi_pv: usize,
+    initial_result: types.Result,
+) types.Result {
+    var result = initial_result;
+    const thread = context.thread;
+    var fallback_storage: [16]types.MultiPvLine = undefined;
+    const scratch: []types.MultiPvLine = execution.multi_pv_lines orelse &fallback_storage;
+    const line_count = @min(effective_multi_pv, scratch.len);
+    const lines = scratch[0..line_count];
+    const Window = comptime if (features.coreAspiration())
+        CoreAspirationWindow
+    else
+        AspirationWindow;
+
+    var depth: u16 = @max(execution.start_depth, 1);
+    while (depth <= normalized_depth) : (depth += 1) {
+        var remaining = root_moves.*;
+        var pv0_iteration = types.RootIterationEvidence.init();
+
+        for (0..line_count) |pv_idx| {
+            context.root_moves = remaining.slice();
+            var window = Window.full();
+            if (pv_idx == 0) {
+                if (comptime features.coreAspiration()) {
+                    if (result.completed) |previous| {
+                        if (coreAspirationCenter(depth, previous.evidence)) |center| {
+                            window = Window.around(center);
+                        }
+                    }
+                } else if (comptime features.aspiration) {
+                    if (result.completed) |previous| {
+                        if (aspirationCenter(previous.evidence, previous.root_confidence)) |center| {
+                            window = Window.around(center);
+                        }
+                    }
+                }
+            }
+            context.root_reference_width = if (window.isFull()) null else window.width();
+            const iteration = while (true) {
+                context.root_iteration.reset();
+                context.observer.rootSearch(!window.isFull());
+                const attempt = negamax(
+                    features,
+                    true,
+                    context,
+                    root,
+                    binding,
+                    control,
+                    types.DepthIntent.full(depth),
+                    0,
+                    window.alpha,
+                    window.beta,
+                    .principal,
+                    .root,
+                    .ordinary,
+                ) catch {
+                    result.termination = thread.abort_reason orelse .stopped;
+                    result.nodes = thread.nodes;
+                    result.tablebase_hits = thread.tablebase_hits;
+                    result.selective_depth = thread.selective_depth;
+                    return result;
+                };
+                if (attempt.bound == .exact) break attempt;
+                std.debug.assert(!window.isFull());
+                context.observer.aspirationFailure(attempt.bound);
+                window.widen(attempt.bound);
+            };
+
+            var pv = types.PrincipalVariation.init();
+            pv.length = thread.pv_lengths[0];
+            @memcpy(pv.moves[0..pv.length], thread.pv_moves[0][0..pv.length]);
+            std.debug.assert(pv.length != 0);
+            lines[pv_idx] = .{
+                .evidence = evidence(iteration.raw, iteration.bound, iteration.provenance),
+                .pv = pv,
+            };
+            if (pv_idx == 0) pv0_iteration = context.root_iteration.*;
+            removeMovePreservingOrder(&remaining, pv.moves[0]);
+        }
+
+        // Stable sort descending by exact score so multipv 1 is always best even
+        // when a later excluded pass discovers a higher score via TT warming.
+        var sort_index: usize = 1;
+        while (sort_index < line_count) : (sort_index += 1) {
+            const current = lines[sort_index];
+            var cursor = sort_index;
+            while (cursor > 0 and lines[cursor - 1].evidence.value.raw() < current.evidence.value.raw()) : (cursor -= 1) {
+                lines[cursor] = lines[cursor - 1];
+            }
+            lines[cursor] = current;
+        }
+
+        // Order root moves for the next depth with the current depth's top lines first.
+        var next_root_moves = chess.position.MoveList.init();
+        for (lines) |line| next_root_moves.append(line.pv.moves[0]);
+        for (remaining.slice()) |chess_move| next_root_moves.append(chess_move);
+        root_moves.* = next_root_moves;
+
+        // Every ranked line has exact evidence; refresh its pv0 sample so
+        // RootConfidence observes exact evidence for the winning multipv 1 move.
+        for (lines) |line| {
+            const move_raw = line.pv.moves[0].raw();
+            for (pv0_iteration.items[0..pv0_iteration.count]) |*sample| {
+                if (sample.chess_move.raw() == move_raw) {
+                    sample.evidence = line.evidence;
+                    break;
+                }
+            }
+        }
+
+        const root_confidence = thread.root_confidence.recordCompleted(
+            depth,
+            pv0_iteration.slice(),
+            lines[0].pv.moves[0],
+        );
+        const best_completed = types.CompletedIteration{
+            .depth = depth,
+            .selective_depth = thread.selective_depth,
+            .nodes = thread.nodes,
+            .evidence = lines[0].evidence,
+            .pv = lines[0].pv,
+            .root_confidence = root_confidence,
+            .multi_pv = 1,
+        };
+        result.best_move = best_completed.pv.moves[0];
+        result.evidence = best_completed.evidence;
+        result.completed = best_completed;
+        result.nodes = thread.nodes;
+        result.tablebase_hits = thread.tablebase_hits;
+        result.selective_depth = thread.selective_depth;
+        context.observer.iteration(depth, result.best_move.?, best_completed.evidence);
+        if (@hasDecl(@TypeOf(control.*), "completedIteration")) {
+            for (lines, 0..) |line, idx| {
+                control.completedIteration(.{
+                    .depth = depth,
+                    .selective_depth = thread.selective_depth,
+                    .nodes = thread.nodes,
+                    .evidence = line.evidence,
+                    .pv = line.pv,
+                    .root_confidence = if (idx == 0) root_confidence else .{},
+                    .multi_pv = @intCast(idx + 1),
+                });
+            }
+        }
+        if (features.settled_mate_stop) {
+            var all_settled = true;
+            for (lines) |line| {
+                if (!provenMateSettled(.{
+                    .depth = depth,
+                    .selective_depth = thread.selective_depth,
+                    .nodes = thread.nodes,
+                    .evidence = line.evidence,
+                    .pv = line.pv,
+                    .root_confidence = .{},
+                })) {
+                    all_settled = false;
+                    break;
+                }
+            }
+            if (all_settled) {
+                result.termination = .depth_limit;
+                return result;
+            }
+        }
+        if (@hasDecl(@TypeOf(control.*), "shouldStopAfterIteration") and
+            control.shouldStopAfterIteration(best_completed))
+        {
+            result.termination = if (@hasDecl(@TypeOf(control.*), "terminationReason"))
+                control.terminationReason()
+            else
+                .stopped;
+            return result;
+        }
+    }
+    return result;
+}
+
+fn removeMovePreservingOrder(list: *chess.position.MoveList, target: chess.move.Move) void {
+    const slice = list.slice();
+    for (slice, 0..) |chess_move, idx| {
+        if (chess_move.raw() != target.raw()) continue;
+        if (idx + 1 < list.count) {
+            std.mem.copyForwards(
+                chess.move.Move,
+                list.moves[idx .. list.count - 1],
+                list.moves[idx + 1 .. list.count],
+            );
+        }
+        list.count -= 1;
+        return;
+    }
+    unreachable;
 }
 
 /// True when the iteration proved a mate whose distance the iteration already

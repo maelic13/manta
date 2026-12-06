@@ -14,6 +14,8 @@ pub const default_threads: u16 = @intCast(options.get(.threads).kind.spin.defaul
 pub const default_move_overhead_ms: u64 = options.get(.move_overhead).kind.spin.default;
 pub const default_syzygy_probe_depth: u16 = options.get(.syzygy_probe_depth).kind.spin.default;
 pub const max_syzygy_probe_depth: u16 = options.get(.syzygy_probe_depth).kind.spin.max;
+pub const default_multi_pv: u16 = @intCast(options.get(.multi_pv).kind.spin.default);
+pub const default_show_wdl: bool = options.get(.uci_show_wdl).kind.check;
 
 pub const GameState = struct {
     position: chess.position.Position,
@@ -69,6 +71,8 @@ pub const SearchSpec = struct {
     /// a proven mate, or the ply ceiling -- but the result is published only
     /// when the interface asks for it.
     infinite: bool = false,
+    /// Root non-king material sum frozen at `go` receipt for optional WDL output.
+    wdl_material: u16 = 0,
 };
 pub const SearchResult = search.types.Result;
 
@@ -154,8 +158,15 @@ pub const ProgressSlot = struct {
     // SAFETY: only the `iteration_count` ring positions starting at
     // `iteration_head` are read, and `offer` writes each before it is counted.
     iterations: [iteration_capacity]IterationProgress = undefined,
+    /// Optional larger ring pre-allocated in `start` when `MultiPV > 1` so
+    /// multi-line depths do not drop earlier lines before the controller drains.
+    extra_iterations: ?[]IterationProgress = null,
     iteration_head: usize = 0,
     iteration_count: usize = 0,
+
+    fn iterationBuffer(self: *ProgressSlot) []IterationProgress {
+        return self.extra_iterations orelse &self.iterations;
+    }
 
     /// Returns true only on the empty-to-non-empty transition across both
     /// kinds, so one wake permit covers everything queued until the next
@@ -167,11 +178,12 @@ pub const ProgressSlot = struct {
         switch (progress) {
             .root_move => |root_move| self.root_move = root_move,
             .iteration => |iteration| {
-                if (self.iteration_count == iteration_capacity) {
-                    self.iteration_head = (self.iteration_head + 1) % iteration_capacity;
+                const ring = self.iterationBuffer();
+                if (self.iteration_count == ring.len) {
+                    self.iteration_head = (self.iteration_head + 1) % ring.len;
                     self.iteration_count -= 1;
                 }
-                self.iterations[(self.iteration_head + self.iteration_count) % iteration_capacity] = iteration;
+                ring[(self.iteration_head + self.iteration_count) % ring.len] = iteration;
                 self.iteration_count += 1;
             },
         }
@@ -184,8 +196,9 @@ pub const ProgressSlot = struct {
         self.mutex.lockUncancelable(io);
         defer self.mutex.unlock(io);
         if (self.iteration_count != 0) {
-            const iteration = self.iterations[self.iteration_head];
-            self.iteration_head = (self.iteration_head + 1) % iteration_capacity;
+            const ring = self.iterationBuffer();
+            const iteration = ring[self.iteration_head];
+            self.iteration_head = (self.iteration_head + 1) % ring.len;
             self.iteration_count -= 1;
             return .{ .iteration = iteration };
         }
@@ -259,6 +272,10 @@ pub const Active = struct {
     helper_positions: []chess.position.Position,
     helper_root_states: []chess.position.PositionState,
     helper_count: usize,
+    /// Pre-allocated per-worker MultiPV scratch (`(helper_count + 1) * stride`)
+    /// when `MultiPV > 1`, keeping search execution allocation-free.
+    multi_pv_storage: ?[]search.types.MultiPvLine = null,
+    multi_pv_stride: usize = 0,
     /// Controller-owned helper storage, borrowed for this search so worker
     /// zero can total the published node counts when it publishes a line.
     helpers: []Helper = &.{},
@@ -307,6 +324,8 @@ pub const Controller = struct {
     syzygy_probe_depth: u16 = default_syzygy_probe_depth,
     syzygy_probe_limit: u8 = search.tablebase.max_probe_limit,
     syzygy_fifty_move_rule: bool = true,
+    multi_pv: u16 = default_multi_pv,
+    show_wdl: bool = default_show_wdl,
     next_epoch: u64 = 1,
     fail_next_hash_allocation: bool = false,
     fail_next_thread_allocation: bool = false,
@@ -456,6 +475,26 @@ pub fn start(
         .normal, .perft => null,
     };
     errdefer if (bench_storage) |storage| controller.allocator.free(storage);
+    const multi_pv_stride: usize = if (job == .normal and controller.multi_pv > 1)
+        controller.multi_pv
+    else
+        0;
+    const multi_pv_storage = if (multi_pv_stride != 0)
+        try controller.allocator.alloc(
+            search.types.MultiPvLine,
+            try std.math.mul(usize, helper_count + 1, multi_pv_stride),
+        )
+    else
+        null;
+    errdefer if (multi_pv_storage) |storage| controller.allocator.free(storage);
+    const extra_iterations = if (multi_pv_stride != 0)
+        try controller.allocator.alloc(
+            IterationProgress,
+            @max(ProgressSlot.iteration_capacity, multi_pv_stride * 4),
+        )
+    else
+        null;
+    errdefer if (extra_iterations) |extra| controller.allocator.free(extra);
     @memcpy(states, context);
     for (states, 0..) |*item, index| item.previous = if (index == 0) null else &states[index - 1];
     var position = controller.game.position;
@@ -491,9 +530,12 @@ pub fn start(
         .helper_positions = helper_positions,
         .helper_root_states = helper_states,
         .helper_count = helper_count,
+        .multi_pv_storage = multi_pv_storage,
+        .multi_pv_stride = multi_pv_stride,
         .helpers = controller.helpers[0..helper_count],
         .remaining_workers = .init(helper_count + 1),
         .controller_wake = controller_wake,
+        .progress = .{ .extra_iterations = extra_iterations },
         .done = &controller.completion_done,
     };
     if (bench_storage) |storage| {
@@ -504,6 +546,7 @@ pub fn start(
     // is applied here rather than by the pure `go` parser, which has no access
     // to controller state. Bench keeps its own frozen limits untouched.
     if (controller.active.?.job == .normal) {
+        controller.active.?.job.normal.limits.multi_pv = controller.multi_pv;
         controller.active.?.job.normal.limits.tablebase_probe_depth = controller.syzygy_probe_depth;
         controller.active.?.job.normal.limits.tablebase_probe_limit = controller.syzygy_probe_limit;
         controller.active.?.job.normal.limits.tablebase_use_rule_fifty = controller.syzygy_fifty_move_rule;
@@ -553,6 +596,8 @@ pub fn finish(controller: *Controller, io: std.Io) Finished {
     controller.allocator.free(active.root_states);
     controller.allocator.free(active.helper_positions);
     controller.allocator.free(active.helper_root_states);
+    if (active.multi_pv_storage) |storage| controller.allocator.free(storage);
+    if (active.progress.extra_iterations) |extra| controller.allocator.free(extra);
     if (active.bench_storage) |storage| controller.allocator.free(storage);
     controller.active = null;
     return result;
@@ -651,6 +696,10 @@ fn runJob(active: *Active) void {
                 else
                     null,
             };
+            const main_multi_pv = if (active.multi_pv_storage) |storage|
+                storage[0..active.multi_pv_stride]
+            else
+                null;
             if (active.helper_count == 0) {
                 const Control = SearchControl(Clock, false, true);
                 var control = Control{ .active = active, .timing = timing };
@@ -661,7 +710,7 @@ fn runJob(active: *Active) void {
                     active.worker,
                     active.heuristics,
                     &control,
-                    null,
+                    if (main_multi_pv != null) .{ .multi_pv_lines = main_multi_pv } else null,
                 );
                 control.timing.finish(result.termination, .{});
                 active.time_telemetry = control.timing.telemetry();
@@ -679,7 +728,10 @@ fn runJob(active: *Active) void {
                     active.worker,
                     active.heuristics,
                     &control,
-                    .{ .advance_table_generation = false },
+                    .{
+                        .advance_table_generation = false,
+                        .multi_pv_lines = main_multi_pv,
+                    },
                 );
                 const final_smp: time.SmpEvidence = .{
                     .helper_instability_events = active.helper_instability_events.swap(0, .acq_rel),
@@ -764,6 +816,10 @@ fn runHelper(active: *Active, helper: *Helper) void {
                 null,
         },
     };
+    const helper_multi_pv = if (active.multi_pv_storage) |storage|
+        storage[(helper.index + 1) * active.multi_pv_stride ..][0..active.multi_pv_stride]
+    else
+        null;
     _ = executeSearch(
         active,
         spec,
@@ -774,6 +830,7 @@ fn runHelper(active: *Active, helper: *Helper) void {
         .{
             .start_depth = 2 + @as(u16, @intCast(helper.index % 2)),
             .advance_table_generation = false,
+            .multi_pv_lines = helper_multi_pv,
         },
     );
 }
@@ -983,7 +1040,7 @@ fn HelperSearchControl(
             completed: search.types.CompletedIteration,
         ) void {
             if (comptime integrated_time) {
-                if (time.rootInstability(completed))
+                if (completed.multi_pv == 1 and time.rootInstability(completed))
                     _ = self.active.helper_instability_events.fetchAdd(1, .monotonic);
             }
         }

@@ -232,11 +232,17 @@ test "root filtering keeps only moves that preserve the proven outcome" {
     try std.testing.expect(legal.count != 0);
 
     var ranked: [chess.types.move_capacity]tablebase.RankedRootMove = undefined;
-    const count = handle.probeRootMoves(&position, legal.slice(), &ranked) orelse
+    const count = handle.probeRootMoves(&position, legal.slice(), true, &ranked) orelse
         return error.RootProbeUnavailable;
     // Every legal move must be ranked; a partial ranking would silently hide
     // legal options from search.
     try std.testing.expectEqual(@as(usize, legal.count), count);
+
+    // Probing with the fifty-move rule disabled must also rank every legal move.
+    var theoretical_ranked: [chess.types.move_capacity]tablebase.RankedRootMove = undefined;
+    const theoretical_count = handle.probeRootMoves(&position, legal.slice(), false, &theoretical_ranked) orelse
+        return error.RootProbeUnavailable;
+    try std.testing.expectEqual(@as(usize, legal.count), theoretical_count);
 
     var kept: [chess.types.move_capacity]chess.move.Move = undefined;
     const kept_count = tablebase.retainBestRanked(ranked[0..count], &kept);
@@ -249,6 +255,39 @@ test "root filtering keeps only moves that preserve the proven outcome" {
     var best: i32 = ranked[0].rank;
     for (ranked[0..count]) |candidate| best = @max(best, candidate.rank);
     try std.testing.expect(best > 0);
+}
+
+test "Syzygy50MoveRule controls whether root probing honours the fifty-move clock" {
+    // KR vs K with halfmove clock 98 cannot force mate in 2 plies: in Fathom's
+    // DTZ root probe, honouring the fifty-move rule keeps tb_score below the
+    // decisive tablebase-win band (rank < 900), whereas disabling rule-50
+    // promotes any positive rank to Fathom's decisive win score.
+    var handle = try loadTables() orelse return error.SkipZigTest;
+    defer handle.deinit();
+
+    const fen_text = "8/8/8/8/8/4k3/3R4/K7 w - - 98 100";
+    var root: chess.position.PositionState = .{};
+    const position = try chess.fen.parse(fen_text, &root);
+
+    var legal = chess.position.MoveList.init();
+    chess.movegen.generate(.all, &position, &legal);
+    try std.testing.expect(legal.count != 0);
+
+    var rule50_ranked: [chess.types.move_capacity]tablebase.RankedRootMove = undefined;
+    const rule50_count = handle.probeRootMoves(&position, legal.slice(), true, &rule50_ranked) orelse
+        return error.RootProbeUnavailable;
+    var best_rule50_score: i32 = rule50_ranked[0].score;
+    for (rule50_ranked[0..rule50_count]) |candidate| best_rule50_score = @max(best_rule50_score, candidate.score);
+
+    var theoretical_ranked: [chess.types.move_capacity]tablebase.RankedRootMove = undefined;
+    const theoretical_count = handle.probeRootMoves(&position, legal.slice(), false, &theoretical_ranked) orelse
+        return error.RootProbeUnavailable;
+    var best_theoretical_score: i32 = theoretical_ranked[0].score;
+    for (theoretical_ranked[0..theoretical_count]) |candidate|
+        best_theoretical_score = @max(best_theoretical_score, candidate.score);
+
+    try std.testing.expect(best_rule50_score < manta.score.tablebase_min_raw);
+    try std.testing.expect(best_theoretical_score >= manta.score.tablebase_min_raw);
 }
 
 test "a filtered root still publishes a legal move and never empties" {
