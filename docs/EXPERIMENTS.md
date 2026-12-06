@@ -21,7 +21,7 @@ Full v1 (`0`–`6.5`) run prose is preserved in Git at `git show 986b658:EXPERIM
 
 | ID | Leaf | Summary | Disposition |
 |---|---|---|---|
-| — | — | *(No Phase A–I experiments registered yet)* | — |
+| [MAN-B01](experiments/MAN-B01.md) | `A.5.4` | `A.5` board/movegen/SEE rework + `.king = 0` LVA repair (`[-5, 5]` Case-3 SPRT vs `9af05ca`) | open |
 
 ## 3. Manta 1 production baseline (`v1.2.2`, `986b658`)
 

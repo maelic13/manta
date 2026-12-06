@@ -149,7 +149,7 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 
 | Leaf | Workflow state | Class | Current decision |
 |---|---|---|---|
-| A.5.4 | RESEARCH | V | Verify perft, fuzz, 192 `see_v1.tsv` fixtures, register & run Case-3 `[-5, 5]` SPRT gate for `A.5.3` `.king`-last SEE + `bench 13` (`16,195,477`) re-baseline, and pass pooled-NPS gate (`>= 0.95x` Basilisk). |
+| A.5.4 | LOCAL_QUALIFIED | V | Correctness checks passed (`1,000`-pos depth-3 differential perft vs Stockfish `24,908,218` leaves, fuzz, 192/192 `see_v1.tsv` fixtures). Registered Case-3 `[-5, 5]` SPRT (`MAN-B01`) vs `9af05ca`; awaiting maintainer SPRT + 4-build PGO pooled-NPS gate before `bench 13` (`16,195,477`) re-baseline. |
 | A.6.1 | RESEARCH | I2 | Fix `Syzygy50MoveRule` root bug, clamp negative UCI clocks, add `MultiPV` and `UCI_ShowWDL` plumbing, and add 0-alloc per-node test (1T & 4T). |
 | A.6.2 | RESEARCH | V | Measure 5950X Phase A baselines (pooled NPS, 1T/4T pool vs SF16 HCE / Rarog / Basilisk / 4 classical targets, search & eval deficit meters before Phase B HCE structure and Phase C search rebuilds). |
 | A.6.3 | RESEARCH | M | Cut optional `1.3.0` consolidation release (or carry `1.3.0-dev` into Phase B) and run Phase A closing sweep. |
@@ -161,7 +161,7 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 | Released baseline | `1.2.2` (`v1.2.2`, `bench 13` = `40,577,257`, legacy `bench 6` = `355,879`) |
 | Development head | `0e5a0de` (`a5-board-movegen-see`; Zig `0.17.1`; accepted `bench 13` = `40,577,257` / EBF `2.832`, `A.5.3` pending `A.5.4` SPRT re-baseline) |
 | Active phase | `Phase A` |
-| Active experiment | `None` |
+| Active experiment | `MAN-B01` (`A.5.4` Case-3 `[-5, 5]` repair SPRT, `open`) |
 | Long job | `None` |
 | Next release | `1.3.0` (optional Phase A consolidation) or `1.4.0` (optional Phase C search); `1.5.0` (Phase D own-fitted HCE); `1.6.0` (Phase F Classical #1); `2.0.0` (Phase G NNUE) |
 
