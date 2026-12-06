@@ -365,8 +365,10 @@ on the retired `MAN-E19` evaluator.
   Split `baseline.zig` cleanly (`root`, `worker`, `picker`, `history`, `tt`),
   rebuild `tt.zig` (power-of-2/fast-range indexing, prefetch across `makeMove`,
   lock-free low-overhead probes, full-range `static_eval`, parallel clear),
-  fix stand-pat order in qsearch and `givesCheck` without `makeMove`, and amortize
-  node stop checks.
+  fix stand-pat order and double SEE (`baseline.zig:3362,3387`) in qsearch,
+  replace the `6.01M` (`15.4%`) fake `makeMove` pairs (`baseline.zig:2045,3391`)
+  with `givesCheck`, cut search-frame `memcpy`/`__chkstk_ms` overhead (`6.02%`
+  of `bench 13`), and amortize node stop checks.
 - **C.2 Cluster 1: Selectivity core, Stockfish 19 histories, and lean quiet stage — `R3`.**
   Adopt templated `Root`/`PV`/`NonPV` PVS, TT-adjusted eval, raw miss-store,
   correction histories, Stockfish history suite, lean `O(1)` quiet picker,
