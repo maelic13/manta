@@ -149,7 +149,6 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 
 | Leaf | Workflow state | Class | Current decision |
 |---|---|---|---|
-| A.6.1 | RESEARCH | I2 | Fix `Syzygy50MoveRule` root bug, clamp negative UCI clocks, add `MultiPV` and `UCI_ShowWDL` plumbing, and add 0-alloc per-node test (1T & 4T). |
 | A.6.2 | RESEARCH | V | Measure 5950X Phase A baselines (pooled NPS, 1T/4T pool vs SF16 HCE / Rarog / Basilisk / 4 classical targets, search & eval deficit meters before Phase B HCE structure and Phase C search rebuilds). |
 | A.6.3 | RESEARCH | M | Cut optional `1.3.0` consolidation release (or carry `1.3.0-dev` into Phase B) and run Phase A closing sweep. |
 
@@ -158,7 +157,7 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 | Item | Value |
 |---|---|
 | Released baseline | `1.2.2` (`v1.2.2`, `bench 13` = `40,577,257`, legacy `bench 6` = `355,879`) |
-| Development head | `c02b806` (`a5-board-movegen-see`; Zig `0.17.1`; `bench 13` = `16,195,477` / EBF `2.807`) |
+| Development head | `c4b525b` (`a6-uci-syzygy-baselines`; Zig `0.17.1`; `bench 13` = `16,195,477` / EBF `2.807`) |
 | Active phase | `Phase A` |
 | Active experiment | `None` |
 | Long job | `None` |
@@ -168,7 +167,6 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 
 - **Null calibration (`natural-v1`):** Waived by maintainer decision in `A.4.1` (`colosseum-cli 0.5.0` already null-calibrated on this 5950X host in Rarog).
 - **KBN-K mate conversion (issue #4):** Tracked defect; resolved in `D.3.2`.
-- **`Syzygy50MoveRule` root ignore bug:** Tracked defect in `src/engine/syzygy.zig`; resolved in `A.6.1`.
 
 ## Phase A — Process, repository, build/tiers, instruments, board rework, and baselines
 
@@ -334,9 +332,19 @@ infrastructure, measurement harnesses, fast board/movegen/SEE foundation, and
 - **A.6 UCI protocol robustness, lifecycle hardening, and Phase A baselines — `I2`.**
   Fix open protocol/tablebase bugs, add essential search/analysis options, and
   record clean 5950X baselines.
-    - **A.6.1 Fix `Syzygy50MoveRule`, negative clock clamp, `MultiPV`, `UCI_ShowWDL` plumbing, and 0-alloc guard — `I2`.**
-      Wire configured rule-50 option in root probing, handle negative GUI clocks,
-      support `MultiPV` and `UCI_ShowWDL`, and enforce 0-alloc per-node CI test (1T & 4T).
+    - **A.6.1 Fix `Syzygy50MoveRule`, negative clock clamp, `MultiPV`, `UCI_ShowWDL` plumbing, and 0-alloc guard — `I2` — CLOSED 2026-12-06.**
+      Wired `limits.tablebase_use_rule_fifty` into `syzygy.Handle.probeRootMoves`
+      (both DTZ and WDL Fathom calls, preserving `tb_score` on `RankedRootMove`),
+      clamped negative `wtime`/`btime`/`winc`/`binc` values to `0` while keeping
+      non-clock limits strictly positive, implemented outlined `MultiPV` (`1..256`)
+      with pre-allocated worker scratch and score-sorted distinct legal lines
+      (bypassing root TB filtering when `MultiPV > 1`), added Stockfish-form
+      material-dependent cubic `UCI_ShowWDL` plumbing (`src/score.zig`) with
+      provisional pre-`D.5.2` classical defaults, and added 1T & 4T zero-allocation
+      per-node guard tests (`tests/search_substrate.zig`) plus real-Fathom rule-50
+      and UCI transcript coverage. Qualified across `Debug`, `ReleaseSafe`, and
+      `ReleaseFast` (including local Syzygy 3-4-5-6 tables) at exact `bench 13` =
+      `16,195,477` (EBF `2.807`).
     - **A.6.2 Measure 5950X baselines (pooled NPS, 1T/4T pool vs SF16 HCE/Rarog/Basilisk/targets, deficit meters) — `V`.**
       Establish exact pre-Phase-B/C ratings, speed, conversion, and equal-time
       search/eval gaps against Stockfish 16 HCE, Rarog, and Basilisk.

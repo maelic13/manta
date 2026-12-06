@@ -6,6 +6,13 @@ All notable user-visible changes to Manta are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `MultiPV` UCI option (`1..256`, default `1`) to search and report multiple
+  ranked principal variations per depth.
+- `UCI_ShowWDL` UCI option (default `false`) to report side-to-move
+  win/draw/loss permille alongside search scores.
+
 ### Changed
 
 - Windows and Linux x86-64 release downloads are now 4-tier universal PGO
@@ -28,6 +35,13 @@ All notable user-visible changes to Manta are recorded here. The format follows
   (`Manta dev-<yyyymmdd>-<sha>`, with `-m-` for uncommitted changes) in
   `id name` while releases continue to report `Manta X.Y.Z`; CPU tier and build
   details are printed on the startup banner instead of `id name`.
+
+### Fixed
+
+- `Syzygy50MoveRule` is now honoured during root tablebase probing as well as
+  interior probing.
+- Negative clock and increment values (`wtime`, `btime`, `winc`, `binc`) sent
+  by GUIs are clamped to zero instead of rejecting `go`.
 
 ### Removed
 

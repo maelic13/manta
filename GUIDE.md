@@ -1,7 +1,7 @@
 # Manta development guide
 
 <!-- board: generated from docs/PLAN.md by `python tools/diag/guide_board.py`; edit docs/PLAN.md, never this block -->
-**Now: A.6.1** (`I2`): Fix `Syzygy50MoveRule`, negative clock clamp, `MultiPV`, `UCI_ShowWDL` plumbing, and 0-alloc guard.
+**Now: A.6.2** (`V`): Measure 5950X baselines (pooled NPS, 1T/4T pool vs SF16 HCE/Rarog/Basilisk/targets, deficit meters).
 
 ## Phase A — Process, repository, build/tiers, instruments, board rework, and baselines
 
@@ -28,7 +28,7 @@
     - [x] **A.5.3** Fast pin-aware SEE, ray-guarded `isLegal`, staged legal movegen, and `givesCheck` — CLOSED 2026-12-06
     - [x] **A.5.4** Full correctness/fuzz/perft/41-SEE-fixture verification and pooled-NPS gate — CLOSED 2026-12-06
 - [ ] **A.6** UCI protocol robustness, lifecycle hardening, and Phase A baselines — **I2**
-    - [ ] **A.6.1** Fix `Syzygy50MoveRule`, negative clock clamp, `MultiPV`, `UCI_ShowWDL` plumbing, and 0-alloc guard — **RESEARCH / I2**
+    - [x] **A.6.1** Fix `Syzygy50MoveRule`, negative clock clamp, `MultiPV`, `UCI_ShowWDL` plumbing, and 0-alloc guard — CLOSED 2026-12-06
     - [ ] **A.6.2** Measure 5950X baselines (pooled NPS, 1T/4T pool vs SF16 HCE/Rarog/Basilisk/targets, deficit meters) — **RESEARCH / V**
     - [ ] **A.6.3** Optional consolidation cut (`1.3.0`) and Phase A closing sweep — **RESEARCH / M**
 
