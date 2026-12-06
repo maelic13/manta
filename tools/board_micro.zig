@@ -196,6 +196,7 @@ const ColumnId = enum {
     see_quiets,
     table_move_test,
     board_perft,
+    gives_check,
 
     fn name(self: ColumnId) []const u8 {
         return @tagName(self);
@@ -204,7 +205,7 @@ const ColumnId = enum {
     fn unit(self: ColumnId) []const u8 {
         return switch (self) {
             .legal_gen, .capture_gen, .quiet_gen, .staged_gen => "positions",
-            .make_unmake, .see_captures, .see_quiets, .table_move_test => "moves",
+            .make_unmake, .see_captures, .see_quiets, .table_move_test, .gives_check => "moves",
             .board_perft => "leaves",
         };
     }
@@ -221,6 +222,7 @@ fn runColumn(comptime id: ColumnId, inputs: *Inputs) Pass {
         .see_quiets => seeQuiets(inputs),
         .table_move_test => tableMoveTest(inputs),
         .board_perft => boardPerft(inputs),
+        .gives_check => givesCheck(inputs),
     };
 }
 
@@ -351,6 +353,18 @@ fn boardPerft(inputs: *Inputs) Pass {
     return .{ .ops = ops, .sum = sum };
 }
 
+fn givesCheck(inputs: *Inputs) Pass {
+    var ops: u64 = 0;
+    var sum: u64 = 0;
+    for (inputs.all_moves) |entry| {
+        const r = chess.movegen.givesCheck(&inputs.slots[entry.board_index].position, entry.chess_move);
+        std.mem.doNotOptimizeAway(r);
+        sum = sum *% 3 +% @intFromBool(r);
+        ops += 1;
+    }
+    return .{ .ops = ops, .sum = sum };
+}
+
 const Options = struct {
     fen_path: []const u8,
     samples: usize = 15,
@@ -469,9 +483,19 @@ pub fn main(init: std.process.Init) !u8 {
     var checking: u64 = 0;
     for (inputs.all_moves) |entry| {
         const slot = &inputs.slots[entry.board_index];
+        const predicted = chess.movegen.givesCheck(&slot.position, entry.chess_move);
         chess.transition.makeMove(&slot.position, entry.chess_move, &slot.child);
-        if (slot.position.current.checkers != 0) checking += 1;
+        const actual = slot.position.current.checkers != 0;
         chess.transition.unmakeMove(&slot.position, entry.chess_move);
+        if (predicted != actual) {
+            std.debug.print(
+                "preflight: givesCheck disagrees on board {d} move {x}\n",
+                .{ entry.board_index, entry.chess_move.raw() },
+            );
+            ok = false;
+            break;
+        }
+        if (actual) checking += 1;
     }
     var see_true: u64 = 0;
     for (inputs.captures) |entry| {
@@ -510,7 +534,6 @@ pub fn main(init: std.process.Init) !u8 {
     if (quiet_generated != quiet_legal) {
         try out.print("noncomparable quiet_gen {d} of {d}\n", .{ quiet_generated, quiet_legal });
     }
-    try out.print("noncomparable gives_check Manta has only givesDirectCheck (full givesCheck added in A.5.3)\n", .{});
 
     if (!inputs.oracle.present) {
         std.debug.print("preflight: {s} has no oracle line\n", .{opts.fen_path});

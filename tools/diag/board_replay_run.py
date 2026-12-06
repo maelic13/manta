@@ -132,6 +132,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--cpu", type=int, default=2)
     parser.add_argument("--max-busy", type=float, default=15.0)
     parser.add_argument("--allow-busy", action="store_true")
+    parser.add_argument(
+        "--allow-verify-diff",
+        action="append",
+        default=[],
+        metavar="LABEL",
+        help="allow --verify mismatch on LABEL (recorded in manifest; for timing a behavior-changing repair on a frozen trace)",
+    )
     args = parser.parse_args(argv)
 
     if args.out.exists() and any(args.out.iterdir()):
@@ -177,13 +184,24 @@ def main(argv: list[str] | None = None) -> int:
     nodes = int(meta["nodes"])
     print(f"trace: {trace} ({meta['records']} records, {nodes} nodes, {meta['trace_sha256'][:16]})")
 
+    allow_verify_diff = set(args.allow_verify_diff)
+    verify_status: dict[str, str] = {}
     copies: list[tuple[str, Path]] = []
     for label, path in replays:
         copy = args.out / f"{label}{path.suffix}"
         shutil.copy2(path, copy)
         copies.append((label, copy))
-        (args.out / f"verify_{label}.txt").write_text(verify(copy, trace), encoding="utf-8")
-        print(f"{label}: verify PASS")
+        if label in allow_verify_diff:
+            proc = subprocess.run([str(copy), str(trace), "--verify"], capture_output=True, text=True)
+            out_txt = proc.stdout + proc.stderr
+            (args.out / f"verify_{label}.txt").write_text(out_txt, encoding="utf-8")
+            passed = proc.returncode == 0 and "verify: PASS" in proc.stdout
+            verify_status[label] = "PASS" if passed else "WAIVED_DIFF"
+            print(f"{label}: verify {verify_status[label]}")
+        else:
+            (args.out / f"verify_{label}.txt").write_text(verify(copy, trace), encoding="utf-8")
+            verify_status[label] = "PASS"
+            print(f"{label}: verify PASS")
 
     revisions = dict(r.split("=", 1) for r in args.revision)
     manifest = {
@@ -204,7 +222,12 @@ def main(argv: list[str] | None = None) -> int:
         "passes": args.passes,
         "stub": not args.no_stub,
         "replays": {
-            label: {"sha256": host.sha256(path), "revision": revisions.get(label, "")} for label, path in copies
+            label: {
+                "sha256": host.sha256(path),
+                "revision": revisions.get(label, ""),
+                "verify": verify_status[label],
+            }
+            for label, path in copies
         },
         "runs": [],
     }
