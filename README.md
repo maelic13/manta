@@ -83,13 +83,16 @@ See [docs/UCI.md](docs/UCI.md) for the complete protocol contract.
 Manta requires Zig 0.17.1. From the repository root:
 
 ```text
-zig build
+zig build -Dpgo=true
 ```
 
-This creates a `ReleaseFast` executable under `zig-out/bin` and a named
-artifact under `zig-out/dist`, automatically choosing the host's best portable
-CPU tier (`pext`, `avx2`, `sse42`, `base`, or `arm64`) rather than targeting a
-single host microarchitecture. To build an explicit tier (for example, `sse42`
+This builds the fastest stripped `ReleaseFast` binary for the current host
+(selecting the host's best portable CPU tier and training LLVM PGO on
+`bench 13`) and writes the named executable to `zig-out/dist/` (e.g.,
+`manta-dev-YYYYMMDD-<sha>-windows-x64-pext.exe`, or `manta-1.3.0-windows-x64-pext.exe`
+on a release tag). For a quick non-PGO build without `clang`/`llvm-profdata`,
+run `zig build` (which emits a `-nopgo` binary in `zig-out/dist/` and
+`zig-out/bin/manta[.exe]`). To build an explicit tier (for example, `sse42`
 for older x86-64 processors or `avx2` for AMD Zen 1/2 processors with slow
 hardware PEXT):
 
@@ -104,6 +107,7 @@ Useful build options are:
 | `-Dtier=auto` | Host's best portable tier (`pext`, `avx2`, `sse42`, `base`, or `arm64`); this is the default |
 | `-Dtier=base\|sse42\|avx2\|pext\|avx512\|universal\|native\|arm64` | Select an explicit CPU tier (`avx2` is `x86-64-v3` without PEXT; `pext` enables fast BMI2 PEXT; `universal` bundles `base`/`sse42`/`avx2`/`pext`) |
 | `-Dpgo=true` | Build with LLVM profile-guided optimization trained on `bench 13` (requires `ReleaseFast`, `clang`, and `llvm-profdata`) |
+| `-Dprofile-symbols=true` | Keep line/inline debug symbols for `tools/profile.py` (default `false`; installs `manta.pdb` in `zig-out/bin/`, never `zig-out/dist/`) |
 | `-Dstatic=true` | Link a static musl C runtime on Linux (no glibc dependency) |
 | `-Doptimize=Debug\|ReleaseSafe\|ReleaseFast\|ReleaseSmall` | Select the Zig optimization mode |
 | `-Dversion=X.Y.Z` | Override the embedded semantic version for a controlled build |
