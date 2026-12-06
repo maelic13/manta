@@ -1,7 +1,7 @@
 # Manta development guide
 
 <!-- board: generated from docs/PLAN.md by `python tools/diag/guide_board.py`; edit docs/PLAN.md, never this block -->
-**Now: A.5.1** (`R3`): Board/movegen/SEE audit and real-search replay benchmark vs Stockfish, Basilisk, Rarog, and Pawnocchio.
+**Now: A.6.1** (`I2`): Fix `Syzygy50MoveRule`, negative clock clamp, `MultiPV`, `UCI_ShowWDL` plumbing, and 0-alloc guard.
 
 ## Phase A — Process, repository, build/tiers, instruments, board rework, and baselines
 
@@ -22,11 +22,11 @@
     - [x] **A.4.2** Rule 7c single-run SPSA pipeline and gradient-z checkpoint reader — CLOSED 2026-12-04
     - [x] **A.4.3** Two-step NPS reads (`bench 13` + 200-position game cohort) and inline-attributing profiler — CLOSED 2026-12-04
     - [x] **A.4.4** `bench 13` fingerprint migration, rate probes, WAC/STS/canary runner, and cross-engine meters — CLOSED 2026-12-04
-- [ ] **A.5** Board, move generation, and SEE rework — **R3**
-    - [ ] **A.5.1** Board/movegen/SEE audit and real-search replay benchmark vs Stockfish, Basilisk, Rarog, and Pawnocchio — **RESEARCH / R3**
-    - [ ] **A.5.2** Rebuild board state, cached pins/checks, Cuckoo repetition, and guarded PEXT vs PDEP — **RESEARCH / I2**
-    - [ ] **A.5.3** Fast pin-aware SEE and staged legal move generation without duplicate work — **RESEARCH / I2**
-    - [ ] **A.5.4** Full correctness/fuzz/perft/41-SEE-fixture verification and pooled-NPS gate — **RESEARCH / V**
+- [x] **A.5** Board, move generation, and SEE rework — CLOSED 2026-12-06
+    - [x] **A.5.1** Board/movegen/SEE audit and real-search replay benchmark vs Stockfish, Basilisk, Rarog, and Pawnocchio — CLOSED 2026-12-05
+    - [x] **A.5.2** Rebuild board state, lazy pin/check cache, Cuckoo repetition, and guarded PEXT vs PDEP — CLOSED 2026-12-06
+    - [x] **A.5.3** Fast pin-aware SEE, ray-guarded `isLegal`, staged legal movegen, and `givesCheck` — CLOSED 2026-12-06
+    - [x] **A.5.4** Full correctness/fuzz/perft/41-SEE-fixture verification and pooled-NPS gate — CLOSED 2026-12-06
 - [ ] **A.6** UCI protocol robustness, lifecycle hardening, and Phase A baselines — **I2**
     - [ ] **A.6.1** Fix `Syzygy50MoveRule`, negative clock clamp, `MultiPV`, `UCI_ShowWDL` plumbing, and 0-alloc guard — **RESEARCH / I2**
     - [ ] **A.6.2** Measure 5950X baselines (pooled NPS, 1T/4T pool vs SF16 HCE/Rarog/Basilisk/targets, deficit meters) — **RESEARCH / V**
@@ -76,9 +76,12 @@
     - [ ] **D.3.1** Exhaustive Syzygy hard-verdict audit and occurrence-ranked endgame classification — **R3**
     - [ ] **D.3.2** Fix KBN-K (issue #4), generic winnability/floored scaling, and top rook/minor/fortress endings — **I2**
     - [ ] **D.3.3** Occurrence-tiered endgame gate and closure — **V**
-- [ ] **D.4** Iterative Texel refit loops (Cycle 2+ to convergence) — **V**
-    - [ ] **D.4.1** Generate fresh own-game corpus after `D.2`/`D.3`, run `k-phase` refit, and gate — **V**
-    - [ ] **D.4.2** Repeat registered changed-data refit cycles until first no-gain/failed cycle or attractor convergence — **V**
+- [ ] **D.4** Relational HCE forms and iterative Texel refit loops (Cycle 2+ to convergence) — **R3**
+    - [ ] **D.4.1** Second own-data refit cycle on unchanged forms — **V**
+    - [ ] **D.4.2** Relational HCE forms: design, classical boundary, and zero-game screen — **R3**
+    - [ ] **D.4.3** Relational HCE forms: implement admitted families behind switch — **I2**
+    - [ ] **D.4.4** Relational HCE forms: fit, NPS cost check, and gate — **V**
+    - [ ] **D.4.5** Further own-data refit cycles to convergence — **V**
 - [ ] **D.5** Nonlinear HCE SPSA and Stockfish-form WDL/score calibration — **R2**
     - [ ] **D.5.1** Nonlinear HCE SPSA (phase limits, lazy thresholds, king danger, complexity/scale) — **V**
     - [ ] **D.5.2** Fit Stockfish-form `UCI_ShowWDL` and `+100 cp = 50% win` score normalization — **I1**

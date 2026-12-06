@@ -17,11 +17,22 @@ pub const UpdateDirection = enum {
     backward,
 };
 
-/// `position` at an update call is always the post-transition position. The
-/// delta belongs to the child state: forward applies it, backward reverses it.
+/// `position` at an update call is always the post-transition position.
+/// Move facts are passed by value so full-refresh evaluators pay zero
+/// `PositionState` write or memory overhead during `makeMove`.
 pub const Update = struct {
-    delta: *const position.MoveDelta,
+    chess_move: move.Move = .none,
+    captured: types.Piece = .none,
     direction: UpdateDirection,
+
+    pub inline fn changeCount(self: Update) u2 {
+        if (!self.chess_move.isChessMove()) return 0;
+        return switch (self.chess_move.kind()) {
+            .normal => if (self.captured != .none) 2 else 1,
+            .promotion => if (self.captured != .none) 3 else 2,
+            .en_passant, .castling => 2,
+        };
+    }
 };
 
 pub fn isEvaluator(comptime Evaluator: type) bool {
@@ -128,7 +139,7 @@ const ProbeEvaluator = struct {
     }
 
     pub fn update(_: *const Self, state: *State, _: *const position.Position, change: Update) void {
-        const changed_pieces: i32 = @intCast(change.delta.slice().len);
+        const changed_pieces: i32 = @intCast(change.changeCount());
         state.updates += if (change.direction == .forward) changed_pieces else -changed_pieces;
     }
 
@@ -191,12 +202,18 @@ test "static binding preserves perspective, update direction, and trace equivale
     plain.refresh(&value);
     try std.testing.expectEqual(@as(i32, 3), plain.evaluate(&value).raw());
 
-    var delta: position.MoveDelta = .{};
-    delta.append(.{ .piece = .white_pawn, .from = .a7 });
-    delta.append(.{ .piece = .black_rook, .from = .a8 });
-    delta.append(.{ .piece = .white_queen, .to = .a8 });
-    const forward = Update{ .delta = &delta, .direction = .forward };
-    const backward = Update{ .delta = &delta, .direction = .backward };
+    const promo_capture = move.Move.promotion(.a7, .a8, .queen);
+    const forward = Update{
+        .chess_move = promo_capture,
+        .captured = .black_rook,
+        .direction = .forward,
+    };
+    const backward = Update{
+        .chess_move = promo_capture,
+        .captured = .black_rook,
+        .direction = .backward,
+    };
+    try std.testing.expectEqual(@as(u2, 3), forward.changeCount());
     plain.update(&value, forward);
     plain.update(&value, backward);
     try std.testing.expectEqual(@as(i32, 0), evaluator_state.updates);

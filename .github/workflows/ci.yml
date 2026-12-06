@@ -57,7 +57,7 @@ jobs:
   quality:
     name: quality and tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Check out
         uses: actions/checkout@v7
@@ -92,17 +92,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          version="$(python3 tools/ci/release_check.py version)"
+          dist_id="$(python3 tools/ci/release_check.py dist-id | tr -d '\r')"
           expected="$(python3 tools/ci/release_check.py fingerprint)"
           for tier in base sse42 avx2 pext avx512; do
             echo "=== tier: $tier ==="
             zig build dist -Dtier="$tier"
             python3 tools/diag/verify_isa.py --tier "$tier" \
-              --binary "zig-out/dist/manta-v${version}-linux-x86-64-${tier}"
+              --binary "zig-out/dist/manta-${dist_id}-linux-x64-${tier}-nopgo"
           done
           echo "=== tier: universal ==="
           zig build dist -Dtier=universal
-          univ="zig-out/dist/manta-v${version}-linux-x86-64-universal"
+          univ="zig-out/dist/manta-${dist_id}-linux-x64-nopgo"
           python3 tools/diag/verify_isa.py --tier universal --binary "$univ"
           python3 tools/diag/check_universal.py --binary "$univ" --native-only --bench "$expected" --depth 13
 
@@ -117,23 +117,23 @@ jobs:
           - runner: ubuntu-24.04
             label: linux-x64
             tier: sse42
-            dist_suffix: linux-x86-64-sse42
+            dist_suffix: linux-x64-sse42-nopgo
           - runner: ubuntu-24.04-arm
             label: linux-arm64
             tier: arm64
-            dist_suffix: linux-arm64
+            dist_suffix: linux-arm64-nopgo
           - runner: windows-2025
             label: windows-x64
             tier: sse42
-            dist_suffix: windows-x86-64-sse42.exe
+            dist_suffix: windows-x64-sse42-nopgo.exe
           - runner: windows-11-arm
             label: windows-arm64
             tier: arm64
-            dist_suffix: windows-arm64.exe
+            dist_suffix: windows-arm64-nopgo.exe
           - runner: macos-26
             label: macos-arm64
             tier: arm64
-            dist_suffix: macos-arm64
+            dist_suffix: macos-arm64-nopgo
     steps:
       - name: Check out
         uses: actions/checkout@v7
@@ -179,7 +179,8 @@ jobs:
           interpreter=python3
           command -v python3 >/dev/null || interpreter=python
           version="$("$interpreter" tools/ci/release_check.py version | tr -d '\r')"
-          binary="zig-out/dist/manta-v${version}-${{ matrix.dist_suffix }}"
+          dist_id="$("$interpreter" tools/ci/release_check.py dist-id | tr -d '\r')"
+          binary="zig-out/dist/manta-${dist_id}-${{ matrix.dist_suffix }}"
           test -f "$binary"
           "$interpreter" tools/diag/verify_isa.py --tier "${{ matrix.tier }}" --binary "$binary"
           "$interpreter" tools/ci/release_smoke.py "$binary" "$version" "nodes-${{ matrix.label }}.txt"

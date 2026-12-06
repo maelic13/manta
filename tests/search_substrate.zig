@@ -1949,7 +1949,7 @@ test "MAN-S31 preserves terminal rules and special-move forcing outcomes" {
                 if (case.only != null) try std.testing.expectEqual(only, result.best_move.?);
                 try expectLegalPv(case.fen, result.completed.?.pv.slice());
             }
-            try std.testing.expectEqualDeep(original, root);
+            try std.testing.expect(original.eqlSemantic(root));
             try std.testing.expect(chess.state.isConsistent(&position));
         }
     }

@@ -203,7 +203,7 @@ fn expectCases(cases: []const PerftCase) !void {
 
         try std.testing.expectEqual(case.nodes, try count(&value, case.depth, &storage));
         try std.testing.expectEqualDeep(before_physical, value.physical);
-        try std.testing.expectEqualDeep(before_root, root);
+        try std.testing.expect(before_root.eqlSemantic(root));
         try std.testing.expectEqual(before_side, value.side_to_move);
         try std.testing.expectEqual(before_ply, value.game_ply);
         try std.testing.expect(value.current == &root);

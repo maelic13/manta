@@ -24,18 +24,13 @@ pub fn makeMove(value: *position.Position, chess_move: move.Move, child: *positi
 
     child.key = parent.key;
     child.pawn_key = parent.pawn_key;
-    child.minor_key = parent.minor_key;
-    child.non_pawn_key = parent.non_pawn_key;
     child.previous = parent;
-    // Only the `count`-selected delta prefix is observable; inactive entries
-    // need no initialization on this hot path.
-    child.delta.count = 0;
     child.ep_square = .none;
     child.captured_piece = .none;
     child.castling_rights = parent.castling_rights;
     child.rule50 = parent.rule50 +| 1;
     child.plies_from_null = parent.plies_from_null +| 1;
-    child.repetition = 0;
+    child.cache_flags = 0;
     if (parent.ep_square != .none) {
         child.key ^= zobrist.tables.en_passant_file[parent.ep_square.file().index()];
     }
@@ -77,43 +72,12 @@ pub fn makeMove(value: *position.Position, chess_move: move.Move, child: *positi
     value.side_to_move = them;
     value.current = child;
     value.game_ply += 1;
-    child.repetition = repetitionState(child);
     child.checkers = queries.attackersToBy(
         value,
         queries.kingSquare(value, them),
         value.physical.occupied(),
         us,
     );
-}
-
-/// Returns the nearest same-side state with an identical position key, negated
-/// when that state was itself a repetition. Pawn moves, captures and null moves
-/// bound the walk through the two counters.
-///
-/// The negation is what lets a consumer answer "has this position occurred
-/// three times" without a second walk. No irreversible move can fall inside the
-/// window, so the matched ancestor's own window is exactly this one shortened
-/// by the distance travelled; an occurrence it recorded therefore lies inside
-/// this window too, and any occurrence before the match lies inside its window.
-fn repetitionState(child: *const position.PositionState) i16 {
-    const limit: usize = @min(child.rule50, child.plies_from_null);
-    // A legal non-null cycle needs at least four plies: after only one move by
-    // each side, the first mover has not had a turn on which to restore its
-    // changed piece fact. Null moves fence this walk through `plies_from_null`.
-    if (limit < 4) return 0;
-
-    var cursor = child.previous orelse return 0;
-    cursor = cursor.previous orelse return 0;
-    var distance: usize = 2;
-    while (distance <= limit) : (distance += 2) {
-        if (cursor.key == child.key) {
-            const found: i16 = @intCast(distance);
-            return if (cursor.repetition != 0) -found else found;
-        }
-        const odd = cursor.previous orelse break;
-        cursor = odd.previous orelse break;
-    }
-    return 0;
 }
 
 pub fn unmakeMove(value: *position.Position, chess_move: move.Move) void {
@@ -159,39 +123,39 @@ pub fn unmakeMove(value: *position.Position, chess_move: move.Move) void {
 }
 
 /// Applies the search-only null move. It is not a played move: game ply and
-/// rule-50 do not advance, and no factual piece delta is emitted.
+/// rule-50 do not advance.
 pub fn makeNull(value: *position.Position, child: *position.PositionState) void {
     std.debug.assert(value.current.checkers == 0);
     std.debug.assert(child != value.current);
     const parent = value.current;
-    child.* = .{
-        .key = parent.key,
-        .pawn_key = parent.pawn_key,
-        .minor_key = parent.minor_key,
-        .non_pawn_key = parent.non_pawn_key,
-        .previous = parent,
-        .castling_rights = parent.castling_rights,
-        .rule50 = parent.rule50,
-        .plies_from_null = 0,
-    };
+    child.key = parent.key ^ zobrist.tables.side;
     if (parent.ep_square != .none) {
         child.key ^= zobrist.tables.en_passant_file[parent.ep_square.file().index()];
     }
-    child.key ^= zobrist.tables.side;
+    child.pawn_key = parent.pawn_key;
+    child.checkers = 0;
+    child.previous = parent;
+    child.rule50 = parent.rule50;
+    child.plies_from_null = 0;
+    child.ep_square = .none;
+    child.captured_piece = .none;
+    child.castling_rights = parent.castling_rights;
+    child.cache_flags = 0;
     value.side_to_move = value.side_to_move.opposite();
     value.current = child;
-    child.checkers = queries.attackersToBy(
-        value,
-        queries.kingSquare(value, value.side_to_move),
-        value.physical.occupied(),
-        value.side_to_move.opposite(),
-    );
-    std.debug.assert(child.checkers == 0);
+    if (std.debug.runtime_safety) {
+        std.debug.assert(queries.attackersToBy(
+            value,
+            queries.kingSquare(value, value.side_to_move),
+            value.physical.occupied(),
+            value.side_to_move.opposite(),
+        ) == 0);
+    }
 }
 
 pub fn unmakeNull(value: *position.Position) void {
     const child = value.current;
-    std.debug.assert(child.delta.count == 0 and child.plies_from_null == 0);
+    std.debug.assert(child.plies_from_null == 0);
     value.current = child.previous orelse unreachable;
     value.side_to_move = value.side_to_move.opposite();
 }
@@ -210,8 +174,6 @@ fn makeNormal(
     }
     movePiece(&value.physical, from, to);
     xorPieceMove(child, moving, from, to);
-    child.delta.append(.{ .piece = moving, .from = from, .to = to });
-    if (captured != .none) child.delta.append(.{ .piece = captured, .from = to });
 }
 
 fn makePromotion(
@@ -235,9 +197,6 @@ fn makePromotion(
     const promoted = types.Piece.make(moving.color(), chess_move.promotionPiece());
     putPiece(&value.physical, promoted, to);
     xorPiece(child, promoted, to);
-    child.delta.append(.{ .piece = moving, .from = from });
-    if (captured != .none) child.delta.append(.{ .piece = captured, .from = to });
-    child.delta.append(.{ .piece = promoted, .to = to });
 }
 
 fn makeEnPassant(
@@ -257,8 +216,6 @@ fn makeEnPassant(
     xorPiece(child, captured, captured_square);
     movePiece(&value.physical, from, to);
     xorPieceMove(child, moving, from, to);
-    child.delta.append(.{ .piece = moving, .from = from, .to = to });
-    child.delta.append(.{ .piece = captured, .from = captured_square });
 }
 
 fn makeCastling(
@@ -279,8 +236,6 @@ fn makeCastling(
     xorPieceMove(child, moving, from, to);
     movePiece(&value.physical, rook.from, rook.to);
     xorPieceMove(child, rook_piece, rook.from, rook.to);
-    child.delta.append(.{ .piece = moving, .from = from, .to = to });
-    child.delta.append(.{ .piece = rook_piece, .from = rook.from, .to = rook.to });
 }
 
 fn putPiece(physical: *position.PhysicalPosition, piece: types.Piece, square: types.Square) void {
@@ -323,21 +278,13 @@ fn movePiece(
     if (piece.pieceType() == .king) physical.king_square[piece.color().index()] = to;
 }
 
-fn xorPiece(target: *position.PositionState, piece: types.Piece, square: types.Square) void {
+inline fn xorPiece(target: *position.PositionState, piece: types.Piece, square: types.Square) void {
     const key = zobrist.tables.piece_square[piece.index()][square.index()];
     target.key ^= key;
-    switch (piece.pieceType()) {
-        .pawn => target.pawn_key ^= key,
-        .knight, .bishop => {
-            target.minor_key ^= key;
-            target.non_pawn_key[piece.color().index()] ^= key;
-        },
-        .rook, .queen, .king => target.non_pawn_key[piece.color().index()] ^= key,
-        .none => unreachable,
-    }
+    if (piece.pieceType() == .pawn) target.pawn_key ^= key;
 }
 
-fn xorPieceMove(
+inline fn xorPieceMove(
     target: *position.PositionState,
     piece: types.Piece,
     from: types.Square,
@@ -346,15 +293,7 @@ fn xorPieceMove(
     const key = zobrist.tables.piece_square[piece.index()][from.index()] ^
         zobrist.tables.piece_square[piece.index()][to.index()];
     target.key ^= key;
-    switch (piece.pieceType()) {
-        .pawn => target.pawn_key ^= key,
-        .knight, .bishop => {
-            target.minor_key ^= key;
-            target.non_pawn_key[piece.color().index()] ^= key;
-        },
-        .rook, .queen, .king => target.non_pawn_key[piece.color().index()] ^= key,
-        .none => unreachable,
-    }
+    if (piece.pieceType() == .pawn) target.pawn_key ^= key;
 }
 
 fn rightsAfterMove(
@@ -434,8 +373,8 @@ test "ordinary moves update incremental state and reverse exactly" {
     try std.testing.expectEqual(types.Color.black, quiet.side_to_move);
     try std.testing.expectEqual(@as(u16, 0), quiet_child.rule50);
     try std.testing.expectEqual(types.Square.none, quiet_child.ep_square);
-    try std.testing.expectEqual(@as(usize, 1), quiet_child.delta.slice().len);
-    try std.testing.expectEqual(types.Square.e4, quiet_child.delta.slice()[0].to);
+    try std.testing.expectEqual(types.Piece.white_pawn, quiet.physical.pieceOn(.e4));
+    try std.testing.expectEqual(@as(u8, 0), quiet_child.cache_flags);
     unmakeMove(&quiet, move.Move.normal(.e2, .e4));
     try expectRestored(&quiet, &quiet_root, quiet_before);
 
@@ -447,15 +386,14 @@ test "ordinary moves update incremental state and reverse exactly" {
     makeMove(&capture, capture_move, &capture_child);
     try std.testing.expect(state.isConsistent(&capture));
     try std.testing.expectEqual(types.Piece.black_pawn, capture_child.captured_piece);
-    try std.testing.expectEqual(@as(usize, 2), capture_child.delta.slice().len);
     try std.testing.expectEqual(@as(u16, 0), capture_child.rule50);
     unmakeMove(&capture, capture_move);
     try expectRestored(&capture, &capture_root, capture_before);
 }
 
-test "special moves preserve exact chess facts and complete deltas" {
-    // Promotion capture is the maximum three-change delta. Castling and EP
-    // alter squares not described by an ordinary from/to pair.
+test "special moves preserve exact chess facts" {
+    // Promotion capture, en passant, and castling alter squares not described
+    // by an ordinary from/to pair.
     var promotion_root: position.PositionState = .{};
     var promotion = try fen.parse("1r5k/P7/8/8/8/8/8/7K w - - 0 1", &promotion_root);
     const promotion_before = snapshot(&promotion, &promotion_root);
@@ -465,7 +403,6 @@ test "special moves preserve exact chess facts and complete deltas" {
     try std.testing.expect(state.isConsistent(&promotion));
     try std.testing.expectEqual(types.Piece.white_queen, promotion.physical.pieceOn(.b8));
     try std.testing.expectEqual(types.Piece.black_rook, promotion_child.captured_piece);
-    try std.testing.expectEqual(@as(usize, 3), promotion_child.delta.slice().len);
     try std.testing.expectEqual(types.Square.b8.bit(), promotion_child.checkers);
     unmakeMove(&promotion, promotion_move);
     try expectRestored(&promotion, &promotion_root, promotion_before);
@@ -480,7 +417,6 @@ test "special moves preserve exact chess facts and complete deltas" {
     try std.testing.expectEqual(types.Piece.black_pawn, ep.physical.pieceOn(.e3));
     try std.testing.expectEqual(types.Piece.none, ep.physical.pieceOn(.e4));
     try std.testing.expectEqual(types.Piece.white_pawn, ep_child.captured_piece);
-    try std.testing.expectEqual(@as(usize, 2), ep_child.delta.slice().len);
     unmakeMove(&ep, ep_move);
     try expectRestored(&ep, &ep_root, ep_before);
 
@@ -494,7 +430,6 @@ test "special moves preserve exact chess facts and complete deltas" {
     try std.testing.expectEqual(types.Piece.white_king, castle.physical.pieceOn(.g1));
     try std.testing.expectEqual(types.Piece.white_rook, castle.physical.pieceOn(.f1));
     try std.testing.expectEqual(@as(u4, 0b1100), castle_child.castling_rights.raw());
-    try std.testing.expectEqual(@as(usize, 2), castle_child.delta.slice().len);
     unmakeMove(&castle, castle_move);
     try expectRestored(&castle, &castle_root, castle_before);
 }

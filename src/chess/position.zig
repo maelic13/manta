@@ -28,28 +28,42 @@ pub const MoveDelta = struct {
 };
 
 pub const PositionState = struct {
+    pub const cache_pinned: u8 = 1 << 0;
+    pub const cache_check_info: u8 = 1 << 1;
+
+    // Hot reversible transition prefix (40 bytes), written on makeMove/makeNull.
     key: types.Key = 0,
     pawn_key: types.Key = 0,
-    minor_key: types.Key = 0,
-    non_pawn_key: [2]types.Key = @splat(0),
     checkers: types.Bitboard = 0,
     previous: ?*PositionState = null,
-    delta: MoveDelta = .{},
+    rule50: u16 = 0,
+    plies_from_null: u16 = 0,
     ep_square: types.Square = .none,
     captured_piece: types.Piece = .none,
     castling_rights: types.CastlingRights = .none,
-    rule50: u16 = 0,
-    plies_from_null: u16 = 0,
-    /// Ply distance back to the nearest earlier state holding this position
-    /// key, or zero when the reversible post-null window holds none.
-    ///
-    /// The sign carries the second fact a repetition consumer needs: it is
-    /// negative when that earlier occurrence was itself a repetition, so the
-    /// current position is at least the third occurrence of the key. Both
-    /// facts are established once, while the state chain is being extended,
-    /// because a consumer that rediscovers them walks the same chain again at
-    /// every visit for an answer that cannot have changed.
-    repetition: i16 = 0,
+    /// Bitmask of valid lazily computed attack caches below (`0` on every fresh
+    /// transition so `makeMove`/`makeNull` never pay for unused pin or check-info
+    /// scans).
+    cache_flags: u8 = 0,
+
+    // Lazily populated per-node attack caches (32 bytes); valid only when the
+    // corresponding bit in `cache_flags` is set.
+    pinned: types.Bitboard = 0,
+    blockers_for_enemy_king: types.Bitboard = 0,
+    bishop_check_squares: types.Bitboard = 0,
+    rook_check_squares: types.Bitboard = 0,
+
+    pub fn eqlSemantic(self: PositionState, other: PositionState) bool {
+        return self.key == other.key and
+            self.pawn_key == other.pawn_key and
+            self.checkers == other.checkers and
+            self.previous == other.previous and
+            self.rule50 == other.rule50 and
+            self.plies_from_null == other.plies_from_null and
+            self.ep_square == other.ep_square and
+            self.captured_piece == other.captured_piece and
+            self.castling_rights == other.castling_rights;
+    }
 };
 
 /// Type/color bitboards plus a mailbox minimize mutable bitboards while

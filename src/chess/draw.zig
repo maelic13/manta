@@ -29,19 +29,57 @@ pub fn isThreefold(value: *const position.Position) bool {
     return priorRepetitions(value) >= 2;
 }
 
+/// Reports whether the current position has occurred at least once earlier
+/// inside the reversible, post-null state chain.
+pub fn hasRepeated(value: *const position.Position) bool {
+    const current = value.current;
+    const limit: usize = @min(current.rule50, current.plies_from_null);
+    if (limit < 4) return false;
+
+    var cursor = current.previous orelse return false;
+    cursor = cursor.previous orelse return false;
+    cursor = cursor.previous orelse return false;
+    cursor = cursor.previous orelse return false;
+    var distance: usize = 4;
+    while (true) {
+        if (cursor.key == current.key) return true;
+        if (distance + 2 > limit) break;
+        const odd = cursor.previous orelse break;
+        cursor = odd.previous orelse break;
+        distance += 2;
+    }
+    return false;
+}
+
 /// Search-cycle fact: one prior occurrence is sufficient when that occurrence
 /// lies inside the current search tree; history before the root still requires
 /// two prior occurrences. `search_ply` is the current distance from that root.
 ///
-/// Both facts are already carried by the state the transition established, so
-/// this is a constant-time read rather than a walk repeated at every visit.
-/// A negative distance means the key has occurred at least three times, which
-/// a side to move may claim wherever it lies.
+/// Computed lazily here rather than inside `makeMove` so pruned moves and perft
+/// leaves never pay for repetition chain walks.
 pub fn isSearchRepetition(value: *const position.Position, search_ply: u16) bool {
-    const repetition = value.current.repetition;
-    if (repetition == 0) return false;
-    if (repetition < 0) return true;
-    return @as(u16, @intCast(repetition)) <= search_ply;
+    const current = value.current;
+    const limit: usize = @min(current.rule50, current.plies_from_null);
+    if (limit < 4) return false;
+
+    var cursor = current.previous orelse return false;
+    cursor = cursor.previous orelse return false;
+    cursor = cursor.previous orelse return false;
+    cursor = cursor.previous orelse return false;
+    var distance: usize = 4;
+    var matches: u8 = 0;
+    while (true) {
+        if (cursor.key == current.key) {
+            if (distance <= @as(usize, search_ply)) return true;
+            matches += 1;
+            if (matches >= 2) return true;
+        }
+        if (distance + 2 > limit) break;
+        const odd = cursor.previous orelse break;
+        cursor = odd.previous orelse break;
+        distance += 2;
+    }
+    return false;
 }
 
 /// The 50-move claim applies at 100 halfmoves, except that checkmate has
@@ -96,7 +134,7 @@ test "repetition distinguishes official claims from search cycles" {
     var moves: [8]@import("move.zig").Move = undefined;
 
     const twice = try history.build(fen.start_position, &cycle, states[0..5], moves[0..4]);
-    try std.testing.expectEqual(@as(i16, 4), twice.position.current.repetition);
+    try std.testing.expect(hasRepeated(&twice.position));
     try std.testing.expectEqual(@as(u16, 1), priorRepetitions(&twice.position));
     try std.testing.expect(!isThreefold(&twice.position));
     try std.testing.expect(!isSearchRepetition(&twice.position, 0));
@@ -108,19 +146,15 @@ test "repetition distinguishes official claims from search cycles" {
         &states,
         &moves,
     );
-    // The third occurrence is claimable wherever it stands, which the sign of
-    // the recorded distance is what carries.
-    try std.testing.expectEqual(@as(i16, -4), three_times.position.current.repetition);
+    try std.testing.expect(hasRepeated(&three_times.position));
     try std.testing.expectEqual(@as(u16, 2), priorRepetitions(&three_times.position));
     try std.testing.expect(isThreefold(&three_times.position));
     try std.testing.expect(isSearchRepetition(&three_times.position, 0));
 }
 
-test "recorded repetition state agrees with an independent chain walk" {
-    // FUNC-005: the constant-time consumer must answer exactly what a walk of
-    // the reversible window answers, including which occurrence is nearest and
-    // whether an earlier one exists. The cycle below revisits the same key at
-    // several distances, with an irreversible pawn move fencing the window.
+test "lazy search repetition agrees with an independent chain walk" {
+    // FUNC-005: the lazy consumer must answer exactly what an independent walk
+    // of the reversible window answers across multi-cycle and fenced stretches.
     const played = [_][]const u8{
         "g1f3", "g8f6", "f3g1", "f6g8", "g1f3", "g8f6", "f3g1", "f6g8",
         "e2e4", "e7e5", "g1f3", "g8f6", "f3g1", "f6g8", "g1f3", "g8f6",
@@ -135,9 +169,7 @@ test "recorded repetition state agrees with an independent chain walk" {
             moves[0..count],
         );
         const value = &game.position;
-        const walked = independentNearestRepetition(value);
-        try std.testing.expectEqual(walked, value.current.repetition);
-        try std.testing.expectEqual(walked < 0, priorRepetitions(value) >= 2);
+        try std.testing.expectEqual(priorRepetitions(value) != 0, hasRepeated(value));
         for (0..count + 1) |ply| {
             const search_ply: u16 = @intCast(ply);
             try std.testing.expectEqual(
@@ -146,26 +178,6 @@ test "recorded repetition state agrees with an independent chain walk" {
             );
         }
     }
-}
-
-/// Independent oracle: nearest prior occurrence by walking the chain, negated
-/// when a second one exists inside the same window.
-fn independentNearestRepetition(value: *const position.Position) i16 {
-    const current = value.current;
-    const limit: usize = @min(current.rule50, current.plies_from_null);
-    var nearest: i16 = 0;
-    var matches: u16 = 0;
-    var cursor = current.previous;
-    var distance: usize = 1;
-    while (cursor != null and distance <= limit) {
-        if (distance % 2 == 0 and cursor.?.key == current.key) {
-            matches += 1;
-            if (nearest == 0) nearest = @intCast(distance);
-        }
-        cursor = cursor.?.previous;
-        distance += 1;
-    }
-    return if (matches >= 2) -nearest else nearest;
 }
 
 /// Independent oracle for the search-cycle rule, expressed as the chain walk
@@ -196,7 +208,7 @@ test "irreversible and null boundaries fence repetition" {
         states[0..5],
         &moves,
     );
-    try std.testing.expectEqual(@as(i16, 0), game.position.current.repetition);
+    try std.testing.expect(!hasRepeated(&game.position));
     try std.testing.expectEqual(@as(u16, 0), priorRepetitions(&game.position));
 
     @import("transition.zig").makeNull(&game.position, &states[5]);

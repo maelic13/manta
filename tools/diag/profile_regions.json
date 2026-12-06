@@ -15,6 +15,7 @@
     [
       "board",
       [
+        "src/chess/cuckoo.zig",
         "src/chess/draw.zig",
         "src/chess/fen.zig",
         "src/chess/history.zig",
@@ -83,6 +84,7 @@
       "search",
       [
         "src/search/baseline.zig",
+        "src/search/board_trace.zig",
         "src/search/diagnostics.zig",
         "src/search/observation.zig",
         "src/search/params.zig",

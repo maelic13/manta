@@ -559,6 +559,58 @@ def assert_advertised_options(advertised: list[UciOption], wanted: list[str], la
         )
 
 
+def parse_manta_bench_lines(lines: list[str], *, context: str = "bench") -> dict[str, Any]:
+    """Parse stdout lines emitted by Manta's `bench <depth> <repeats>` command."""
+    summary: dict[str, str] = {}
+    runs: list[dict[str, int]] = []
+    run_re = re.compile(r"^run\s+(\d+)/(\d+)\s+nodes\s+(\d+)\s+time\s+(\d+)ms\s+nps\s+(\d+)")
+    for raw in lines:
+        stripped = raw.rstrip("\r\n")
+        m_run = run_re.match(stripped)
+        if m_run:
+            runs.append(
+                {
+                    "run": int(m_run.group(1)),
+                    "nodes": int(m_run.group(3)),
+                    "ms": int(m_run.group(4)),
+                    "nps": int(m_run.group(5)),
+                }
+            )
+        elif stripped.startswith("Nodes searched"):
+            summary["nodes"] = stripped
+        elif stripped.startswith("Geomean EBF"):
+            summary["ebf"] = stripped
+        elif stripped.startswith("Total time (ms)"):
+            summary["time"] = stripped
+        elif stripped.startswith("Nodes/second"):
+            summary["nps"] = stripped
+    if "nodes" not in summary or "nps" not in summary:
+        raise HarnessError(f"Incomplete bench summary from {context}.")
+
+    def _first_token(line: str) -> str:
+        rhs = line.split(":", 1)[-1].strip()
+        parts = rhs.split()
+        if not parts:
+            raise HarnessError(f"Malformed bench summary line from {context}: {line!r}")
+        return parts[0]
+
+    nodes = int(_first_token(summary["nodes"]))
+    time_ms = int(_first_token(summary["time"])) if "time" in summary else 0
+    nps_val = int(_first_token(summary["nps"]))
+    ebf_val = float(_first_token(summary["ebf"])) if "ebf" in summary else None
+    if not runs:
+        runs = [{"run": 1, "nodes": nodes, "ms": time_ms, "nps": nps_val}]
+    return {
+        "nodes": nodes,
+        "time_ms": time_ms,
+        "nps": nps_val,
+        "ebf": ebf_val,
+        "runs": runs,
+        "summary_line": "; ".join(summary[k] for k in ("nodes", "ebf", "time", "nps") if k in summary),
+        "raw_lines": [raw.rstrip("\r\n") for raw in lines],
+    }
+
+
 def run_manta_bench(
     binary_path: pathlib.Path,
     depth: int = 13,
@@ -581,9 +633,6 @@ def run_manta_bench(
         bufsize=1,
     )
     assert proc.stdin is not None and proc.stdout is not None
-    summary: dict[str, str] = {}
-    runs: list[dict[str, int]] = []
-    run_re = re.compile(r"^run\s+(\d+)/(\d+)\s+nodes\s+(\d+)\s+time\s+(\d+)ms\s+nps\s+(\d+)")
     lines: list[str] = []
     deadline = time.monotonic() + timeout_seconds
     try:
@@ -608,51 +657,18 @@ def run_manta_bench(
                 break
             stripped = line.rstrip("\r\n")
             lines.append(stripped)
-            m_run = run_re.match(stripped)
-            if m_run:
-                runs.append(
-                    {
-                        "run": int(m_run.group(1)),
-                        "nodes": int(m_run.group(3)),
-                        "ms": int(m_run.group(4)),
-                        "nps": int(m_run.group(5)),
-                    }
-                )
-            elif stripped.startswith("Nodes searched"):
-                summary["nodes"] = stripped
-            elif stripped.startswith("Geomean EBF"):
-                summary["ebf"] = stripped
-            elif stripped.startswith("Total time (ms)"):
-                summary["time"] = stripped
-            elif stripped.startswith("Nodes/second"):
-                summary["nps"] = stripped
+            if stripped.startswith("Nodes/second"):
                 proc.stdin.write("quit\n")
                 proc.stdin.flush()
                 proc.stdin.close()
                 proc.wait(timeout=15)
                 break
-        if "nodes" not in summary or "nps" not in summary:
-            raise HarnessError(f"Incomplete bench summary from {binary_path} at depth {depth}.")
     finally:
         if proc.poll() is None:
             proc.kill()
             proc.wait()
 
-    nodes = int(summary["nodes"].split(":")[-1].strip())
-    time_ms = int(summary["time"].split(":")[-1].strip()) if "time" in summary else 0
-    nps_val = int(summary["nps"].split(":")[-1].strip())
-    ebf_val = float(summary["ebf"].split(":")[-1].strip()) if "ebf" in summary else None
-    if not runs:
-        runs = [{"run": 1, "nodes": nodes, "ms": time_ms, "nps": nps_val}]
-    return {
-        "nodes": nodes,
-        "time_ms": time_ms,
-        "nps": nps_val,
-        "ebf": ebf_val,
-        "runs": runs,
-        "summary_line": "; ".join(summary[k] for k in ("nodes", "ebf", "time", "nps") if k in summary),
-        "raw_lines": lines,
-    }
+    return parse_manta_bench_lines(lines, context=f"{binary_path} at depth {depth}")
 
 
 # ─── Sidecar provenance & arm equality ───────────────────────────────────────

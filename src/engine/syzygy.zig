@@ -260,7 +260,7 @@ pub const Handle = struct {
         const turn = position.side_to_move == .white;
         // A repetition already available to the side to move makes a distance-to-
         // zero plan unreliable, and Fathom accounts for that when ranking.
-        const has_repeated = position.current.repetition != 0;
+        const has_repeated = chess.draw.hasRepeated(position);
 
         var ok = c.tb_probe_root_dtz(
             white,

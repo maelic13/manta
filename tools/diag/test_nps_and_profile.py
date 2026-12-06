@@ -14,6 +14,7 @@ REPO_ROOT = TOOLS_DIR.parent
 sys.path.insert(0, str(TOOLS_DIR))
 sys.path.insert(0, str(TOOLS_DIR / "diag"))
 
+import harness_common  # noqa: E402
 import nps_positions  # noqa: E402
 import nps_read  # noqa: E402
 import profile_regions  # noqa: E402
@@ -98,6 +99,24 @@ class NpsReadTests(unittest.TestCase):
             b2.write_bytes(b"tampered")
             with self.assertRaises(SystemExit):
                 nps_read.pool(p)
+
+    def test_parse_manta_bench_lines_handles_multi_repeat_summary(self):
+        lines = [
+            "run 1/2  nodes 40577257  time 18168ms  nps 2233446",
+            "run 2/2  nodes 40577257  time 18169ms  nps 2233323",
+            "=========================",
+            "Nodes searched  : 40577257",
+            "Geomean EBF     : 2.832",
+            "Median nodes    : 344042",
+            "Top-pos share   : 63.6%  (25814665 nodes)",
+            "Nodes/second    : 2233446   (best of 2; median 2233446, min 2233323)",
+        ]
+        parsed = harness_common.parse_manta_bench_lines(lines, context="unit")
+        self.assertEqual(parsed["nodes"], 40577257)
+        self.assertEqual(parsed["nps"], 2233446)
+        self.assertAlmostEqual(parsed["ebf"], 2.832)
+        self.assertEqual(len(parsed["runs"]), 2)
+        self.assertEqual([r["nps"] for r in parsed["runs"]], [2233446, 2233323])
 
 
 class ProfileRegionsTests(unittest.TestCase):

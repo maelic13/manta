@@ -75,13 +75,17 @@ pub fn isPseudoLegal(value: *const position.Position, chess_move: move.Move) boo
             .castling => pseudoLegalCastling(value, us, from, to),
             .promotion, .en_passant => false,
         },
-        .knight, .bishop, .rook, .queen => chess_move.kind() == .normal and
-            attacks.forPiece(
-                moving.pieceType(),
-                us,
-                from,
-                value.physical.occupied(),
-            ) & to.bit() != 0,
+        .knight => chess_move.kind() == .normal and
+            attacks.knight[from.index()] & to.bit() != 0,
+        .bishop => chess_move.kind() == .normal and
+            attacks.bishop_rays[from.index()] & to.bit() != 0 and
+            attacks.between[from.index()][to.index()] & value.physical.occupied() == 0,
+        .rook => chess_move.kind() == .normal and
+            attacks.rook_rays[from.index()] & to.bit() != 0 and
+            attacks.between[from.index()][to.index()] & value.physical.occupied() == 0,
+        .queen => chess_move.kind() == .normal and
+            (attacks.rook_rays[from.index()] | attacks.bishop_rays[from.index()]) & to.bit() != 0 and
+            attacks.between[from.index()][to.index()] & value.physical.occupied() == 0,
         .none => false,
     };
 }
@@ -95,28 +99,57 @@ pub fn isLegal(value: *const position.Position, chess_move: move.Move) bool {
     const them = us.opposite();
     const from = chess_move.from();
     const to = chess_move.to();
+    const kind = chess_move.kind();
 
-    if (chess_move.kind() == .castling) {
+    if (kind == .castling) {
         return legalCastling(value, us, from, to);
     }
-    if (chess_move.kind() == .en_passant) {
+    if (kind == .en_passant) {
         return queries.isLegalEnPassantFrom(value, from, to, us);
     }
 
+    const from_bit = from.bit();
+    const to_bit = to.bit();
     const moving = value.physical.pieceOn(from);
-    const captured = value.physical.pieceOn(to);
-    var occupied = value.physical.occupied() & ~from.bit();
-    const king_move = moving.pieceType() == .king;
-    if (!king_move) occupied |= to.bit();
-    const king = if (king_move) to else queries.kingSquare(value, us);
-    const excluded = if (!king_move and captured != .none) to.bit() else 0;
-    return !queries.isAttackedByExcluding(
-        value,
-        king,
-        occupied,
-        them,
-        excluded,
-    );
+    if (moving.pieceType() == .king) {
+        const occupied = value.physical.occupied() & ~from_bit;
+        return !queries.isAttackedByExcluding(value, to, occupied, them, 0);
+    }
+
+    const king = queries.kingSquare(value, us);
+    const checkers = value.current.checkers;
+    if (checkers != 0) {
+        if ((checkers & (checkers - 1)) != 0) return false;
+        const checker = squareFromBit(checkers);
+        const check_mask = checkers | attacks.between[king.index()][checker.index()];
+        if ((to_bit & check_mask) == 0) return false;
+    }
+
+    // Fast path when lazy pinned cache is already populated at this node.
+    if ((value.current.cache_flags & position.PositionState.cache_pinned) != 0) {
+        return (value.current.pinned & from_bit) == 0 or
+            (attacks.line[king.index()][from.index()] & to_bit) != 0;
+    }
+
+    // Empty-board ray guard when pinned cache is cold: ~85% of TT moves do not
+    // sit on any king ray and cannot expose an absolute pin.
+    if (((attacks.rook_rays[king.index()] | attacks.bishop_rays[king.index()]) & from_bit) == 0) {
+        return true;
+    }
+    if ((attacks.line[king.index()][from.index()] & to_bit) != 0) {
+        return true;
+    }
+
+    const after = (value.physical.occupied() & ~from_bit) | to_bit;
+    const them_present = value.physical.by_color[them.index()] & ~to_bit;
+    if ((attacks.rook_rays[king.index()] & from_bit) != 0) {
+        const rq = (value.physical.by_type[types.PieceType.rook.index()] |
+            value.physical.by_type[types.PieceType.queen.index()]) & them_present;
+        return rq == 0 or (attacks.rook(king, after) & rq) == 0;
+    }
+    const bq = (value.physical.by_type[types.PieceType.bishop.index()] |
+        value.physical.by_type[types.PieceType.queen.index()]) & them_present;
+    return bq == 0 or (attacks.bishop(king, after) & bq) == 0;
 }
 
 pub fn isCapture(value: *const position.Position, chess_move: move.Move) bool {
@@ -169,7 +202,7 @@ fn generateFor(
         const checker = squareFromBit(checkers);
         break :blk checkers | attacks.between[king.index()][checker.index()];
     };
-    const pinned = pinnedPieces(value, us, king, occupied);
+    const pinned = queries.pinnedPieces(value);
 
     if (mode == .quiet_checks) {
         generateQuietChecks(us, value, king, pinned, check_mask, list);
@@ -236,10 +269,112 @@ pub fn directCheckSquares(
 /// be dropped, exactly as the amended invariant states.
 pub fn givesDirectCheck(value: *const position.Position, chess_move: move.Move) bool {
     if (chess_move.kind() != .normal) return false;
-    const mover = value.physical.pieceOn(chess_move.from());
+    const from = chess_move.from();
+    const mover = value.physical.pieceOn(from);
     if (mover == .none) return false;
-    const squares = directCheckSquares(value, mover.pieceType(), chess_move.from());
-    return squares & chess_move.to().bit() != 0;
+    const them = value.side_to_move.opposite();
+    const enemy_king = queries.kingSquare(value, them);
+    const to = chess_move.to();
+    const to_bit = to.bit();
+    const ek = enemy_king.index();
+    return switch (mover.pieceType()) {
+        .pawn => attacks.pawn[them.index()][ek] & to_bit != 0,
+        .knight => attacks.knight[ek] & to_bit != 0,
+        .bishop => (attacks.bishop_rays[ek] & to_bit != 0) and
+            (attacks.between[ek][to.index()] & (value.physical.occupied() & ~from.bit()) == 0),
+        .rook => (attacks.rook_rays[ek] & to_bit != 0) and
+            (attacks.between[ek][to.index()] & (value.physical.occupied() & ~from.bit()) == 0),
+        .queen => ((attacks.rook_rays[ek] | attacks.bishop_rays[ek]) & to_bit != 0) and
+            (attacks.between[ek][to.index()] & (value.physical.occupied() & ~from.bit()) == 0),
+        .king, .none => false,
+    };
+}
+
+/// Reports whether a legal move gives check (direct, discovered, promotion,
+/// en passant, or castling) without making the move.
+pub fn givesCheck(value: *const position.Position, chess_move: move.Move) bool {
+    const kind = chess_move.kind();
+    if (kind != .normal) {
+        return givesCheckSpecial(value, chess_move);
+    }
+    const us = value.side_to_move;
+    const them = us.opposite();
+    const from = chess_move.from();
+    const to = chess_move.to();
+    const from_bit = from.bit();
+    const to_bit = to.bit();
+    const enemy_king = queries.kingSquare(value, them);
+    const ek = enemy_king.index();
+    const info = queries.checkInfo(value);
+    const pt = value.physical.pieceOn(from).pieceType();
+    const checking_table = [7]types.Bitboard{
+        0,
+        attacks.pawn[them.index()][ek],
+        attacks.knight[ek],
+        info.bishop_checks,
+        info.rook_checks,
+        info.bishop_checks | info.rook_checks,
+        0,
+    };
+    if ((checking_table[pt.index()] & to_bit) != 0) return true;
+    return (info.blockers_for_enemy_king & from_bit) != 0 and
+        (attacks.line[ek][from.index()] & to_bit) == 0;
+}
+
+noinline fn givesCheckSpecial(
+    value: *const position.Position,
+    chess_move: move.Move,
+) bool {
+    @branchHint(.cold);
+    const kind = chess_move.kind();
+    const us = value.side_to_move;
+    const them = us.opposite();
+    const from = chess_move.from();
+    const to = chess_move.to();
+    const from_bit = from.bit();
+    const to_bit = to.bit();
+    const enemy_king = queries.kingSquare(value, them);
+    const info = queries.checkInfo(value);
+
+    if (kind == .promotion) {
+        if ((info.blockers_for_enemy_king & from_bit) != 0 and
+            (attacks.line[enemy_king.index()][from.index()] & to_bit) == 0)
+        {
+            return true;
+        }
+        const occ = value.physical.occupied() ^ from_bit;
+        return (attacks.forPiece(chess_move.promotionPiece(), us, to, occ) & enemy_king.bit()) != 0;
+    }
+
+    if (kind == .en_passant) {
+        if ((attacks.pawn[us.index()][to.index()] & enemy_king.bit()) != 0) return true;
+        const offset: i8 = if (us == .white) -8 else 8;
+        const ep_pawn = types.Square.fromIndex(@intCast(@as(i8, @intCast(to.index())) + offset));
+        const occ = (value.physical.occupied() ^ from_bit ^ ep_pawn.bit()) | to_bit;
+        const rq = value.physical.pieces(us, .rook) | value.physical.pieces(us, .queen);
+        if (rq != 0 and (attacks.rook(enemy_king, occ) & rq) != 0) return true;
+        const bq = value.physical.pieces(us, .bishop) | value.physical.pieces(us, .queen);
+        return bq != 0 and (attacks.bishop(enemy_king, occ) & bq) != 0;
+    }
+
+    // Castling: only the rook arriving on its post-castle square can check.
+    const rook_from: types.Square = switch (to) {
+        .g1 => .h1,
+        .c1 => .a1,
+        .g8 => .h8,
+        .c8 => .a8,
+        else => unreachable,
+    };
+    const rook_to: types.Square = switch (to) {
+        .g1 => .f1,
+        .c1 => .d1,
+        .g8 => .f8,
+        .c8 => .d8,
+        else => unreachable,
+    };
+    if ((attacks.rook_rays[rook_to.index()] & enemy_king.bit()) == 0) return false;
+    const occ = value.physical.occupied() ^ from_bit ^ to_bit ^ rook_from.bit() ^ rook_to.bit();
+    return (attacks.rook(rook_to, occ) & enemy_king.bit()) != 0;
 }
 
 /// ADR-0071 F's direct quiet checks.
@@ -264,13 +399,36 @@ fn generateQuietChecks(
     const physical = &value.physical;
     const occupied = physical.occupied();
     const empty = ~occupied;
+    const them = us.opposite();
+    const enemy_king = queries.kingSquare(value, them);
+    const info = queries.checkInfo(value);
+    const knight_checks = attacks.knight[enemy_king.index()];
 
     inline for (.{ .knight, .bishop, .rook, .queen }) |piece_type| {
         var pieces = physical.pieces(us, piece_type);
         if (piece_type == .knight) pieces &= ~pinned;
         while (pieces != 0) {
             const from = popSquare(&pieces);
-            const checking_squares = directCheckSquares(value, piece_type, from);
+            const from_bit = from.bit();
+            const checking_squares = switch (piece_type) {
+                .knight => knight_checks,
+                .bishop => if ((info.bishop_checks & from_bit) != 0)
+                    attacks.bishop(enemy_king, occupied & ~from_bit)
+                else
+                    info.bishop_checks,
+                .rook => if ((info.rook_checks & from_bit) != 0)
+                    attacks.rook(enemy_king, occupied & ~from_bit)
+                else
+                    info.rook_checks,
+                .queen => (if ((info.bishop_checks & from_bit) != 0)
+                    attacks.bishop(enemy_king, occupied & ~from_bit)
+                else
+                    info.bishop_checks) | (if ((info.rook_checks & from_bit) != 0)
+                    attacks.rook(enemy_king, occupied & ~from_bit)
+                else
+                    info.rook_checks),
+                else => unreachable,
+            };
             var destinations = switch (piece_type) {
                 .knight => attacks.knight[from.index()],
                 .bishop => attacks.bishop(from, occupied),
@@ -278,7 +436,7 @@ fn generateQuietChecks(
                 .queen => attacks.queen(from, occupied),
                 else => unreachable,
             } & empty & check_mask & checking_squares;
-            if (piece_type != .knight and pinned & from.bit() != 0) {
+            if (piece_type != .knight and pinned & from_bit != 0) {
                 destinations &= attacks.line[king.index()][from.index()];
             }
             while (destinations != 0) {
@@ -305,6 +463,7 @@ fn generateQuietPawnChecks(
     const push: i8 = if (us == .white) 8 else -8;
     const occupied = value.physical.occupied();
     const pawns = value.physical.pieces(us, .pawn);
+    if (pawns == 0) return;
     const promotion_rank: types.Bitboard = if (us == .white)
         0x00ff_0000_0000_0000
     else
@@ -360,8 +519,9 @@ fn generateKing(
     target: types.Bitboard,
     list: *position.MoveList,
 ) void {
-    const them = us.opposite();
     var destinations = attacks.king[king.index()] & target;
+    if (destinations == 0) return;
+    const them = us.opposite();
     const occupied_without_king = value.physical.occupied() & ~king.bit();
     while (destinations != 0) {
         const to = popSquare(&destinations);
@@ -389,22 +549,39 @@ inline fn generatePieces(
 ) void {
     var pieces = value.physical.pieces(us, piece_type);
     if (piece_type == .knight) pieces &= ~pinned;
+    if (pieces == 0) return;
     const occupied = value.physical.occupied();
-    while (pieces != 0) {
-        const from = popSquare(&pieces);
-        var destinations = switch (piece_type) {
-            .knight => attacks.knight[from.index()],
-            .bishop => attacks.bishop(from, occupied),
-            .rook => attacks.rook(from, occupied),
-            .queen => attacks.queen(from, occupied),
-            else => unreachable,
-        } &
-            target & check_mask;
-        if (piece_type != .knight and pinned & from.bit() != 0) {
-            destinations &= attacks.line[king.index()][from.index()];
+    const mask = target & check_mask;
+    if (piece_type == .knight or (pieces & pinned) == 0) {
+        while (pieces != 0) {
+            const from = popSquare(&pieces);
+            var destinations = switch (piece_type) {
+                .knight => attacks.knight[from.index()],
+                .bishop => attacks.bishop(from, occupied),
+                .rook => attacks.rook(from, occupied),
+                .queen => attacks.queen(from, occupied),
+                else => unreachable,
+            } & mask;
+            while (destinations != 0) {
+                list.append(move.Move.normal(from, popSquare(&destinations)));
+            }
         }
-        while (destinations != 0) {
-            list.append(move.Move.normal(from, popSquare(&destinations)));
+    } else {
+        while (pieces != 0) {
+            const from = popSquare(&pieces);
+            var destinations = switch (piece_type) {
+                .knight => unreachable,
+                .bishop => attacks.bishop(from, occupied),
+                .rook => attacks.rook(from, occupied),
+                .queen => attacks.queen(from, occupied),
+                else => unreachable,
+            } & mask;
+            if (pinned & from.bit() != 0) {
+                destinations &= attacks.line[king.index()][from.index()];
+            }
+            while (destinations != 0) {
+                list.append(move.Move.normal(from, popSquare(&destinations)));
+            }
         }
     }
 }
@@ -422,6 +599,7 @@ fn generatePawns(
     const push: i8 = if (us == .white) 8 else -8;
     const occupied = value.physical.occupied();
     const pawns = value.physical.pieces(us, .pawn);
+    if (pawns == 0) return;
     const promotion_rank: types.Bitboard = if (us == .white)
         0x00ff_0000_0000_0000
     else
@@ -582,30 +760,6 @@ fn appendPromotions(
     inline for ([_]types.PieceType{ .queen, .rook, .bishop, .knight }) |piece_type| {
         list.append(move.Move.promotion(from, to, piece_type));
     }
-}
-
-fn pinnedPieces(
-    value: *const position.Position,
-    comptime us: types.Color,
-    king: types.Square,
-    occupied: types.Bitboard,
-) types.Bitboard {
-    const them = us.opposite();
-    var pinners = (attacks.bishop_rays[king.index()] &
-        (value.physical.pieces(them, .bishop) | value.physical.pieces(them, .queen))) |
-        (attacks.rook_rays[king.index()] &
-            (value.physical.pieces(them, .rook) | value.physical.pieces(them, .queen)));
-    var pinned: types.Bitboard = 0;
-    while (pinners != 0) {
-        const pinner = popSquare(&pinners);
-        const blockers = attacks.between[king.index()][pinner.index()] & occupied;
-        if (@popCount(blockers) == 1 and
-            blockers & value.physical.by_color[us.index()] != 0)
-        {
-            pinned |= blockers;
-        }
-    }
-    return pinned;
 }
 
 fn pseudoLegalPawn(

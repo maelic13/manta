@@ -193,7 +193,7 @@ fn expectRealTransition(
 
     try std.testing.expect(value.current == child);
     try std.testing.expect(child.previous == before.state_pointer);
-    try std.testing.expectEqualDeep(before.state, before.state_pointer.*);
+    try expectSemanticStateEqual(before.state, before.state_pointer.*);
     try std.testing.expectEqual(before.side_to_move.opposite(), value.side_to_move);
     try std.testing.expectEqual(before.game_ply + 1, value.game_ply);
     try std.testing.expectEqual(captured, child.captured_piece);
@@ -209,13 +209,13 @@ fn expectRealTransition(
         child.rule50,
     );
     try std.testing.expectEqual(before.state.plies_from_null +| 1, child.plies_from_null);
-    try std.testing.expectEqual(independentRepetitionState(child), child.repetition);
+    try std.testing.expectEqual(@as(u8, 0), child.cache_flags);
     try std.testing.expectEqual(independentPriorRepetitions(child), chess.draw.priorRepetitions(value));
+    try std.testing.expectEqual(independentPriorRepetitions(child) != 0, chess.draw.hasRepeated(value));
     try std.testing.expectEqual(
         try expectedEnPassant(value, before, chess_move, moving),
         child.ep_square,
     );
-    try expectDelta(before.physical, value.physical, child.delta);
     try expectCoreFacts(value);
     if (fen_eligible) try expectFenRoundTrip(value);
 }
@@ -227,17 +227,16 @@ fn expectNullTransition(
 ) !void {
     try std.testing.expect(value.current == child);
     try std.testing.expect(child.previous == before.state_pointer);
-    try std.testing.expectEqualDeep(before.state, before.state_pointer.*);
+    try expectSemanticStateEqual(before.state, before.state_pointer.*);
     try std.testing.expectEqualDeep(before.physical, value.physical);
     try std.testing.expectEqual(before.side_to_move.opposite(), value.side_to_move);
     try std.testing.expectEqual(before.game_ply, value.game_ply);
     try std.testing.expectEqual(before.state.castling_rights, child.castling_rights);
     try std.testing.expectEqual(before.state.rule50, child.rule50);
     try std.testing.expectEqual(@as(u16, 0), child.plies_from_null);
-    try std.testing.expectEqual(@as(i16, 0), child.repetition);
+    try std.testing.expectEqual(@as(u8, 0), child.cache_flags);
     try std.testing.expectEqual(chess.types.Square.none, child.ep_square);
     try std.testing.expectEqual(chess.types.Piece.none, child.captured_piece);
-    try std.testing.expectEqualDeep(chess.position.MoveDelta{}, child.delta);
     try std.testing.expectEqual(@as(chess.types.Bitboard, 0), child.checkers);
     try expectCoreFacts(value);
 }
@@ -265,35 +264,23 @@ fn expectFenRoundTrip(value: *const chess.position.Position) !void {
     try std.testing.expectEqual(value.current.rule50, parsed_state.rule50);
     try std.testing.expectEqual(value.current.key, parsed_state.key);
     try std.testing.expectEqual(value.current.pawn_key, parsed_state.pawn_key);
-    try std.testing.expectEqual(value.current.minor_key, parsed_state.minor_key);
-    try std.testing.expectEqual(value.current.non_pawn_key, parsed_state.non_pawn_key);
     try std.testing.expectEqual(value.current.checkers, parsed_state.checkers);
     try expectCoreFacts(&parsed);
 }
 
-fn expectDelta(
-    before: chess.position.PhysicalPosition,
-    after: chess.position.PhysicalPosition,
-    delta: chess.position.MoveDelta,
+fn expectSemanticStateEqual(
+    expected: chess.position.PositionState,
+    actual: chess.position.PositionState,
 ) !void {
-    var expected_removals: [15][64]u8 = @splat(@splat(0));
-    var expected_additions: [15][64]u8 = @splat(@splat(0));
-    var actual_removals: [15][64]u8 = @splat(@splat(0));
-    var actual_additions: [15][64]u8 = @splat(@splat(0));
-
-    for (before.board, after.board, 0..) |old, new, square| {
-        if (old == new) continue;
-        if (old != .none) expected_removals[old.index()][square] += 1;
-        if (new != .none) expected_additions[new.index()][square] += 1;
-    }
-    for (delta.slice()) |change| {
-        try std.testing.expect(change.piece != .none and change.piece.isValid());
-        try std.testing.expect(change.from != .none or change.to != .none);
-        if (change.from != .none) actual_removals[change.piece.index()][change.from.index()] += 1;
-        if (change.to != .none) actual_additions[change.piece.index()][change.to.index()] += 1;
-    }
-    try std.testing.expectEqualDeep(expected_removals, actual_removals);
-    try std.testing.expectEqualDeep(expected_additions, actual_additions);
+    try std.testing.expectEqual(expected.key, actual.key);
+    try std.testing.expectEqual(expected.pawn_key, actual.pawn_key);
+    try std.testing.expectEqual(expected.checkers, actual.checkers);
+    try std.testing.expectEqual(expected.previous, actual.previous);
+    try std.testing.expectEqual(expected.rule50, actual.rule50);
+    try std.testing.expectEqual(expected.plies_from_null, actual.plies_from_null);
+    try std.testing.expectEqual(expected.ep_square, actual.ep_square);
+    try std.testing.expectEqual(expected.captured_piece, actual.captured_piece);
+    try std.testing.expectEqual(expected.castling_rights, actual.castling_rights);
 }
 
 fn expectedEnPassant(
@@ -350,25 +337,6 @@ fn expectedRights(
     return @fromBackingInt(@intCast(raw));
 }
 
-/// Recomputes the recorded repetition fact from the raw chain: the nearest
-/// prior occurrence of the key inside the reversible post-null window, negated
-/// when a further occurrence stands behind it.
-fn independentRepetitionState(child: *const chess.position.PositionState) i16 {
-    const limit: usize = @min(child.rule50, child.plies_from_null);
-    var nearest: i16 = 0;
-    var matches: u16 = 0;
-    var cursor = child.previous;
-    var distance: usize = 1;
-    while (cursor != null and distance <= limit) : (distance += 1) {
-        if (distance % 2 == 0 and cursor.?.key == child.key) {
-            matches +|= 1;
-            if (nearest == 0) nearest = @intCast(distance);
-        }
-        cursor = cursor.?.previous;
-    }
-    return if (matches >= 2) -nearest else nearest;
-}
-
 fn independentPriorRepetitions(child: *const chess.position.PositionState) u16 {
     const limit: usize = @min(child.rule50, child.plies_from_null);
     var matches: u16 = 0;
@@ -413,7 +381,7 @@ fn takeSnapshot(value: *const chess.position.Position) Snapshot {
 fn expectRestored(value: *const chess.position.Position, expected: Snapshot) !void {
     try std.testing.expect(value.current == expected.state_pointer);
     try std.testing.expectEqualDeep(expected.physical, value.physical);
-    try std.testing.expectEqualDeep(expected.state, value.current.*);
+    try expectSemanticStateEqual(expected.state, value.current.*);
     try std.testing.expectEqual(expected.side_to_move, value.side_to_move);
     try std.testing.expectEqual(expected.game_ply, value.game_ply);
     try expectCoreFacts(value);
@@ -493,7 +461,7 @@ fn recordMove(
         .normal => {},
     }
     if (after.current.checkers != 0) coverage.checks += 1;
-    if (after.current.repetition != 0) coverage.repetitions += 1;
+    if (chess.draw.hasRepeated(after)) coverage.repetitions += 1;
 }
 
 fn promotionIndex(piece_type: chess.types.PieceType) usize {

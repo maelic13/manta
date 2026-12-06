@@ -20,12 +20,16 @@
   version
       Prints the declared package version after checking that
       `build_support/version.zig` and `build.zig.zon` agree.
+  dist-id
+      Prints the dist artifact identity prefix (`X.Y.Z` for releases, or
+      `dev-<yyyymmdd>[-m]-<8hex>` for `-dev` builds matching `build_support/version.zig`).
 
 Exit status 0 on success; 1 with the reason on stderr otherwise.
 """
 from __future__ import annotations
 
 import argparse
+import datetime
 import re
 import subprocess
 import sys
@@ -36,7 +40,7 @@ TAG = re.compile(r"v(\d+\.\d+\.\d+)")
 VERSION_ZIG = re.compile(r'pub const current = "(\d+\.\d+\.\d+(?:-dev)?)";')
 ZON_VERSION = re.compile(r'\.version = "(\d+\.\d+\.\d+(?:-dev)?)",')
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
-README_BENCH = re.compile(r"Manta \d+\.\d+\.\d+ searches `(\d{1,3}(?:,\d{3})*)` nodes")
+README_BENCH = re.compile(r"Manta \d+\.\d+\.\d+(?:-dev)? searches `(\d{1,3}(?:,\d{3})*)` nodes")
 PLAN_BENCH = re.compile(r"One-thread depth-13 bench is `(\d{1,3}(?:,\d{3})*)` nodes")
 CHANGELOG_URL = "https://github.com/maelic13/manta/blob/{tag}/CHANGELOG.md"
 HIGHLIGHTS = "### Highlights"
@@ -238,6 +242,35 @@ def check(root: Path, tag: str, base: str, notes: Path | None) -> str:
     )
 
 
+def dist_identity(root: Path) -> str:
+    """Compute the dist artifact identity matching `build_support/version.zig`."""
+    version = engine_version(root)
+    if not version.endswith("-dev"):
+        return version
+    head = subprocess.run(
+        ["git", "show", "-s", "--format=%ct %H", "HEAD"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+    )
+    if head.returncode != 0:
+        return version
+    parts = head.stdout.strip().split()
+    if len(parts) < 2 or len(parts[1]) < 8:
+        return version
+    ts = int(parts[0])
+    sha8 = parts[1][:8].lower()
+    date = datetime.datetime.fromtimestamp(ts, tz=datetime.timezone.utc).strftime("%Y%m%d")
+    status = subprocess.run(
+        ["git", "status", "--porcelain"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+    )
+    dirty = status.returncode == 0 and bool(status.stdout.strip())
+    return f"dev-{date}-m-{sha8}" if dirty else f"dev-{date}-{sha8}"
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__,
@@ -253,6 +286,7 @@ def main(argv: list[str]) -> int:
     line.add_argument("--base", default="origin/master")
     sub.add_parser("fingerprint")
     sub.add_parser("version")
+    sub.add_parser("dist-id")
     args = parser.parse_args(argv)
     try:
         if args.command == "check":
@@ -261,6 +295,8 @@ def main(argv: list[str]) -> int:
             print(f"release line {args.tag}: " + ensure_on_line(ROOT, version_of_tag(args.tag), args.base))
         elif args.command == "fingerprint":
             print(declared_fingerprint(ROOT))
+        elif args.command == "dist-id":
+            print(dist_identity(ROOT))
         else:
             print(engine_version(ROOT))
     except CheckError as error:

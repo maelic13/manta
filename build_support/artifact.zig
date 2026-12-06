@@ -236,13 +236,15 @@ pub const NameError = error{
 
 pub fn artifactName(
     allocator: std.mem.Allocator,
-    version: []const u8,
+    identity: []const u8,
     os: std.Target.Os.Tag,
     arch: std.Target.Cpu.Arch,
     configuration: Configuration,
     optimize: std.lang.Optimize,
+    tune: bool,
+    profile_symbols: bool,
 ) (NameError || std.mem.Allocator.Error)![]u8 {
-    if (!validVersion(version)) return error.InvalidVersion;
+    if (!validVersion(identity)) return error.InvalidVersion;
 
     const os_tag = switch (os) {
         .windows => "windows",
@@ -250,44 +252,49 @@ pub fn artifactName(
         .macos => "macos",
         else => return error.UnsupportedOperatingSystem,
     };
-    const arch_tier = switch (arch) {
+    const arch_tag = switch (arch) {
+        .x86_64 => "x64",
+        .aarch64 => "arm64",
+        else => return error.UnsupportedArchitecture,
+    };
+    const tier_suffix = switch (arch) {
         .x86_64 => switch (configuration.tier) {
-            .base => "x86-64-base",
-            .sse42 => "x86-64-sse42",
-            .avx2 => "x86-64-avx2",
-            .pext => "x86-64-pext",
-            .avx512 => "x86-64-avx512",
-            .universal => "x86-64-universal",
-            .native => "x86-64-native",
+            .base => "-base",
+            .sse42 => "-sse42",
+            .avx2 => "-avx2",
+            .pext => "-pext",
+            .avx512 => "-avx512",
+            .native => "-native",
+            .universal => "",
             .auto, .arm64 => return error.UnsupportedArchitecture,
         },
         .aarch64 => switch (configuration.tier) {
-            .arm64 => "arm64",
-            .native => "arm64-native",
+            .arm64 => "",
+            .native => "-native",
             else => return error.UnsupportedArchitecture,
         },
         else => return error.UnsupportedArchitecture,
     };
-    const optimize_suffix = switch (optimize) {
-        .fast => "",
-        .debug => "-debug",
-        .safe => "-release-safe",
-        .small => "-release-small",
-    };
-    const pgo_suffix = if (configuration.pgo) "-pgo" else "";
-    const extension = if (os == .windows) ".exe" else "";
 
-    return allocator.print(
-        "manta-v{s}-{s}-{s}{s}{s}{s}",
-        .{
-            version,
-            os_tag,
-            arch_tier,
-            optimize_suffix,
-            pgo_suffix,
-            extension,
-        },
-    );
+    var out: std.ArrayList(u8) = .empty;
+    errdefer out.deinit(allocator);
+    try out.appendSlice(allocator, "manta-");
+    try out.appendSlice(allocator, identity);
+    try out.append(allocator, '-');
+    try out.appendSlice(allocator, os_tag);
+    try out.append(allocator, '-');
+    try out.appendSlice(allocator, arch_tag);
+    try out.appendSlice(allocator, tier_suffix);
+    if (tune) try out.appendSlice(allocator, "-tune");
+    if (profile_symbols) try out.appendSlice(allocator, "-profile");
+    switch (optimize) {
+        .fast => if (!configuration.pgo) try out.appendSlice(allocator, "-nopgo"),
+        .debug => try out.appendSlice(allocator, "-debug"),
+        .safe => try out.appendSlice(allocator, "-release-safe"),
+        .small => try out.appendSlice(allocator, "-release-small"),
+    }
+    if (os == .windows) try out.appendSlice(allocator, ".exe");
+    return out.toOwnedSlice(allocator);
 }
 
 /// Format the startup-banner details (`<tier>, <kinds>`).
@@ -297,6 +304,7 @@ pub fn buildInfo(
     configuration: Configuration,
     optimize: std.lang.Optimize,
     tune: bool,
+    profile_symbols: bool,
 ) std.mem.Allocator.Error![]u8 {
     var out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(allocator);
@@ -311,6 +319,7 @@ pub fn buildInfo(
     });
     if (configuration.pgo) try out.appendSlice(allocator, ", pgo");
     if (tune) try out.appendSlice(allocator, ", tune");
+    if (profile_symbols) try out.appendSlice(allocator, ", profile");
 
     return out.toOwnedSlice(allocator);
 }
@@ -471,28 +480,48 @@ test "build policy rejects 32-bit architectures, unknown tiers, and cross-arch t
     try std.testing.expectEqualStrings("baseline", zigCpuName(.arm64));
 }
 
-test "artifact names encode tier, platform, and non-default optimization" {
-    const sse42 = try artifactName(
+test "artifact names match Basilisk convention for release, dev, tier, and kinds" {
+    const sse42_nopgo = try artifactName(
         std.testing.allocator,
         "1.3.0",
         .windows,
         .x86_64,
         .{ .tier = .sse42, .use_pext = false, .pgo = false },
         .fast,
+        false,
+        false,
     );
-    defer std.testing.allocator.free(sse42);
-    try std.testing.expectEqualStrings("manta-v1.3.0-windows-x86-64-sse42.exe", sse42);
+    defer std.testing.allocator.free(sse42_nopgo);
+    try std.testing.expectEqualStrings("manta-1.3.0-windows-x64-sse42-nopgo.exe", sse42_nopgo);
 
-    const pext_pgo = try artifactName(
+    const dev_pext_pgo = try artifactName(
         std.testing.allocator,
-        "1.3.0-dev",
+        "dev-20261206-8544f13f",
         .windows,
         .x86_64,
         .{ .tier = .pext, .use_pext = true, .pgo = true },
         .fast,
+        false,
+        false,
     );
-    defer std.testing.allocator.free(pext_pgo);
-    try std.testing.expectEqualStrings("manta-v1.3.0-dev-windows-x86-64-pext-pgo.exe", pext_pgo);
+    defer std.testing.allocator.free(dev_pext_pgo);
+    try std.testing.expectEqualStrings("manta-dev-20261206-8544f13f-windows-x64-pext.exe", dev_pext_pgo);
+
+    const dev_dirty_profile = try artifactName(
+        std.testing.allocator,
+        "dev-20261206-m-8544f13f",
+        .windows,
+        .x86_64,
+        .{ .tier = .native, .use_pext = true, .pgo = false },
+        .fast,
+        true,
+        true,
+    );
+    defer std.testing.allocator.free(dev_dirty_profile);
+    try std.testing.expectEqualStrings(
+        "manta-dev-20261206-m-8544f13f-windows-x64-native-tune-profile-nopgo.exe",
+        dev_dirty_profile,
+    );
 
     const univ_pgo = try artifactName(
         std.testing.allocator,
@@ -501,20 +530,37 @@ test "artifact names encode tier, platform, and non-default optimization" {
         .x86_64,
         .{ .tier = .universal, .use_pext = false, .pgo = true },
         .fast,
+        false,
+        false,
     );
     defer std.testing.allocator.free(univ_pgo);
-    try std.testing.expectEqualStrings("manta-v1.3.0-linux-x86-64-universal-pgo", univ_pgo);
+    try std.testing.expectEqualStrings("manta-1.3.0-linux-x64", univ_pgo);
+
+    const univ_nopgo = try artifactName(
+        std.testing.allocator,
+        "dev-20261206-8544f13f",
+        .linux,
+        .x86_64,
+        .{ .tier = .universal, .use_pext = false, .pgo = false },
+        .fast,
+        false,
+        false,
+    );
+    defer std.testing.allocator.free(univ_nopgo);
+    try std.testing.expectEqualStrings("manta-dev-20261206-8544f13f-linux-x64-nopgo", univ_nopgo);
 
     const arm_safe = try artifactName(
         std.testing.allocator,
-        "1.3.0-dev",
+        "dev-20261206-8544f13f",
         .linux,
         .aarch64,
         .{ .tier = .arm64, .use_pext = false, .pgo = false },
         .safe,
+        false,
+        false,
     );
     defer std.testing.allocator.free(arm_safe);
-    try std.testing.expectEqualStrings("manta-v1.3.0-dev-linux-arm64-release-safe", arm_safe);
+    try std.testing.expectEqualStrings("manta-dev-20261206-8544f13f-linux-arm64-release-safe", arm_safe);
 }
 
 test "artifact versions reject path syntax" {
@@ -527,6 +573,8 @@ test "artifact versions reject path syntax" {
             .x86_64,
             .{ .tier = .sse42, .use_pext = false, .pgo = false },
             .fast,
+            false,
+            false,
         ),
     );
 }
@@ -537,6 +585,7 @@ test "build info lists tier and build kinds for the startup banner" {
         .{ .tier = .pext, .use_pext = true, .pgo = false },
         .fast,
         false,
+        false,
     );
     defer std.testing.allocator.free(pext);
     try std.testing.expectEqualStrings("pext, release", pext);
@@ -546,6 +595,7 @@ test "build info lists tier and build kinds for the startup banner" {
         .{ .tier = .arm64, .use_pext = false, .pgo = false },
         .debug,
         true,
+        false,
     );
     defer std.testing.allocator.free(debug_tune);
     try std.testing.expectEqualStrings("arm64, debug, tune", debug_tune);
@@ -555,7 +605,8 @@ test "build info lists tier and build kinds for the startup banner" {
         .{ .tier = .avx2, .use_pext = false, .pgo = true },
         .safe,
         false,
+        true,
     );
     defer std.testing.allocator.free(safe_pgo);
-    try std.testing.expectEqualStrings("avx2, release-safe, pgo", safe_pgo);
+    try std.testing.expectEqualStrings("avx2, release-safe, pgo, profile", safe_pgo);
 }

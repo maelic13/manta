@@ -1,6 +1,7 @@
 //! Deterministic staged move ordering and caller-owned quiet heuristics.
 const std = @import("std");
 const chess = @import("../chess/root.zig");
+const board_trace = @import("board_trace.zig");
 const params = @import("params.zig");
 
 pub const State = struct {
@@ -746,10 +747,11 @@ pub const LiveHistoryPicker = struct {
                 // any count can trigger, so it is never dropped here.
                 .primary_killer, .secondary_killer, .quiet_history => {
                     const candidate = self.inner.moves.moves[selected_index];
-                    const keep = if (self.skip_board) |board|
-                        chess.movegen.givesDirectCheck(board, candidate)
-                    else
-                        false;
+                    const keep = if (self.skip_board) |board| blk: {
+                        const direct = chess.movegen.givesDirectCheck(board, candidate);
+                        board_trace.recordGivesDirectCheck(candidate, direct);
+                        break :blk direct;
+                    } else false;
                     if (!keep) {
                         _ = self.inner.takeAt(selected_index);
                         self.skipped_quiets += 1;
@@ -795,6 +797,7 @@ pub const LiveHistoryPicker = struct {
 
         const appended_start = self.inner.moves.count;
         chess.movegen.generateAppend(.non_tactical_quiets, value, self.inner.moves);
+        board_trace.recordGen(.non_tactical_quiets, self.inner.moves.count - appended_start);
         if (tt_move) |candidate| {
             if (!chess.movegen.isTactical(value, candidate))
                 removeAppendedDuplicate(self.inner.moves, appended_start, candidate);
@@ -932,8 +935,10 @@ fn rank(
     }
     const tactical = chess.movegen.isTactical(value, chess_move);
     if (tactical) {
+        const passed = binding.seeAtLeast(value, chess_move, 0);
+        board_trace.recordSee(chess_move, 0, passed);
         return .{
-            .source = if (binding.seeAtLeast(value, chess_move, 0)) .good_tactical else .bad_tactical,
+            .source = if (passed) .good_tactical else .bad_tactical,
             .history = if (use_capture_history and chess.movegen.isCapture(value, chess_move))
                 if (state) |active| active.captureScore(value, chess_move) else 0
             else
