@@ -79,7 +79,7 @@ jobs:
             arch: x64
             tier: universal
             universal: true
-            dist_suffix: linux-x86-64-universal-pgo
+            dist_suffix: linux-x64
             static_flag: "-Dstatic=true"
             pgo_flag: "-Dpgo=true"
           - runner: ubuntu-24.04-arm
@@ -87,7 +87,7 @@ jobs:
             arch: arm64
             tier: arm64
             universal: false
-            dist_suffix: linux-arm64
+            dist_suffix: linux-arm64-nopgo
             static_flag: "-Dstatic=true"
             pgo_flag: ""
           - runner: windows-2025
@@ -95,7 +95,7 @@ jobs:
             arch: x64
             tier: universal
             universal: true
-            dist_suffix: windows-x86-64-universal-pgo.exe
+            dist_suffix: windows-x64.exe
             static_flag: ""
             pgo_flag: "-Dpgo=true"
           - runner: windows-11-arm
@@ -103,7 +103,7 @@ jobs:
             arch: arm64
             tier: arm64
             universal: false
-            dist_suffix: windows-arm64.exe
+            dist_suffix: windows-arm64-nopgo.exe
             static_flag: ""
             pgo_flag: ""
           - runner: macos-26
@@ -111,7 +111,7 @@ jobs:
             arch: arm64
             tier: arm64
             universal: false
-            dist_suffix: macos-arm64
+            dist_suffix: macos-arm64-nopgo
             static_flag: ""
             pgo_flag: ""
 
@@ -177,7 +177,7 @@ jobs:
           set -euo pipefail
           version="${{ needs.prepare.outputs.version }}"
           zig build dist -Dtier=${{ matrix.tier }} -Dversion="$version" ${{ matrix.static_flag }} ${{ matrix.pgo_flag }}
-          built="zig-out/dist/manta-v${version}-${{ matrix.dist_suffix }}"
+          built="zig-out/dist/manta-${version}-${{ matrix.dist_suffix }}"
           test -f "$built"
 
       - name: Package release archive and unpack for verification
@@ -186,7 +186,7 @@ jobs:
         run: |
           set -euo pipefail
           version="${{ needs.prepare.outputs.version }}"
-          built="zig-out/dist/manta-v${version}-${{ matrix.dist_suffix }}"
+          built="zig-out/dist/manta-${version}-${{ matrix.dist_suffix }}"
           interpreter=python3
           command -v python3 >/dev/null || interpreter=python
           archive_path="$("$interpreter" tools/ci/package_release.py package \

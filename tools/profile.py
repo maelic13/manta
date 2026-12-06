@@ -7,9 +7,10 @@ at 1 ms cadence, writes `samples.json` (`manta-profile-samples-v1`), and
 attributes every address through full inline chains using `llvm-symbolizer`
 (`tools/diag/profile_regions.py`).
 
-Build with debug symbols kept (standard `zig build` emits `.pdb` alongside
-`zig-out/bin/manta.exe` on Windows, or DWARF on Linux):
+Build with `-Dprofile-symbols=true` so line/inline debug symbols are kept
+(`zig-out/bin/manta.pdb` on Windows, or DWARF on Linux; never copied to `dist/`):
 
+    zig build -Dtier=native -Dprofile-symbols=true
     python tools/profile.py --engine zig-out/bin/manta.exe --out local/tools/results/profile-head
     python tools/profile.py --engine zig-out/bin/manta.exe --depth 13 --repeats 2 --out local/tools/results/p1
 """

@@ -26,6 +26,11 @@ pub fn build(b: *std.Build) void {
         "tune",
         "Expose tune-only search and time parameters through UCI for SPSA",
     ) orelse false;
+    const profile_symbols = b.option(
+        bool,
+        "profile-symbols",
+        "Keep line/inline debug symbols in ReleaseFast builds for profiling (default: false)",
+    ) orelse false;
     const static_crt = b.option(
         bool,
         "static",
@@ -70,24 +75,29 @@ pub fn build(b: *std.Build) void {
         if (pgo_profile.len != 0 or pgo_profile_out.len != 0) {
             buildFatal("-Dpgo-profile and -Dpgo-profile-out are single-tier options; omit them with -Dtier=universal", .{});
         }
+        if (profile_symbols) {
+            buildFatal("-Dprofile-symbols=true is for single-tier builds; omit it with -Dtier=universal", .{});
+        }
     }
     const version = b.option([]const u8, "version", "Set the Manta version") orelse project_version.current;
     _ = std.SemanticVersion.parse(version) catch
         buildFatal("Manta versions must use MAJOR.MINOR.PATCH semantic version syntax; found '{s}'", .{version});
+    const git_revision = if (project_version.isDev(version)) detectGitRevision(b) else null;
+    const uci_version = project_version.uciIdentity(b.allocator, version, git_revision) catch |err|
+        buildFatal("cannot format UCI identity: {s}", .{@errorName(err)});
     const artifact_name = artifact.artifactName(
         b.allocator,
-        version,
+        uci_version,
         target.result.os.tag,
         target.result.cpu.arch,
         configuration,
         optimize,
+        tune,
+        profile_symbols,
     ) catch |err| buildFatal("cannot name build artifact: {s}", .{@errorName(err)});
-    const git_revision = if (project_version.isDev(version)) detectGitRevision(b) else null;
-    const uci_version = project_version.uciIdentity(b.allocator, version, git_revision) catch |err|
-        buildFatal("cannot format UCI identity: {s}", .{@errorName(err)});
-    const build_info = artifact.buildInfo(b.allocator, configuration, optimize, tune) catch |err|
+    const build_info = artifact.buildInfo(b.allocator, configuration, optimize, tune, profile_symbols) catch |err|
         buildFatal("cannot format build info: {s}", .{@errorName(err)});
-    const transcript_build_info = artifact.buildInfo(b.allocator, configuration, optimize, false) catch |err|
+    const transcript_build_info = artifact.buildInfo(b.allocator, configuration, optimize, false, false) catch |err|
         buildFatal("cannot format transcript build info: {s}", .{@errorName(err)});
 
     const build_options = b.addOptions();
@@ -165,6 +175,7 @@ pub fn build(b: *std.Build) void {
             configuration,
             static_crt,
             omit_frame_pointer orelse false,
+            profile_symbols,
             build_options,
             search_build_options,
             tier_options,
@@ -180,11 +191,11 @@ pub fn build(b: *std.Build) void {
     const install_bin = b.addInstallBinFile(final_bin, bin_name);
     b.getInstallStep().dependOn(&install_bin.step);
     if (target.result.os.tag == .windows and optimize == .fast and
-        configuration.tier != .universal and !configuration.pgo)
+        configuration.tier != .universal and profile_symbols)
     {
-        // Plain ReleaseFast linking emits a sibling `manta.pdb` next to the
-        // cached executable; install it alongside `manta.exe` so user-mode
-        // symbolization (`tools/profile.py`) works out of the box on Windows.
+        // When `-Dprofile-symbols=true` is requested, install the sibling
+        // `manta.pdb` into `zig-out/bin/` (never `zig-out/dist/`) for
+        // user-mode symbolization via `tools/profile.py`.
         const install_pdb = b.addInstallBinFile(final_bin.dirname().path(b, "manta.pdb"), "manta.pdb");
         install_pdb.step.dependOn(&install_bin.step);
         b.getInstallStep().dependOn(&install_pdb.step);
@@ -910,7 +921,7 @@ fn buildUniversalReleaseFast(
             .use_pext = sub_tier == .pext,
             .pgo = configuration.pgo,
         };
-        const sub_build_info = artifact.buildInfo(b.allocator, sub_cfg, optimize, tune) catch |err|
+        const sub_build_info = artifact.buildInfo(b.allocator, sub_cfg, optimize, tune, false) catch |err|
             buildFatal("cannot format tier build info: {s}", .{@errorName(err)});
         const sub_build_options = b.addOptions();
         sub_build_options.addOption([]const u8, "version", uci_version);
@@ -974,6 +985,7 @@ fn buildAlignedReleaseFast(
     configuration: artifact.Configuration,
     static_crt: bool,
     omit_frame_pointer: bool,
+    profile_symbols: bool,
     build_options: *std.Build.Step.Options,
     search_build_options: *std.Build.Step.Options,
     tier_options: *std.Build.Step.Options,
@@ -991,7 +1003,9 @@ fn buildAlignedReleaseFast(
     // than post-opt `-femit-llvm-bc`: re-running `-O3` over already-optimized
     // bitcode can miscompile stdlib formatting, while unoptimized single-ZCU
     // bitcode lets LLVM run one clean whole-program `-O3` (+ PGO) pass with
-    // 64-byte function alignment.
+    // 64-byte function alignment. Strip debug symbols by default so user/dist
+    // binaries stay clean and emit no `.pdb`; keep them only when
+    // `-Dprofile-symbols=true` is requested.
     const emit_bc = b.addSystemCommand(&.{
         b.graph.zig_exe,
         "build-obj",
@@ -1001,6 +1015,7 @@ fn buildAlignedReleaseFast(
         "-lc",
         mcpu_arg,
     });
+    if (!profile_symbols) emit_bc.addArg("-fstrip");
     if (zig_target) |triple| emit_bc.addArgs(&.{ "-target", triple });
     if (omit_frame_pointer) emit_bc.addArg("-fomit-frame-pointer");
     emit_bc.addArgs(&.{
