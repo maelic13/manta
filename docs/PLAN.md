@@ -36,7 +36,7 @@ two ordered stages:
 | Metric | Measured Baseline | Notes |
 |---|---|---|
 | Release / Version | `1.2.2` (`v1.2.2`) | Clean `master`, Zig `0.17.1` pinned |
-| Fingerprint | `bench 13` = `40,577,257` / EBF `2.832` | One-thread depth-13 bench is `40,577,257` nodes |
+| Fingerprint | `bench 13` = `16,195,477` / EBF `2.807` | One-thread depth-13 bench is `16,195,477` nodes (re-baselined by `MAN-B01` from `v1.2.2` `40,577,257`) |
 | Strength (`1.1.0`–`1.2.1`) | ~`2670` Colosseum (`1.1.0`) + `+57` Elo (`1.2.0`+`1.2.1`) | ~`360` below Rarog `2.4.0` / Basilisk `1.10.0` at `1.1.0` |
 | Speed (`5950X`, `bench 11`) | `2.222 M` NPS native (`2.161 M` portable `x86-64-v2`) | No LTO, no PGO, no `avx2`/`pext`/universal tiers |
 | Board & SEE (`0.16.0`) | `0.638` geomean vs Basilisk (`0.531` Threshold SEE) | Re-measured under Zig `0.17.1` in `A.5` |
@@ -149,7 +149,6 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 
 | Leaf | Workflow state | Class | Current decision |
 |---|---|---|---|
-| A.5.4 | LOCAL_QUALIFIED | V | Correctness checks passed (`1,000`-pos depth-3 differential perft vs Stockfish `24,908,218` leaves, fuzz, 192/192 `see_v1.tsv` fixtures). Registered Case-3 `[-5, 5]` SPRT (`MAN-B01`) vs `9af05ca`; awaiting maintainer SPRT + 4-build PGO pooled-NPS gate before `bench 13` (`16,195,477`) re-baseline. |
 | A.6.1 | RESEARCH | I2 | Fix `Syzygy50MoveRule` root bug, clamp negative UCI clocks, add `MultiPV` and `UCI_ShowWDL` plumbing, and add 0-alloc per-node test (1T & 4T). |
 | A.6.2 | RESEARCH | V | Measure 5950X Phase A baselines (pooled NPS, 1T/4T pool vs SF16 HCE / Rarog / Basilisk / 4 classical targets, search & eval deficit meters before Phase B HCE structure and Phase C search rebuilds). |
 | A.6.3 | RESEARCH | M | Cut optional `1.3.0` consolidation release (or carry `1.3.0-dev` into Phase B) and run Phase A closing sweep. |
@@ -159,9 +158,9 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 | Item | Value |
 |---|---|
 | Released baseline | `1.2.2` (`v1.2.2`, `bench 13` = `40,577,257`, legacy `bench 6` = `355,879`) |
-| Development head | `0e5a0de` (`a5-board-movegen-see`; Zig `0.17.1`; accepted `bench 13` = `40,577,257` / EBF `2.832`, `A.5.3` pending `A.5.4` SPRT re-baseline) |
+| Development head | `c02b806` (`a5-board-movegen-see`; Zig `0.17.1`; `bench 13` = `16,195,477` / EBF `2.807`) |
 | Active phase | `Phase A` |
-| Active experiment | `MAN-B01` (`A.5.4` Case-3 `[-5, 5]` repair SPRT, `open`) |
+| Active experiment | `None` |
 | Long job | `None` |
 | Next release | `1.3.0` (optional Phase A consolidation) or `1.4.0` (optional Phase C search); `1.5.0` (Phase D own-fitted HCE); `1.6.0` (Phase F Classical #1); `2.0.0` (Phase G NNUE) |
 
@@ -282,7 +281,7 @@ infrastructure, measurement harnesses, fast board/movegen/SEE foundation, and
       workflows; added pure-stdlib `tools/diag/conversion_audit.py`,
       `tools/diag/suite_runner.py` (native `colosseum-cli suite` + `canary_v1.epd`),
       and `tools/diag/bench_meters.py`.
-- **A.5 Board, move generation, and SEE rework — `R3`.**
+- **A.5 Board, move generation, and SEE rework — `R3`, CLOSED 2026-12-06.**
   Eliminate the `0.638` board/SEE deficit so board speed never bottlenecks
   search or HCE.
     - **A.5.1 Board/movegen/SEE audit and real-search replay benchmark vs Stockfish, Basilisk, Rarog, and Pawnocchio — `R3`, CLOSED 2026-12-05.**
@@ -322,9 +321,16 @@ infrastructure, measurement harnesses, fast board/movegen/SEE foundation, and
       all 19 Debug test roots + 27 UCI cases, and 200-pos depth-3 differential
       perft vs Stockfish (`4,766,391` leaves); `bench 13 = 16,195,477` (EBF `2.807`)
       awaits `A.5.4` Case-3 SPRT re-baseline.
-    - **A.5.4 Full correctness/fuzz/perft/41-SEE-fixture verification and pooled-NPS gate — `V`.**
-      Prove zero regressions across fuzz, differential perft, 41 external SEE
-      fixtures, exact `bench 13` parity, and pooled-NPS speed gate.
+    - **A.5.4 Full correctness/fuzz/perft/41-SEE-fixture verification and pooled-NPS gate — `V`, CLOSED 2026-12-06.**
+      Passed `1,000`-position depth-3 differential perft vs Stockfish (`24,908,218`
+      leaves), `zig build fuzz`, `192/192` `tests/data/see_v1.tsv` fixtures,
+      Case-3 `[-5, 5]` SPRT ([MAN-B01](experiments/MAN-B01.md): `H1` after
+      `3,612` games, `+6.83 ± 7.76` Elo / `+9.97 ± 11.33` nElo, `LLR +2.98`, `0`
+      faults, PGN recount exact), and 4-build PGO `pext` pooled-NPS gate on the
+      frozen 200-position game cohort (`1,706,942 -> 1,757,058 NPS`, **`+2.94%`**,
+      `95% CI +2.64%..+3.23%`, `accepted by step 1`). Re-baselined `bench 13` to
+      `16,195,477` (EBF `2.807`) across `tests/bench_qualification.zig`,
+      `docs/rules/engine.md`, `docs/DESIGN.md`, `docs/PLAN.md`, and `README.md`.
 - **A.6 UCI protocol robustness, lifecycle hardening, and Phase A baselines — `I2`.**
   Fix open protocol/tablebase bugs, add essential search/analysis options, and
   record clean 5950X baselines.
@@ -647,7 +653,7 @@ gains land.
 
 | Meter | Protocol | Owner |
 |---|---|---|
-| Deterministic fingerprint | `bench 13` (`40,577,257` nodes / EBF `2.832`, 40 FENs); verified across all OS/arch targets and universal tiers | `A.4.4`, CI, `release.yml` |
+| Deterministic fingerprint | `bench 13` (`16,195,477` nodes / EBF `2.807`, 40 FENs); verified across all OS/arch targets and universal tiers | `A.4.4`, `A.5.4`, CI, `release.yml` |
 | Pooled NPS & cohort speed | `tools/nps_read.py` (2-step interleaved `bench 13` + 200-pos game cohort, idle host; `colosseum-cli nps` once `0.6.0`+ ships) | `A.4.3`, `A.5.4`, `B.2.3`, `C.5.1`, `F.2`, `I.4` |
 | Cluster acceptance | Colosseum registered final-PGO SPRT (`[0,3]` default, `[0,10]` wide, `[-1.75,0.25]` removal, `[-5,5]` shared repair), zero adjudication | Every behavioral cluster |
 | Search & Eval deficits | Matched equal-time / equal-node oracle runs against classical & modern Stockfish, plus direct H2H vs Rarog & Basilisk | `A.6.2`, `B.0`, `C.0`, `C.6`, `D.0`, `D.6`, `F.1` |

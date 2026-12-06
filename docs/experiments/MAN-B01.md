@@ -31,16 +31,20 @@
   - TC / resources: `3+0.03`, `20 ms` margin, `Hash=64`, `Threads=1`, concurrency `14`, physical core placement (`placement = "auto"`, `headroom-cores = 1`), `engine-processes = "per-slot"`, zero adjudication (`ADR-0071` / `natural-v1`), `<= 0.5%` fault ceiling.
   - Expected / worst-case wall time: ~15–30 min (expected `~400–1,000` pairs at `+4` to `+10` nElo), worst-case ~4.5 h (`10,000` pairs); storage `< 50 MiB`; checkpoint/resume directory `local/tools/results/man-b01-sprt`.
 - Result:
-  - Diagnostics: Pending maintainer run (`bench 13 = 16,195,477` / EBF `2.807` vs `40,577,257` / EBF `2.832`; pooled PGO NPS pending).
-  - Games/verdict: Pending maintainer run.
-- Disposition: open
+  - Diagnostics:
+    - `bench 13`: `16,195,477` nodes (EBF `2.807`) vs `master` `40,577,257` (EBF `2.832`); `bench 6`: `355,893` vs `355,879`.
+    - `a54-nps-games` (4-build PGO `pext` pool per arm, frozen 200-position game cohort `tools/nps_positions_v1.jsonl`, `go nodes 186000`, `Hash=64`, idle `0.8%`/`1.3%` before / `0.6%` after, `0` disturbed cycles, `199/200` identical trees): base `1,706,942 NPS` (`1,708,510`, `1,705,840`, `1,710,666`, `1,702,750`) vs cand `1,757,058 NPS` (`1,757,613`, `1,755,296`, `1,760,156`, `1,755,165`) -> **`+2.94%` (`95% CI +2.64% .. +3.23%`, `df = 6`, `accepted by step 1`)**.
+    - In-game SPRT telemetry: `a54-cand` mean depth `11.913` vs `master-9af05ca` `11.864` (`+0.049` plies); implied NPS mean `1,829,853` vs `1,791,938` (`+2.12%`), median `1,762,918` vs `1,729,901` (`+1.91%`), `p99` overhead `1.0 ms`.
+    - Correctness gates: `1,000`-pos depth-3 differential perft vs Stockfish (`24,908,218` leaves), `192/192` `tests/data/see_v1.tsv` fixtures (`king = 20,000` and `king = 0`), `zig build fuzz`, all 19 test roots + 27 UCI transcript cases.
+  - Games/verdict: **`H1` accepted** after `3,612` scored games (`1,806` pairs; 26 post-terminal games excluded; wall `2,343 s`, `5,552` games/h): `W-D-L = 1213-1257-1142`, pentanomial `[117, 344, 814, 413, 118]` (independent PGN recount via `tools/diag/colosseum_recount.py`: `agrees: True`), first-crossing **`+6.83 ± 7.76` Elo** / **`+9.97 ± 11.33` nElo**, **`LLR = +2.98`** in `[-2.94, +2.94]`, `3,638` normal terminations, **`0` time losses (`0-0`), `0` engine/infra faults**.
+- Disposition: accepted
 - **PREDICTION CALIBRATION (append after exposure):**
-  - Original prediction (do not rewrite): Pending.
-  - Observed result; sign and magnitude reasonable?: Pending.
-  - Proposed causal mechanism supported?: Pending.
-  - Missed interaction or instrument failure?: Pending.
-  - Confidence over/under-calibrated?: Pending.
-- Postmortem: Pending.
-- Conditional lesson: Pending.
-- Retry trigger or `closed`: Pending.
-- Artifacts / commits: `analysis/a5_1_board_movegen_see_audit.md`; engine commits `097fa3d`, `d020a73`, `0e5a0de`.
+  - Original prediction (do not rewrite): Expected `bench 13 = 16,195,477` (EBF `2.807`), `bench 6 = 355,893`, 200-pos pooled PGO NPS `+4%` to `+10%`, `+3` to `+12` nElo at `3+0.03` 1T (~90% probability of passing `[-5, 5]` H1).
+  - Observed result; sign and magnitude reasonable?: Yes on playing strength (`+9.97 ± 11.33` nElo / `+6.83 ± 7.76` Elo, clean H1 right inside the predicted `+3` to `+12` nElo range) and exact on `bench 13`/`bench 6`. Pooled PGO 200-position game-cohort NPS gain (`+2.94%`, CI `+2.64%..+3.23%`) was slightly below the `+4%` lower bound of the pre-registered estimate because real `Hash=64` game positions spend a larger share in `eval`, `search`, `ordering`, and `tt` (`~585 ns/node` total vs `~408 ns/node` on L3-resident `bench 13`).
+  - Proposed causal mechanism supported?: Yes — `A.5.2` + `A.5.3` cut board replay cost `-26.7%` (`-20.93 ns/node`, SEE `3.12×` faster), translating cleanly into `+2.94%` real-game PGO NPS (`~+17 ns/node` saved on `585 ns/node`), `+0.049` plies mean depth, and clean H1 with zero regressions from the `.king = 0` LVA SEE repair.
+  - Missed interaction or instrument failure?: No instrument failure (`0` faults, PGN recount exact, `0` disturbed NPS cycles). The pre-registered NPS range (`+4%` to `+10%`) extrapolated from L3-resident `bench 13` `408 ns/node` rather than real-game `Hash=64` `585 ns/node`.
+  - Confidence over/under-calibrated?: Well-calibrated on SPRT verdict and Elo range; slightly optimistic on full-engine game-cohort NPS percentage (`+2.94%` vs `+4%` lower bound).
+- Postmortem: Clean pass on both strength and speed. Manta's board now beats Basilisk on 9 of 10 `cross-engine-board-v3` primitives and beats Stockfish 19 and Stockfish HCE on `make_unmake`, `legal_gen`, `board_perft`, and `gives_check`. Remaining board-adjacent search waste (`6.01M` fake `makeMove` pairs instead of `givesCheck`, double qsearch SEE, `6.02%` `memcpy`/`__chkstk_ms`, unwired `cuckoo.upcomingRepetition`) is queued for `C.1`.
+- Conditional lesson: Derive full-engine NPS predictions from real-game `Hash=64` `ns/node` (`~585 ns/node` on 5950X) rather than L3-resident `bench 13` `ns/node`, and always guard function-calling `std.debug.assert(...)` inside `if (std.debug.runtime_safety)` in Zig `ReleaseFast` hot paths.
+- Retry trigger or `closed`: closed
+- Artifacts / commits: `analysis/a5_1_board_movegen_see_audit.md`; engine commits `097fa3d`, `d020a73`, `0e5a0de`; registration commit `c02b806`; local evidence `local/tools/results/man-b01-sprt/` (`manta-a54-cand.exe` `90E8E3379558...` vs `manta-a54-base.exe` `3ABB0876F676...`), `local/tools/results/a54-nps-games/`.

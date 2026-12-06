@@ -145,7 +145,7 @@ taken and the speed in nodes per second.
 Speed depends on your computer, but the node count does not, so it shows
 whether your copy of Manta behaves correctly. A plain `bench` (depth 13 across
 40 positions) takes about twenty seconds on a fast desktop and gives both a
-steady speed reading and the exact fingerprint: Manta 1.2.2 searches `40,577,257` nodes on every supported system.
+steady speed reading and the exact fingerprint: Manta 1.3.0-dev searches `16,195,477` nodes on every supported system.
 
 ## License
 
