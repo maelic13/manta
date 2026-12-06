@@ -40,7 +40,7 @@ TAG = re.compile(r"v(\d+\.\d+\.\d+)")
 VERSION_ZIG = re.compile(r'pub const current = "(\d+\.\d+\.\d+(?:-dev)?)";')
 ZON_VERSION = re.compile(r'\.version = "(\d+\.\d+\.\d+(?:-dev)?)",')
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
-README_BENCH = re.compile(r"Manta \d+\.\d+\.\d+ searches `(\d{1,3}(?:,\d{3})*)` nodes")
+README_BENCH = re.compile(r"Manta \d+\.\d+\.\d+(?:-dev)? searches `(\d{1,3}(?:,\d{3})*)` nodes")
 PLAN_BENCH = re.compile(r"One-thread depth-13 bench is `(\d{1,3}(?:,\d{3})*)` nodes")
 CHANGELOG_URL = "https://github.com/maelic13/manta/blob/{tag}/CHANGELOG.md"
 HIGHLIGHTS = "### Highlights"

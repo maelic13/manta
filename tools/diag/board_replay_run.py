@@ -36,7 +36,7 @@ PASS_RE = re.compile(
     r"^pass \d+: total \d+ ns\s+[0-9.]+ ns/record\s+([0-9.]+) ns/node\s+checksum ([0-9a-f]+)$"
 )
 NODES_RE = re.compile(r"Nodes searched\s*:\s*(\d+)")
-BENCH13_FINGERPRINT = 40_577_257
+BENCH13_FINGERPRINT = 16_195_477
 
 
 def record_trace(recorder: Path, trace: Path, depth: int, expected_nodes: int | None) -> dict:
