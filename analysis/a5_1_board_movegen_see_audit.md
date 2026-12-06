@@ -565,3 +565,33 @@ column once `movegen.givesCheck` exists).
    - `baseline.zig:3362,3387` calls `seeAtLeast` twice in quiescence (once at
      `0`, then at `delta_threshold`) and generates moves before all stand-pat
      checks in some paths.
+
+## Amendments
+
+### Amendment 1 (2026-12-06): `.king = 0` SEE LVA-sort fix is a Case-3 behavioral change
+
+Testing an isolated fix in `src/chess/see.zig` (`nonKingPieceOrder`, always
+testing `.king` last regardless of `Hce.see_values.king = 0`, plus a back-rank
+pawn-promotion regression test) passed `zig build test-fast` but changed
+`bench 13` from **`40,577,257` (EBF `2.832`)** to **`16,195,477` (EBF `2.807`)**,
+altering scores and node counts across 20+ of the 40 bench positions (notably
+`bench 39/40`: `-31978` / `25.81M` nodes -> `-2049` / `3.07M` nodes).
+
+`manta-board-replay --verify` on `bench13.trace` pinpointed the exact first
+divergence at record `5,499,775` (root 1 Kiwipete after `d5e6 a6e2 e6f7 e8d8
+e1e2 h3g2 f7f8b b4c3 e5g6 f6e4 g6e7 g2h1q a1h1 h8f8 b2c3`, SEE move `e4f2`,
+`threshold = 0`, recorded `0` vs `.king`-last `1`):
+- Under the old `.king = 0` sort order, White picked `Kxf2` before `Qxf2`
+  (leaving White's `Qf3` shielding `Kf2` from Black's `Rf8`, giving net `-220`
+  for Black -> `false`).
+- Under standard LVA ordering (`.king` last — Stockfish, Basilisk, Rarog,
+  Pawnocchio), White picks `Qxf2`, unblocking `Rf8` (`Rxf2+ Kxf2`, net `+180`
+  for Black -> `true`).
+
+**Consequence (`docs/rules/gating.md` §2):** Fixing `.king = 0` (either
+standalone or as part of `A.5.3`'s pin-aware SEE rewrite) is **not** a
+zero-game Case-1 repair — it is a Case-3 shared-search behavioral change
+requiring a registered maintainer SPRT (`[-5, 5]` for an isolated repair, or
+`[-5, 5]` / `[0, 3]` for `A.5.3` + `bench 13` fingerprint re-baseline after
+passing). The isolated `see.zig` edit was therefore deferred so `A.5.2` stayed
+exact at `bench 13 = 40,577,257` and `bench13.trace --verify` PASS.

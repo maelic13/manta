@@ -149,9 +149,9 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 
 | Leaf | Workflow state | Class | Current decision |
 |---|---|---|---|
-| A.5.2 | READY_FOR_IMPLEMENTATION | I2 | Rebuild board state per `analysis/a5_1_board_movegen_see_audit.md`: drop dead keys/`MoveDelta`, add lazy per-state `pinned`/`check_info` cache (eager caching refuted by 38.8%/91.8% non-use in `bench 13`), replace eager repetition walk + add Cuckoo `upcomingRepetition`, and A/B plain vs compressed PEXT on 5950X. |
-| A.5.3 | READY_FOR_IMPLEMENTATION | I2 | Implement Basilisk-style pin-aware SEE (fixing `.king = 0` LVA sort bug + 192 `see_v1.tsv` fixtures), ray-guarded `isLegal`, staged legal movegen reusing lazy `pinned`, and full `givesCheck`. |
-| A.5.4 | RESEARCH | V | Verify perft, fuzz, 41 SEE fixtures (192 total in `see_v1.tsv`), exact `bench 13` / differential parity, and pass pooled-NPS gate (`>= 0.95x` Basilisk). |
+| A.5.2 | IMPLEMENTED | I2 | Board state rebuilt (72B `PositionState`, dropped `minor_key`/`non_pawn_key`/`MoveDelta`/eager repetition walk, lazy `pinned`/`check_info` cache, comptime `cuckoo.zig`); exact `bench 13` (`40,577,257`) + 223M-record `bench13.trace --verify` PASS. Pending idle-host timing read vs `9af05ca` and plain vs compressed PEXT A/B on 5950X. |
+| A.5.3 | READY_FOR_IMPLEMENTATION | I2 | Implement Basilisk-style pin-aware SEE (fixing `.king = 0` LVA sort bug + 192 `see_v1.tsv` fixtures; Case-3 SPRT required per Amendment 1 since `.king`-last changes `bench 13`), ray-guarded `isLegal`, staged legal movegen reusing lazy `pinned`, and full `givesCheck`. |
+| A.5.4 | RESEARCH | V | Verify perft, fuzz, 41 SEE fixtures (192 total in `see_v1.tsv`), Case-3 SPRT gate for `A.5.3` `.king`-last SEE + `bench 13` re-baseline, and pass pooled-NPS gate (`>= 0.95x` Basilisk). |
 | A.6.1 | RESEARCH | I2 | Fix `Syzygy50MoveRule` root bug, clamp negative UCI clocks, add `MultiPV` and `UCI_ShowWDL` plumbing, and add 0-alloc per-node test (1T & 4T). |
 | A.6.2 | RESEARCH | V | Measure 5950X Phase A baselines (pooled NPS, 1T/4T pool vs SF16 HCE / Rarog / Basilisk / 4 classical targets, search & eval deficit meters before Phase B HCE structure and Phase C search rebuilds). |
 | A.6.3 | RESEARCH | M | Cut optional `1.3.0` consolidation release (or carry `1.3.0-dev` into Phase B) and run Phase A closing sweep. |
