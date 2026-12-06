@@ -623,3 +623,20 @@ completed cleanly (`0` competitors, `semantic_disagree: []`, exact `bench 13 = 4
    - Isolated trace replay (`local/tools/results/a52-pdep-replay/manifest.json`, `8.05%` CPU, `checksums_differ: []`): `pdep_u16` reduced `all` timed `100.327 -> 99.067 ns/node` (`-1.26%`) and board `76.303 -> 73.858 ns/node` (`-3.20%`) while shrinking the binary by `613,376 B`.
    - Real 200-position game-cohort search (`local/tools/results/a52-pdep-nps-games/read.txt`, `Hash=64`, `0.8%`–`0.9%` CPU, `0` disturbed cycles, exact tree parity): plain `1,640,388 NPS` vs `pdep_u16` `1,641,678 NPS` (**`+0.08%`, `95% CI -0.59%..+0.75%`, `closed NO_CHANGE by step 1`**).
    - Because `pdep_u16` failed the prospective `>= +0.5%` 200-position game-cohort gate, plain `u64` PEXT is retained in `src/chess/attacks.zig` and **`A.5.2` is `CLOSED 2026-12-06`**.
+
+### Amendment 3 (2026-12-06): `A.5.3` implementation, ReleaseFast `std.debug.assert(isLegal)` discovery, and local verification
+
+`A.5.3` landed in commits `d020a73` (engine + tests + `tests/data/see_v1.tsv`) and `0e5a0de` (`tools/board_micro.zig` `gives_check` + `tools/diag/board_replay_run.py` `--allow-verify-diff`):
+
+1. **Disassembly audit finding (`src/chess/see.zig`):** Initial non-idle smoke of the rewritten SEE measured `see_captures = 21.07 ns/op` (failing the `<= 14 ns/op` falsifier). Disassembling `atLeast__func_36` (`2,570 B`) with `llvm-objdump` revealed that `std.debug.assert(movegen.isLegal(value, chess_move))` was **still calling `isLegal` on every `ReleaseFast` SEE call** (`callq isLegal`) because Zig evaluates non-inlined function calls inside unguarded `std.debug.assert(...)` even in `ReleaseFast`! Similarly, `givesCheck` (`1,135 B`) was spilling all 8 callee-saved registers because the cold `queries.checkInfo` miss path and rare special-move paths were inlined.
+2. **Fixes applied:**
+   - Guarded `std.debug.assert(movegen.isLegal(...))` inside `if (std.debug.runtime_safety)` in `see.atLeast` and `see.of`, checked `balance < 0` before reading `board[from]`, hoisted `side_snipers`, and outlined `pinFilteredSnipers`.
+   - Outlined `populatePinnedPieces` and `populateCheckInfo` (`noinline` + `@branchHint(.cold)`) in `src/chess/queries.zig`.
+   - Replaced the 6-way `switch` in `movegen.givesCheck` with a branchless `[7]Bitboard` table and outlined `givesCheckSpecial` (`noinline` + `@branchHint(.cold)`).
+   - Added zero-PEXT ray+`between` checks in `isPseudoLegal` and `givesDirectCheck`, ray-guarded `isLegal` (reusing cached `pinned` or 1-instruction empty-board king-ray guard when cold), and branch-split unpinned/pinned `generatePieces` + early-exit `generateKing`/`generatePawns`.
+3. **Local verification gates passed:**
+   - `zig build lint` PASS, `zig build test-fast` PASS, `zig build fuzz` PASS, `zig build test -Doptimize=Debug` (all 19 test roots + 27 UCI transcript cases) PASS, `zig build differential-perft` vs Stockfish (`200` positions, depth `3`, `4,766,391` leaves) PASS.
+   - `tests/chess_differential.zig`: all **192/192 `tests/data/see_v1.tsv` fixtures** PASS for both `king = 20,000` and `king = 0`, back-rank pawn-vs-king promotion with `king = 0` regression PASS, `givesCheck` oracle PASS, `isLegal` cold/warm cache PASS, and exhaustive `65,536`-encoding `expectExactMoveSet` PASS.
+   - `manta-board-micro-a53.exe --preflight-only`: PASS (`checking = 657`, `14,085/14,085` `givesCheck == makeMove` agreement, `see_ge0 = 326`, identical checksums on all 9 prior columns). Non-idle smoke: `see_captures 10.79 ns/op`, `see_quiets 16.03 ns/op`, `table_move_test 4.69 ns/op`, `gives_check 2.99 ns/op`.
+   - `manta-board-trace-record-a53.exe` -> `a53-trace-bench13/bench13.trace`: `111,895,746` records, `16,195,477` nodes (EBF `2.807`), `manta-board-replay-a53.exe --verify` PASS across all `111,895,746` records.
+   - Note: `tests/bench_qualification.zig` `ReleaseSafe` snapshots (`bench 6 = 355,879 -> 355,893`, `bench 13 = 40,577,257 -> 16,195,477`, plus 22 archived `MAN-S*` snapshots) intentionally remain un-updated until `A.5.4`'s Case-3 SPRT confirms the `.king = 0` SEE behavioral repair.

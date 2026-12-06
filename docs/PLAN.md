@@ -149,7 +149,7 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 
 | Leaf | Workflow state | Class | Current decision |
 |---|---|---|---|
-| A.5.3 | READY_FOR_IMPLEMENTATION | I2 | Implement Basilisk-style pin-aware SEE (fixing `.king = 0` LVA sort bug + 192 `see_v1.tsv` fixtures; Case-3 SPRT required per Amendment 1 since `.king`-last changes `bench 13`), ray-guarded `isLegal`, staged legal movegen reusing lazy `pinned`, and full `givesCheck`. |
+| A.5.3 | IMPLEMENTED | I2 | Fast pin-aware SEE implemented (fixed `.king = 0` LVA sort bug + unguarded ReleaseFast `std.debug.assert(isLegal)` perf bomb; 192/192 `see_v1.tsv` fixtures PASS for `king = 20000` and `king = 0`), ray-guarded `isLegal` + zero-PEXT `isPseudoLegal`, branch-split staged movegen, full `givesCheck` (`checking = 657`, `14085/14085` oracle match). Non-idle smoke: `see_captures` `31.0 -> 10.8 ns/op`, `see_quiets` `33.7 -> 16.0 ns/op`, `table_move_test` `7.0 -> 4.7 ns/op`, `gives_check` `3.0 ns/op`; `bench 13 = 16,195,477` (EBF `2.807`). Pending idle-host 5950X micro + replay read before `A.5.4` Case-3 SPRT. |
 | A.5.4 | RESEARCH | V | Verify perft, fuzz, 41 SEE fixtures (192 total in `see_v1.tsv`), Case-3 SPRT gate for `A.5.3` `.king`-last SEE + `bench 13` re-baseline, and pass pooled-NPS gate (`>= 0.95x` Basilisk). |
 | A.6.1 | RESEARCH | I2 | Fix `Syzygy50MoveRule` root bug, clamp negative UCI clocks, add `MultiPV` and `UCI_ShowWDL` plumbing, and add 0-alloc per-node test (1T & 4T). |
 | A.6.2 | RESEARCH | V | Measure 5950X Phase A baselines (pooled NPS, 1T/4T pool vs SF16 HCE / Rarog / Basilisk / 4 classical targets, search & eval deficit meters before Phase B HCE structure and Phase C search rebuilds). |
@@ -160,7 +160,7 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 | Item | Value |
 |---|---|
 | Released baseline | `1.2.2` (`v1.2.2`, `bench 13` = `40,577,257`, legacy `bench 6` = `355,879`) |
-| Development head | `709c6f8` (`a5-board-movegen-see`; Zig `0.17.1`; `bench 13` = `40,577,257` / EBF `2.832`) |
+| Development head | `0e5a0de` (`a5-board-movegen-see`; Zig `0.17.1`; accepted `bench 13` = `40,577,257` / EBF `2.832`, `A.5.3` pending `A.5.4` SPRT re-baseline) |
 | Active phase | `Phase A` |
 | Active experiment | `None` |
 | Long job | `None` |
