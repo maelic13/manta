@@ -179,6 +179,16 @@ pub fn build(b: *std.Build) void {
 
     const install_bin = b.addInstallBinFile(final_bin, bin_name);
     b.getInstallStep().dependOn(&install_bin.step);
+    if (target.result.os.tag == .windows and optimize == .fast and
+        configuration.tier != .universal and !configuration.pgo)
+    {
+        // Plain ReleaseFast linking emits a sibling `manta.pdb` next to the
+        // cached executable; install it alongside `manta.exe` so user-mode
+        // symbolization (`tools/profile.py`) works out of the box on Windows.
+        const install_pdb = b.addInstallBinFile(final_bin.dirname().path(b, "manta.pdb"), "manta.pdb");
+        install_pdb.step.dependOn(&install_bin.step);
+        b.getInstallStep().dependOn(&install_pdb.step);
+    }
     const install_dist = b.addInstallFile(
         final_bin,
         b.fmt("dist/{s}", .{artifact_name}),

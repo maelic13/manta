@@ -120,7 +120,7 @@ def game_positions(path: Path) -> dict:
     if not manifest.exists():
         raise SystemExit(f"{path}: no manifest {manifest.name}")
     fields = dict(MANIFEST_FIELD.findall(manifest.read_text(encoding="utf-8")))
-    data = path.read_bytes()
+    data = path.read_bytes().replace(b"\r\n", b"\n")
     if hashlib.sha256(data).hexdigest() != fields.get("set_sha256"):
         raise SystemExit(f"{path}: does not match its manifest's set_sha256")
     fens = [json.loads(line)["fen"] for line in data.decode("utf-8").splitlines() if line.strip()]
