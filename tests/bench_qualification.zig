@@ -5,8 +5,9 @@
 //! storm and king safety, and all of them moved again when Step 5.3.8 added
 //! nonlinear material imbalance, when Step 5.3.13 added exact-signature
 //! endgame values and scale factors, when Step 5.3.14 added winnability, and
-//! when Step 5.3.16 baked the constrained joint coefficient fit.
-//! The archived switches
+//! when Step 5.3.16 baked the constrained joint coefficient fit, and when
+//! Phase A.5 (`MAN-B01`, H1 at `[-5, 5]` nElo) repaired the `Hce.see_values.king = 0`
+//! LVA-sort defect in `src/chess/see.zig`. The archived switches
 //! still reproduce a distinct recorded tree, which preserves their refutation
 //! history; the exact integers were re-recorded together and none was edited
 //! to make a failure disappear.
@@ -139,7 +140,7 @@ test "optimized safety and production modes preserve the accepted MAN-S36 finger
     // to `359,045`, and MAN-S37's principal-node verdict refusal moved it to
     // `355,879`. It is a diagnostic tree-shape contract, not the evidence that
     // promoted any of them.
-    try std.testing.expectEqual(@as(u64, 355_879), report.fingerprint_nodes);
+    try std.testing.expectEqual(@as(u64, 355_893), report.fingerprint_nodes);
 }
 
 test "optimized safety and production modes preserve the accepted bench 13 fingerprint" {
@@ -163,8 +164,8 @@ test "optimized safety and production modes preserve the accepted bench 13 finge
         &ordering,
     );
     try std.testing.expect(!report.cancelled and !report.failed);
-    try std.testing.expectEqual(@as(u64, 40_577_257), report.fingerprint_nodes);
-    try std.testing.expectEqual(@as(u64, 2_832), report.geomean_ebf_milli);
+    try std.testing.expectEqual(@as(u64, 16_195_477), report.fingerprint_nodes);
+    try std.testing.expectEqual(@as(u64, 2_807), report.geomean_ebf_milli);
 }
 
 test "disabling the MAN-S36 core reconstructs the superseded MAN-S35 tree" {
@@ -201,7 +202,7 @@ test "disabling the MAN-S36 core reconstructs the superseded MAN-S35 tree" {
         &ordering,
     );
     try std.testing.expect(!report.cancelled and !report.failed);
-    try std.testing.expectEqual(@as(u64, 642_336), report.fingerprint_nodes);
+    try std.testing.expectEqual(@as(u64, 638_813), report.fingerprint_nodes);
 }
 
 test "archived depth-authority cluster reproduces the MAN-S21 fingerprint" {
@@ -225,7 +226,7 @@ test "archived depth-authority cluster reproduces the MAN-S21 fingerprint" {
         &ordering,
     );
     try std.testing.expect(!report.cancelled and !report.failed);
-    try std.testing.expectEqual(@as(u64, 735_200), report.fingerprint_nodes);
+    try std.testing.expectEqual(@as(u64, 735_204), report.fingerprint_nodes);
 }
 
 test "default-off candidate heads build and search" {
@@ -237,11 +238,11 @@ test "default-off candidate heads build and search" {
     // struct and every default build passed. These fingerprints are candidate
     // evidence, not frozen production contracts.
     inline for (.{
-        .{ manta.search.types.Features{ .lmr_desaturation = true }, @as(u64, 724_776) },
+        .{ manta.search.types.Features{ .lmr_desaturation = true }, @as(u64, 720_545) },
         // MAN-S25 moved from 735,679 when the audit repaired its consumer
         // boundary: correction now changes qsearch stand pat, while raw HCE
         // continues to own improving, pruning and TT storage.
-        .{ manta.search.types.Features{ .correction_history = true }, @as(u64, 760_161) },
+        .{ manta.search.types.Features{ .correction_history = true }, @as(u64, 765_144) },
     }) |candidate| {
         var hash = try manta.engine.runtime.HashResource.init(
             std.testing.allocator,
@@ -299,7 +300,7 @@ test "disabling MAN-S30 staging reconstructs the archived MAN-S29 fingerprint" {
         &ordering,
     );
     try std.testing.expect(!report.cancelled and !report.failed);
-    try std.testing.expectEqual(@as(u64, 799_610), report.fingerprint_nodes);
+    try std.testing.expectEqual(@as(u64, 799_613), report.fingerprint_nodes);
 }
 
 test "disabling MAN-S35 mate windows reconstructs the superseded MAN-S34 tree" {
@@ -335,7 +336,7 @@ test "disabling MAN-S35 mate windows reconstructs the superseded MAN-S34 tree" {
         &ordering,
     );
     try std.testing.expect(!report.cancelled and !report.failed);
-    try std.testing.expectEqual(@as(u64, 775_451), report.fingerprint_nodes);
+    try std.testing.expectEqual(@as(u64, 781_563), report.fingerprint_nodes);
 }
 
 test "MAN-S33 singular exclusion horizon builds on the current production head" {
@@ -373,7 +374,7 @@ test "MAN-S33 singular exclusion horizon builds on the current production head" 
         &ordering,
     );
     try std.testing.expect(!report.cancelled and !report.failed);
-    try std.testing.expectEqual(@as(u64, 773_779), report.fingerprint_nodes);
+    try std.testing.expectEqual(@as(u64, 779_888), report.fingerprint_nodes);
 }
 
 test "MAN-R02 stability aspiration builds on the MAN-S29 picker it was qualified under" {
@@ -411,7 +412,7 @@ test "MAN-R02 stability aspiration builds on the MAN-S29 picker it was qualified
         &ordering,
     );
     try std.testing.expect(!report.cancelled and !report.failed);
-    try std.testing.expectEqual(@as(u64, 777_105), report.fingerprint_nodes);
+    try std.testing.expectEqual(@as(u64, 777_112), report.fingerprint_nodes);
 }
 
 test "archived main-selectivity cluster reproduces the rejected MAN-S20 fingerprint" {
@@ -435,7 +436,7 @@ test "archived main-selectivity cluster reproduces the rejected MAN-S20 fingerpr
         &ordering,
     );
     try std.testing.expect(!report.cancelled and !report.failed);
-    try std.testing.expectEqual(@as(u64, 784_030), report.fingerprint_nodes);
+    try std.testing.expectEqual(@as(u64, 784_250), report.fingerprint_nodes);
 }
 
 test "evaluation qsearch cluster switch restores the accepted MAN-S17 fingerprint" {
@@ -483,7 +484,7 @@ test "rejected MAN-S18 switch retains its qualified diagnostic fingerprint" {
         &ordering,
     );
     try std.testing.expect(!report.cancelled and !report.failed);
-    try std.testing.expectEqual(@as(u64, 866_632), report.fingerprint_nodes);
+    try std.testing.expectEqual(@as(u64, 866_731), report.fingerprint_nodes);
 }
 
 test "continuation-history switch restores the accepted MAN-S15 fingerprint" {
@@ -507,7 +508,7 @@ test "continuation-history switch restores the accepted MAN-S15 fingerprint" {
         &ordering,
     );
     try std.testing.expect(!report.cancelled and !report.failed);
-    try std.testing.expectEqual(@as(u64, 789_378), report.fingerprint_nodes);
+    try std.testing.expectEqual(@as(u64, 789_376), report.fingerprint_nodes);
 }
 
 test "capture-history switch preserves the rejected MAN-S16 fingerprint" {
@@ -531,7 +532,7 @@ test "capture-history switch preserves the rejected MAN-S16 fingerprint" {
         &ordering,
     );
     try std.testing.expect(!report.cancelled and !report.failed);
-    try std.testing.expectEqual(@as(u64, 856_924), report.fingerprint_nodes);
+    try std.testing.expectEqual(@as(u64, 860_453), report.fingerprint_nodes);
 }
 
 test "dynamic LMR switch restores the accepted MAN-S13 fingerprint" {
@@ -555,7 +556,7 @@ test "dynamic LMR switch restores the accepted MAN-S13 fingerprint" {
         &ordering,
     );
     try std.testing.expect(!report.cancelled and !report.failed);
-    try std.testing.expectEqual(@as(u64, 944_932), report.fingerprint_nodes);
+    try std.testing.expectEqual(@as(u64, 945_020), report.fingerprint_nodes);
 }
 
 test "LMR reply-feedback switch reproduces the archived MAN-S14 candidate fingerprint" {
@@ -579,7 +580,7 @@ test "LMR reply-feedback switch reproduces the archived MAN-S14 candidate finger
         &ordering,
     );
     try std.testing.expect(!report.cancelled and !report.failed);
-    try std.testing.expectEqual(@as(u64, 976_202), report.fingerprint_nodes);
+    try std.testing.expectEqual(@as(u64, 976_277), report.fingerprint_nodes);
 }
 
 test "contextual-history switch restores the accepted MAN-S12 fingerprint" {
@@ -603,7 +604,7 @@ test "contextual-history switch restores the accepted MAN-S12 fingerprint" {
         &ordering,
     );
     try std.testing.expect(!report.cancelled and !report.failed);
-    try std.testing.expectEqual(@as(u64, 1_026_575), report.fingerprint_nodes);
+    try std.testing.expectEqual(@as(u64, 1_026_624), report.fingerprint_nodes);
 }
 
 test "depth-authority family switch restores the accepted MAN-S07 fingerprint" {
@@ -638,7 +639,7 @@ test "depth-authority family switch restores the accepted MAN-S07 fingerprint" {
         &ordering,
     );
     try std.testing.expect(!report.cancelled and !report.failed);
-    try std.testing.expectEqual(@as(u64, 2_908_959), report.fingerprint_nodes);
+    try std.testing.expectEqual(@as(u64, 2_908_970), report.fingerprint_nodes);
 }
 
 test "ProbCut switch restores the accepted MAN-S11 fingerprint" {
@@ -674,7 +675,7 @@ test "ProbCut switch restores the accepted MAN-S11 fingerprint" {
     try std.testing.expect(!report.cancelled and !report.failed);
     // Disabling only ProbCut recovers the accepted shallow-selectivity policy;
     // the exact total is a diagnostic tree-shape contract, not strength.
-    try std.testing.expectEqual(@as(u64, 1_049_740), report.fingerprint_nodes);
+    try std.testing.expectEqual(@as(u64, 1_049_841), report.fingerprint_nodes);
 }
 
 test "shallow-selectivity family switch restores the accepted MAN-S10 fingerprint" {
@@ -708,7 +709,7 @@ test "shallow-selectivity family switch restores the accepted MAN-S10 fingerprin
         &ordering,
     );
     try std.testing.expect(!report.cancelled and !report.failed);
-    try std.testing.expectEqual(@as(u64, 4_804_886), report.fingerprint_nodes);
+    try std.testing.expectEqual(@as(u64, 4_804_903), report.fingerprint_nodes);
 }
 
 test "parked razoring component retains its own qualified diagnostic fingerprint" {
@@ -746,7 +747,7 @@ test "parked razoring component retains its own qualified diagnostic fingerprint
     // Preserve the component checkpoint without making it production policy.
     // A depth-one verified-qsearch razor still changed the WAC.001 canary, so
     // it is not enabled by any accepted feature combination above.
-    try std.testing.expectEqual(@as(u64, 947_497), report.fingerprint_nodes);
+    try std.testing.expectEqual(@as(u64, 947_636), report.fingerprint_nodes);
 }
 
 test "search-context switch preserves the accepted MAN-S07 fingerprint" {
@@ -782,7 +783,7 @@ test "search-context switch preserves the accepted MAN-S07 fingerprint" {
     );
     // The infrastructure switch removes context, its dependent family, and
     // all observation calls, restoring the accepted playing baseline exactly.
-    try std.testing.expectEqual(@as(u64, 2_908_959), report.fingerprint_nodes);
+    try std.testing.expectEqual(@as(u64, 2_908_970), report.fingerprint_nodes);
 }
 
 test "parked MAN-S08 switch retains its qualified diagnostic fingerprint" {
@@ -822,7 +823,7 @@ test "parked MAN-S08 switch retains its qualified diagnostic fingerprint" {
     );
     // Preserve the component checkpoint without making it production policy.
     // Its tree reduction did not receive an isolated playing verdict.
-    try std.testing.expectEqual(@as(u64, 2_552_965), report.fingerprint_nodes);
+    try std.testing.expectEqual(@as(u64, 2_552_972), report.fingerprint_nodes);
 }
 
 test "qsearch SEE switch restores the accepted MAN-S04 fingerprint" {
@@ -860,7 +861,7 @@ test "qsearch SEE switch restores the accepted MAN-S04 fingerprint" {
     );
     // Disabling only this candidate must recover the accepted engine exactly;
     // the frozen node total is a tree-shape diagnostic, not strength evidence.
-    try std.testing.expectEqual(@as(u64, 3_265_805), report.fingerprint_nodes);
+    try std.testing.expectEqual(@as(u64, 3_265_827), report.fingerprint_nodes);
 }
 
 test "rejected MAN-S06 switches retain their qualified diagnostic fingerprint" {
@@ -900,7 +901,7 @@ test "rejected MAN-S06 switches retain their qualified diagnostic fingerprint" {
     );
     // This archives the rejected candidate's deterministic tree shape so later
     // work cannot silently reinterpret or rediscover it as accepted behavior.
-    try std.testing.expectEqual(@as(u64, 3_322_009), report.fingerprint_nodes);
+    try std.testing.expectEqual(@as(u64, 3_322_392), report.fingerprint_nodes);
 }
 
 test "bench cancellation publishes no incomplete position as completed" {
