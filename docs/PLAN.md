@@ -149,7 +149,6 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 
 | Leaf | Workflow state | Class | Current decision |
 |---|---|---|---|
-| A.5.2 | IMPLEMENTED | I2 | Board state rebuilt (72B `PositionState`, dropped `minor_key`/`non_pawn_key`/`MoveDelta`/eager repetition walk, lazy `pinned`/`check_info` cache, comptime `cuckoo.zig`); exact `bench 13` (`40,577,257`) + 223M-record `bench13.trace --verify` PASS. Pending idle-host timing read vs `9af05ca` and plain vs compressed PEXT A/B on 5950X. |
 | A.5.3 | READY_FOR_IMPLEMENTATION | I2 | Implement Basilisk-style pin-aware SEE (fixing `.king = 0` LVA sort bug + 192 `see_v1.tsv` fixtures; Case-3 SPRT required per Amendment 1 since `.king`-last changes `bench 13`), ray-guarded `isLegal`, staged legal movegen reusing lazy `pinned`, and full `givesCheck`. |
 | A.5.4 | RESEARCH | V | Verify perft, fuzz, 41 SEE fixtures (192 total in `see_v1.tsv`), Case-3 SPRT gate for `A.5.3` `.king`-last SEE + `bench 13` re-baseline, and pass pooled-NPS gate (`>= 0.95x` Basilisk). |
 | A.6.1 | RESEARCH | I2 | Fix `Syzygy50MoveRule` root bug, clamp negative UCI clocks, add `MultiPV` and `UCI_ShowWDL` plumbing, and add 0-alloc per-node test (1T & 4T). |
@@ -161,7 +160,7 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 | Item | Value |
 |---|---|
 | Released baseline | `1.2.2` (`v1.2.2`, `bench 13` = `40,577,257`, legacy `bench 6` = `355,879`) |
-| Development head | `9af05ca` (`a5-board-movegen-see`; Zig `0.17.1`; `bench 13` = `40,577,257` / EBF `2.832`) |
+| Development head | `709c6f8` (`a5-board-movegen-see`; Zig `0.17.1`; `bench 13` = `40,577,257` / EBF `2.832`) |
 | Active phase | `Phase A` |
 | Active experiment | `None` |
 | Long job | `None` |
@@ -296,10 +295,16 @@ infrastructure, measurement harnesses, fast board/movegen/SEE foundation, and
       found the `Hce.see_values.king = 0` LVA-sort defect, and wrote
       [a5_1_board_movegen_see_audit.md](../analysis/a5_1_board_movegen_see_audit.md)
       with `READY_FOR_IMPLEMENTATION` handoffs for `A.5.2` and `A.5.3`.
-    - **A.5.2 Rebuild board state, lazy pin/check cache, Cuckoo repetition, and guarded PEXT vs PDEP — `I2`.**
-      Drop dead keys/`MoveDelta`, add lazy per-state `pinned`/`check_info`
-      cache, replace eager repetition walk + add Cuckoo `upcomingRepetition`,
-      and A/B plain vs compressed PEXT on 5950X.
+    - **A.5.2 Rebuild board state, lazy pin/check cache, Cuckoo repetition, and guarded PEXT vs PDEP — `I2`, CLOSED 2026-12-06.**
+      Rebuilt `PositionState` (`72 B`), dropped dead `minor_key`/`non_pawn_key`/`MoveDelta`
+      and eager repetition scan, added lazy `pinned`/`check_info` cache and
+      comptime `cuckoo.zig` (`upcomingRepetition`). Verified exact `bench 13`
+      (`40,577,257`), `223.3M`-record `bench13.trace --verify` PASS, idle
+      5950X replay `-21.0%` `none` / `-10.0%` `gen` (`-4.30 ns/node`),
+      `make_unmake` `17.20 -> 15.09 ns/op` (`-12.3%`, beating SF19/SF HCE/Basilisk
+      in 7-engine `cross-engine-board-v3`), and retained plain `u64` PEXT after
+      compressed `u16` PEXT+PDEP measured `+0.08%` (`NO_CHANGE`, `95% CI -0.59%..+0.75%`)
+      on the 200-position game cohort despite `-1.26%` on isolated trace replay.
     - **A.5.3 Fast pin-aware SEE, ray-guarded `isLegal`, staged legal movegen, and `givesCheck` — `I2`.**
       Fix the `.king = 0` LVA-sort defect and 3× SEE deficit, ray-guard
       `isLegal`, reuse lazy `pinned` across stages, and add full `givesCheck`.
@@ -364,16 +369,22 @@ on the retired `MAN-E19` evaluator.
 
 - **C.0 Search programme investigation, deficit decomposition, and scale conversion — `R3`.**
   Run matched ablation against Stockfish search on the Phase B HCE, compute the
-  three-column seed table (`sf_19`, `9587eeeb`, Manta), and design the search
-  clusters.
+  three-column seed table (`sf_19`, `9587eeeb`, Manta), audit how Basilisk,
+  Rarog, and Stockfish count search nodes vs Manta so we can align node-counting
+  semantics in `C.1`, establish a per-node cost (`ns/node`) and NPS budget vs
+  Stockfish 16 HCE (avoiding Basilisk's high per-node cost / lower NPS gap), and
+  design the search clusters.
 - **C.1 Search modularization, fast TT rebuild, and hot-path defect removal — `I2`.**
   Split `baseline.zig` cleanly (`root`, `worker`, `picker`, `history`, `tt`),
-  rebuild `tt.zig` (power-of-2/fast-range indexing, prefetch across `makeMove`,
-  lock-free low-overhead probes, full-range `static_eval`, parallel clear),
-  fix stand-pat order and double SEE (`baseline.zig:3362,3387`) in qsearch,
-  replace the `6.01M` (`15.4%`) fake `makeMove` pairs (`baseline.zig:2045,3391`)
-  with `givesCheck`, cut search-frame `memcpy`/`__chkstk_ms` overhead (`6.02%`
-  of `bench 13`), and amortize node stop checks.
+  adopt the Basilisk/Rarog/Stockfish node-counting convention audited in `C.0`
+  (re-baselining `bench` comparability once), rebuild `tt.zig` (power-of-2/fast-range
+  indexing, prefetch across `makeMove`, lock-free low-overhead probes, full-range
+  `static_eval`, parallel clear), fix stand-pat order and double SEE
+  (`baseline.zig:3362,3387`) in qsearch, replace the `6.01M` (`15.4%`) fake
+  `makeMove` pairs (`baseline.zig:2045,3391`) with `givesCheck`, cut search-frame
+  `memcpy`/`__chkstk_ms` overhead (`6.02%` of `bench 13`), and amortize node
+  stop checks. Track per-node cost (`ns/node`) and pooled NPS vs Stockfish 16 HCE
+  across every subsequent Phase C cluster (`C.2`–`C.5`) alongside Elo and EBF.
 - **C.2 Cluster 1: Selectivity core, Stockfish 19 histories, and lean quiet stage — `R3`.**
   Adopt templated `Root`/`PV`/`NonPV` PVS, TT-adjusted eval, raw miss-store,
   correction histories, Stockfish history suite, lean `O(1)` quiet picker,

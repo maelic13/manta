@@ -18,6 +18,7 @@
 611307e	Rarog cross-engine-board-v3 reference binary commit (A.5.1)
 61e6f233879a132d966118ab2304f923eb855162	Stockfish bootstrap HCE snapshot reference commit (ADR-0016)
 632f93c	Manta v1 pre-squash commit: Wake UCI controller on search completion
+696e8f6	Basilisk cross-engine-board-v3 reference binary commit (A.5.2)
 6a8767a0	Stockfish 16 HCE reference commit
 72732d6	Manta v1 pre-squash commit: Implement live-history staged move picker
 75d0d43af230ecf969aac13dfdbde05344c99a42	Rarog hybrid isolation prior commit

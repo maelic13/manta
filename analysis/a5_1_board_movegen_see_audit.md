@@ -595,3 +595,31 @@ requiring a registered maintainer SPRT (`[-5, 5]` for an isolated repair, or
 `[-5, 5]` / `[0, 3]` for `A.5.3` + `bench 13` fingerprint re-baseline after
 passing). The isolated `see.zig` edit was therefore deferred so `A.5.2` stayed
 exact at `bench 13 = 40,577,257` and `bench13.trace --verify` PASS.
+
+### Amendment 2 (2026-12-06): `A.5.2` measured outcomes, 7-engine objective cross-engine read, and plain `u64` PEXT verdict
+
+All idle-host Ryzen 9 5950X verification reads for `A.5.2` (`097fa3d` / `3f21620`)
+completed cleanly (`0` competitors, `semantic_disagree: []`, exact `bench 13 = 40,577,257`):
+
+1. **Manta `A.5.2` vs `9af05ca` (`local/tools/results/a52-board-v3/manifest.json`, `local/tools/results/a52-replay-bench13/manifest.json`, `7.18%`–`11.9%` CPU):**
+   - `cross-engine-board-v3` (`checksums_differ: []`): all 9 columns improved (`make_unmake` `17.20 -> 15.09 ns/op`, `-12.3%`; `capture_gen` `12.58 -> 12.00`, `-4.6%`; `staged_gen` `54.53 -> 52.19`, `-4.3%`; `quiet_gen` `46.91 -> 45.48`, `-3.0%`; `see_quiets` `34.44 -> 33.62`, `-2.4%`; `legal_gen` `46.77 -> 45.85`, `-2.0%`; `see_captures` `31.54 -> 30.92`, `-1.9%`; `board_perft` `3.70 -> 3.63`, `-1.7%`; `table_move_test` `7.02 -> 6.97`, `-0.7%`).
+   - `bench13.trace` replay (`checksums_differ: []`): `none` board `15.635 -> 12.354 ns/node` (`-3.281`, **`-21.0%`**); `gen` board `42.888 -> 38.587 ns/node` (**`-4.301`, `-10.0%`**, clearing the `>= 4 ns/node` falsifier); `draw` board `15.614 -> 13.118 ns/node` (`-2.496` net; lazy `draw` marginal `+0.764`); `all` timed `103.865 -> 100.912 ns/node` (`-2.953`, `-2.8%`), board `78.716 -> 76.875 ns/node` (`-1.841`, `-2.3%`).
+2. **Objective 7-binary `cross-engine-board-v3` (`local/tools/results/a52-board-v3-all7/manifest.json`, `8.00%` CPU, `0` competitors):**
+
+   | Column (`ns/op`) | Manta `A.5.2` plain | Manta `A.5.2` `pdep_u16` | Basilisk `696e8f6` | Rarog `611307e` | SF19 `edb0d9db` | SF HCE `9587eeeb` | Pawnocchio `bd86090` |
+   |---|---:|---:|---:|---:|---:|---:|---:|
+   | `legal_gen` | `46.78` | `44.84` | `48.37` | `64.76` | `74.11` | `85.25` | `41.80` |
+   | `capture_gen` | `12.25` | `11.78` | `18.50` | `21.46*` | `10.47*` | `13.94*` | `16.09*` |
+   | `quiet_gen` | `46.70` | `44.58` | `47.34` | `44.95*` | `29.28*` | `29.98*` | `36.47*` |
+   | `staged_gen` | `52.20` | `51.17` | `57.77` | — | — | — | `45.30` |
+   | `make_unmake` | `15.16` | `15.40` | `16.99` | `14.64` | `53.09` | `34.97` | `21.34` |
+   | `see_captures` | `31.04` | `30.21` | `10.69` | `14.06` | `6.56*` | `6.80*` | `12.42‡` |
+   | `see_quiets` | `33.71` | `32.25` | `15.83` | — | — | — | `15.72‡` |
+   | `table_move_test` | `7.00` | `6.97` | `4.92` | — | — | — | `4.16` |
+   | `board_perft` | `3.64` | `3.68` | `3.27` | `4.11` | `6.22` | `5.13` | `4.92` |
+   | `gives_check` | N/A | N/A | `6.58` | `8.09` | `3.46` | `3.24` | `2.20` |
+
+3. **Plain `u64` PEXT (`800 KiB`) vs Pawnocchio-style compressed `u16` PEXT+PDEP (`200 KiB`) verdict — RETAIN PLAIN `u64` PEXT:**
+   - Isolated trace replay (`local/tools/results/a52-pdep-replay/manifest.json`, `8.05%` CPU, `checksums_differ: []`): `pdep_u16` reduced `all` timed `100.327 -> 99.067 ns/node` (`-1.26%`) and board `76.303 -> 73.858 ns/node` (`-3.20%`) while shrinking the binary by `613,376 B`.
+   - Real 200-position game-cohort search (`local/tools/results/a52-pdep-nps-games/read.txt`, `Hash=64`, `0.8%`–`0.9%` CPU, `0` disturbed cycles, exact tree parity): plain `1,640,388 NPS` vs `pdep_u16` `1,641,678 NPS` (**`+0.08%`, `95% CI -0.59%..+0.75%`, `closed NO_CHANGE by step 1`**).
+   - Because `pdep_u16` failed the prospective `>= +0.5%` 200-position game-cohort gate, plain `u64` PEXT is retained in `src/chess/attacks.zig` and **`A.5.2` is `CLOSED 2026-12-06`**.
