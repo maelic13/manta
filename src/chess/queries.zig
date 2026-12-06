@@ -59,15 +59,35 @@ pub fn computeSliderBlockers(
     return blockers_out;
 }
 
+noinline fn populatePinnedPieces(value: *const position.Position) types.Bitboard {
+    @branchHint(.cold);
+    const current = value.current;
+    current.pinned = computeSliderBlockers(value, value.side_to_move, value.side_to_move);
+    current.cache_flags |= position.PositionState.cache_pinned;
+    return current.pinned;
+}
+
 /// Returns the side-to-move's absolutely pinned pieces, lazily cached on
 /// `PositionState` on first demand at this node.
 pub inline fn pinnedPieces(value: *const position.Position) types.Bitboard {
     const current = value.current;
     if ((current.cache_flags & position.PositionState.cache_pinned) == 0) {
-        current.pinned = computeSliderBlockers(value, value.side_to_move, value.side_to_move);
-        current.cache_flags |= position.PositionState.cache_pinned;
+        return populatePinnedPieces(value);
     }
     return current.pinned;
+}
+
+noinline fn populateCheckInfo(value: *const position.Position) void {
+    @branchHint(.cold);
+    const current = value.current;
+    const us = value.side_to_move;
+    const them = us.opposite();
+    const enemy_king = kingSquare(value, them);
+    const occupied = value.physical.occupied();
+    current.blockers_for_enemy_king = computeSliderBlockers(value, them, us);
+    current.bishop_check_squares = attacks.bishop(enemy_king, occupied);
+    current.rook_check_squares = attacks.rook(enemy_king, occupied);
+    current.cache_flags |= position.PositionState.cache_check_info;
 }
 
 /// Returns the side-to-move's discovered-check blockers and direct slider check
@@ -75,14 +95,7 @@ pub inline fn pinnedPieces(value: *const position.Position) types.Bitboard {
 pub inline fn checkInfo(value: *const position.Position) CheckInfo {
     const current = value.current;
     if ((current.cache_flags & position.PositionState.cache_check_info) == 0) {
-        const us = value.side_to_move;
-        const them = us.opposite();
-        const enemy_king = kingSquare(value, them);
-        const occupied = value.physical.occupied();
-        current.blockers_for_enemy_king = computeSliderBlockers(value, them, us);
-        current.bishop_check_squares = attacks.bishop(enemy_king, occupied);
-        current.rook_check_squares = attacks.rook(enemy_king, occupied);
-        current.cache_flags |= position.PositionState.cache_check_info;
+        populateCheckInfo(value);
     }
     return .{
         .blockers_for_enemy_king = current.blockers_for_enemy_king,
@@ -97,26 +110,26 @@ pub fn kingSquare(value: *const position.Position, color: types.Color) types.Squ
     return square;
 }
 
-pub fn attackersTo(
+pub inline fn attackersTo(
     value: *const position.Position,
     square: types.Square,
     occupied: types.Bitboard,
 ) types.Bitboard {
     const physical = &value.physical;
-    const pawns = physical.by_type[types.PieceType.pawn.index()] & occupied;
-    const knights = physical.by_type[types.PieceType.knight.index()] & occupied;
-    const bishops = physical.by_type[types.PieceType.bishop.index()] & occupied;
-    const rooks = physical.by_type[types.PieceType.rook.index()] & occupied;
-    const queens = physical.by_type[types.PieceType.queen.index()] & occupied;
-    const kings = physical.by_type[types.PieceType.king.index()] & occupied;
-    return (attacks.pawn[types.Color.black.index()][square.index()] &
+    const pawns = physical.by_type[types.PieceType.pawn.index()];
+    const knights = physical.by_type[types.PieceType.knight.index()];
+    const bishops = physical.by_type[types.PieceType.bishop.index()];
+    const rooks = physical.by_type[types.PieceType.rook.index()];
+    const queens = physical.by_type[types.PieceType.queen.index()];
+    const kings = physical.by_type[types.PieceType.king.index()];
+    return ((attacks.pawn[types.Color.black.index()][square.index()] &
         pawns & physical.by_color[types.Color.white.index()]) |
         (attacks.pawn[types.Color.white.index()][square.index()] &
             pawns & physical.by_color[types.Color.black.index()]) |
         (attacks.knight[square.index()] & knights) |
         (attacks.bishop(square, occupied) & (bishops | queens)) |
         (attacks.rook(square, occupied) & (rooks | queens)) |
-        (attacks.king[square.index()] & kings);
+        (attacks.king[square.index()] & kings)) & occupied;
 }
 
 pub fn attackersToBy(
@@ -176,12 +189,12 @@ pub inline fn isAttackedByExcluding(
         physical.by_type[types.PieceType.knight.index()] & present != 0) return true;
     if (attacks.king[square.index()] &
         physical.by_type[types.PieceType.king.index()] & present != 0) return true;
-    if (attacks.bishop(square, occupied) &
-        (physical.by_type[types.PieceType.bishop.index()] |
-            physical.by_type[types.PieceType.queen.index()]) & present != 0) return true;
-    return attacks.rook(square, occupied) &
-        (physical.by_type[types.PieceType.rook.index()] |
-            physical.by_type[types.PieceType.queen.index()]) & present != 0;
+    const bq = (physical.by_type[types.PieceType.bishop.index()] |
+        physical.by_type[types.PieceType.queen.index()]) & present;
+    if (bq != 0 and (attacks.bishop(square, occupied) & bq) != 0) return true;
+    const rq = (physical.by_type[types.PieceType.rook.index()] |
+        physical.by_type[types.PieceType.queen.index()]) & present;
+    return rq != 0 and (attacks.rook(square, occupied) & rq) != 0;
 }
 
 pub fn hasLegalEnPassantCapture(

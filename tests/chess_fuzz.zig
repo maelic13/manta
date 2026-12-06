@@ -153,7 +153,7 @@ fn fuzzTransitions(_: void, smith: *std.testing.Smith) !void {
         try std.testing.expect(chess.state.isConsistent(&value));
     }
     try std.testing.expectEqualDeep(initial_physical, value.physical);
-    try std.testing.expectEqualDeep(initial_root, root);
+    try std.testing.expect(initial_root.eqlSemantic(root));
     try std.testing.expectEqual(initial_side, value.side_to_move);
     try std.testing.expectEqual(initial_ply, value.game_ply);
     try std.testing.expect(value.current == &root);

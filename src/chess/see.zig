@@ -42,17 +42,11 @@ pub const PieceValues = struct {
 ///
 /// A quiet move is priced by the same exchange as a capture, with no initial
 /// gain: the mover arrives on an empty square and the opponent may take it
-/// there. That is what makes "this square is not losing" a statement about the
-/// board rather than about the move's kind, which ADR-0071 F's first-ply
-/// quiescence checks need -- a queen delivering a spite check onto a
-/// pawn-attacked square must price as losing a queen.
+/// there. Castling keeps the conventional zero value.
 ///
-/// Castling is the one exception and keeps the conventional zero: it moves two
-/// pieces at once, and the king can never be captured, so an exchange on the
-/// king's destination alone says nothing about the move.
-///
-/// Recaptures are filtered by full king safety, which covers absolute pins and
-/// illegal king captures.
+/// Recaptures are filtered by full king safety (dynamic absolute pins along
+/// the exchange occupancy and unfiltered king-recapture legality). `.king` is
+/// always ordered last regardless of `values.king`.
 pub fn atLeast(
     value: *const position.Position,
     chess_move: move.Move,
@@ -60,120 +54,239 @@ pub fn atLeast(
     comptime values: PieceValues,
 ) bool {
     std.debug.assert(values.isValid());
-    std.debug.assert(movegen.isLegal(value, chess_move));
-    if (chess_move.kind() == .castling) {
+    if (std.debug.runtime_safety) {
+        std.debug.assert(movegen.isLegal(value, chess_move));
+    }
+
+    const kind = chess_move.kind();
+    if (kind == .castling) {
         return threshold <= 0;
     }
-    if (chess_move.to().rank() == .one or chess_move.to().rank() == .eight) {
-        // A recapturing pawn can promote on these ranks. The exact gain-array
-        // path below retains that uncommon transformation.
-        return exchangeScore(value, chess_move, values) >= threshold;
-    }
-    return exchangeAtLeast(value, chess_move, threshold, values);
-}
 
-const Attacker = struct {
-    square: types.Square,
-    piece_type: types.PieceType,
-};
-
-fn exchangeAtLeast(
-    value: *const position.Position,
-    chess_move: move.Move,
-    threshold: i32,
-    comptime values: PieceValues,
-) bool {
-    const us = value.side_to_move;
     const target = chess_move.to();
-    const moving = value.physical.pieceOn(chess_move.from()).pieceType();
-    const occupant = if (chess_move.kind() == .promotion)
+    const initial_gain: i32 = values.of(capturedType(value, chess_move)) +
+        promotionBonusForMove(chess_move, values);
+    var balance: i32 = initial_gain - threshold;
+    if (balance < 0) return false;
+
+    const from = chess_move.from();
+    const moving = value.physical.pieceOn(from).pieceType();
+    // A legal king move cannot be recaptured, regardless of `values.king`.
+    if (moving == .king) return true;
+
+    const occupant = if (kind == .promotion)
         chess_move.promotionPiece()
     else
         moving;
-    const initial_gain = @as(i64, values.of(capturedType(value, chess_move))) +
-        promotionBonusForMove(chess_move, values);
-    var balance = initial_gain - threshold;
-    if (balance < 0) return false;
-    balance = @as(i64, values.of(occupant)) - balance;
-    if (balance <= 0) return true;
+    const promo_sq = target.rank() == .one or target.rank() == .eight;
+    balance = values.of(occupant) - balance;
+    if (balance <= 0 and !promo_sq) return true;
 
-    var occupied = value.physical.occupied() & ~chess_move.from().bit();
-    if (chess_move.kind() == .en_passant) {
-        occupied &= ~enPassantCapturedSquare(target, us).bit();
+    const us = value.side_to_move;
+    const them = us.opposite();
+    const from_bit = from.bit();
+    const target_bit = target.bit();
+
+    var occupied = value.physical.occupied() ^ from_bit;
+    if (kind == .en_passant) {
+        occupied ^= enPassantCapturedSquare(target, us).bit();
     } else {
-        occupied &= ~target.bit();
+        occupied &= ~target_bit;
     }
-    if (discoversCheckAwayFromTarget(value, chess_move.from(), target, us, occupied)) {
+
+    var attackers = queries.attackersTo(value, target, occupied);
+    // Nobody of the opponent side attacks `target`: pin filtering only removes
+    // attackers, so exiting here is exact and skips all pin/sniper work.
+    if ((attackers & value.physical.by_color[them.index()]) == 0) return true;
+
+    const snipers = computeSnipers(value);
+    if (discoversCheckAwayFromTarget(value, from, target_bit, us, occupied, snipers)) {
         return true;
     }
-    var attackers = queries.attackersTo(value, target, occupied) & occupied;
-    var side = us.opposite();
-    var result = true;
-    while (leastLegalAttacker(value, target, side, occupied, attackers, values)) |attacker| {
-        result = !result;
-        balance = @as(i64, values.of(attacker.piece_type)) - balance;
-        if (balance < @as(i64, if (result) 1 else 0)) break;
-        if (attacker.piece_type == .king) return result;
+    if (promo_sq and
+        balance + promoThreat(value, attackers, them, occupied, target_bit, snipers, values) <= 0)
+    {
+        return true;
+    }
 
-        const next_occupied = occupied & ~attacker.square.bit();
-        if (discoversCheckAwayFromTarget(value, attacker.square, target, side, next_occupied)) {
+    const order = comptime nonKingPieceOrder(values);
+    const bishops_queens = value.physical.by_type[types.PieceType.bishop.index()] |
+        value.physical.by_type[types.PieceType.queen.index()];
+    const rooks_queens = value.physical.by_type[types.PieceType.rook.index()] |
+        value.physical.by_type[types.PieceType.queen.index()];
+
+    var side = us;
+    var result: i32 = 1;
+    while (true) {
+        side = side.opposite();
+        attackers &= occupied;
+        const side_attackers = attackers & value.physical.by_color[side.index()];
+        if (side_attackers == 0) break;
+
+        const side_snipers = snipers[side.index()] & occupied;
+        var attacker_bb: types.Bitboard = 0;
+        var attacker_type: types.PieceType = .none;
+        inline for (order) |pt| {
+            const raw = side_attackers & value.physical.by_type[pt.index()];
+            if (raw != 0) {
+                const candidates = if (side_snipers != 0)
+                    pinFilteredSnipers(value, raw, side, occupied, target_bit, side_snipers)
+                else
+                    raw;
+                if (candidates != 0) {
+                    attacker_bb = candidates;
+                    attacker_type = pt;
+                    break;
+                }
+            }
+        }
+        if (attacker_type == .none) {
+            // King recapture is always last and legal iff the opponent has no
+            // remaining attackers on `target` (unfiltered so a pinned defender
+            // still forbids a king capture).
+            if ((side_attackers & value.physical.by_type[types.PieceType.king.index()]) != 0 and
+                (attackers & value.physical.by_color[side.opposite().index()]) == 0)
+            {
+                result ^= 1;
+            }
             break;
         }
-        occupied = next_occupied;
+
+        result ^= 1;
+        balance = values.of(attacker_type) - balance;
+        if (balance < result and !promo_sq) break;
+
+        const lva_bit = attacker_bb & (~attacker_bb +% 1);
+        occupied ^= lva_bit;
+        if ((snipers[side.opposite().index()] & occupied) != 0) {
+            const lva_sq = types.Square.fromIndex(@intCast(@ctz(lva_bit)));
+            if (discoversCheckAwayFromTarget(value, lva_sq, target_bit, side, occupied, snipers)) {
+                break;
+            }
+        }
         attackers &= occupied;
-        revealAttackers(value, target, occupied, &attackers, attacker.piece_type);
-        side = side.opposite();
+        if (attacker_type == .pawn or attacker_type == .bishop or attacker_type == .queen) {
+            attackers |= attacks.bishop(target, occupied) & bishops_queens & occupied;
+        }
+        if (attacker_type == .rook or attacker_type == .queen) {
+            attackers |= attacks.rook(target, occupied) & rooks_queens & occupied;
+        }
+        if (promo_sq and
+            balance + promoThreat(value, attackers, side.opposite(), occupied, target_bit, snipers, values) < result)
+        {
+            break;
+        }
     }
-    return result;
+    return result != 0;
 }
 
-fn exchangeScore(
+/// Computes the exact static exchange score of a legal move under `values`.
+pub fn of(
     value: *const position.Position,
     chess_move: move.Move,
     comptime values: PieceValues,
-) i64 {
+) i32 {
+    std.debug.assert(values.isValid());
+    if (std.debug.runtime_safety) {
+        std.debug.assert(movegen.isLegal(value, chess_move));
+    }
+
+    const kind = chess_move.kind();
+    if (kind == .castling) return 0;
+
     const us = value.side_to_move;
+    const from = chess_move.from();
     const target = chess_move.to();
-    const moving = value.physical.pieceOn(chess_move.from()).pieceType();
-    const captured = capturedType(value, chess_move);
-    var occupant = if (chess_move.kind() == .promotion)
+    const from_bit = from.bit();
+    const target_bit = target.bit();
+    const moving = value.physical.pieceOn(from).pieceType();
+    var occupant = if (kind == .promotion)
         chess_move.promotionPiece()
     else
         moving;
 
-    var gains: [32]i64 = undefined;
-    gains[0] = @as(i64, values.of(captured)) + promotionBonusForMove(chess_move, values);
+    var gains: [32]i32 = undefined;
+    gains[0] = values.of(capturedType(value, chess_move)) +
+        promotionBonusForMove(chess_move, values);
+    if (moving == .king) return gains[0];
 
-    // The piece occupying the exchange square is represented abstractly.
-    // Remaining original pieces stay in `occupied` until selected as attackers.
-    var occupied = value.physical.occupied() & ~chess_move.from().bit();
-    if (chess_move.kind() == .en_passant) {
-        occupied &= ~enPassantCapturedSquare(target, us).bit();
+    var occupied = value.physical.occupied() ^ from_bit;
+    if (kind == .en_passant) {
+        occupied ^= enPassantCapturedSquare(target, us).bit();
     } else {
-        occupied &= ~target.bit();
+        occupied &= ~target_bit;
     }
-    if (discoversCheckAwayFromTarget(value, chess_move.from(), target, us, occupied)) {
+
+    var attackers = queries.attackersTo(value, target, occupied) & occupied;
+    if ((attackers & value.physical.by_color[us.opposite().index()]) == 0) return gains[0];
+
+    const snipers = computeSnipers(value);
+    if (discoversCheckAwayFromTarget(value, from, target_bit, us, occupied, snipers)) {
         return gains[0];
     }
 
+    const order = comptime nonKingPieceOrder(values);
+    const bishops_queens = value.physical.by_type[types.PieceType.bishop.index()] |
+        value.physical.by_type[types.PieceType.queen.index()];
+    const rooks_queens = value.physical.by_type[types.PieceType.rook.index()] |
+        value.physical.by_type[types.PieceType.queen.index()];
+
     var side = us.opposite();
     var depth: usize = 0;
-    var attackers = queries.attackersTo(value, target, occupied) & occupied;
-    while (leastLegalAttacker(value, target, side, occupied, attackers, values)) |attacker| {
-        std.debug.assert(depth + 1 < gains.len);
-        depth += 1;
-        const promotes = attacker.piece_type == .pawn and
-            types.relativeRank(side, target.rank()) == .eight;
-        gains[depth] = @as(i64, values.of(occupant)) +
-            promotionBonus(promotes, .queen, values) - gains[depth - 1];
-        occupant = if (promotes) .queen else attacker.piece_type;
-        const next_occupied = occupied & ~attacker.square.bit();
-        if (discoversCheckAwayFromTarget(value, attacker.square, target, side, next_occupied)) {
+    while (true) {
+        attackers &= occupied;
+        const side_attackers = attackers & value.physical.by_color[side.index()];
+        if (side_attackers == 0) break;
+
+        var attacker_bb: types.Bitboard = 0;
+        var attacker_type: types.PieceType = .none;
+        inline for (order) |pt| {
+            const candidates = pinFiltered(
+                value,
+                side_attackers & value.physical.by_type[pt.index()],
+                side,
+                occupied,
+                target_bit,
+                snipers,
+            );
+            if (candidates != 0) {
+                attacker_bb = candidates;
+                attacker_type = pt;
+                break;
+            }
+        }
+        if (attacker_type == .none) {
+            if ((side_attackers & value.physical.by_type[types.PieceType.king.index()]) != 0 and
+                (attackers & value.physical.by_color[side.opposite().index()]) == 0)
+            {
+                std.debug.assert(depth + 1 < gains.len);
+                depth += 1;
+                gains[depth] = values.of(occupant) - gains[depth - 1];
+            }
             break;
         }
-        occupied = next_occupied;
+
+        std.debug.assert(depth + 1 < gains.len);
+        depth += 1;
+        const promotes = attacker_type == .pawn and
+            types.relativeRank(side, target.rank()) == .eight;
+        gains[depth] = values.of(occupant) +
+            promotionBonus(promotes, .queen, values) - gains[depth - 1];
+        occupant = if (promotes) .queen else attacker_type;
+
+        const lva_bit = attacker_bb & (~attacker_bb +% 1);
+        const lva_sq = types.Square.fromIndex(@intCast(@ctz(lva_bit)));
+        occupied ^= lva_bit;
+        if (discoversCheckAwayFromTarget(value, lva_sq, target_bit, side, occupied, snipers)) {
+            break;
+        }
         attackers &= occupied;
-        revealAttackers(value, target, occupied, &attackers, attacker.piece_type);
+        if (attacker_type == .pawn or attacker_type == .bishop or attacker_type == .queen) {
+            attackers |= attacks.bishop(target, occupied) & bishops_queens & occupied;
+        }
+        if (attacker_type == .rook or attacker_type == .queen) {
+            attackers |= attacks.rook(target, occupied) & rooks_queens & occupied;
+        }
         side = side.opposite();
     }
 
@@ -184,59 +297,84 @@ fn exchangeScore(
     return gains[0];
 }
 
-fn revealAttackers(
-    value: *const position.Position,
-    target: types.Square,
-    occupied: types.Bitboard,
-    attackers: *types.Bitboard,
-    removed: types.PieceType,
-) void {
-    if (removed == .pawn or removed == .bishop or removed == .queen) {
-        attackers.* |= attacks.bishop(target, occupied) &
-            (value.physical.by_type[types.PieceType.bishop.index()] |
-                value.physical.by_type[types.PieceType.queen.index()]) & occupied;
-    }
-    if (removed == .rook or removed == .queen) {
-        attackers.* |= attacks.rook(target, occupied) &
-            (value.physical.by_type[types.PieceType.rook.index()] |
-                value.physical.by_type[types.PieceType.queen.index()]) & occupied;
-    }
+inline fn computeSnipers(value: *const position.Position) [2]types.Bitboard {
+    const physical = &value.physical;
+    const rq = physical.by_type[types.PieceType.rook.index()] |
+        physical.by_type[types.PieceType.queen.index()];
+    const bq = physical.by_type[types.PieceType.bishop.index()] |
+        physical.by_type[types.PieceType.queen.index()];
+    const wk = queries.kingSquare(value, .white).index();
+    const bk = queries.kingSquare(value, .black).index();
+    return .{
+        ((attacks.rook_rays[wk] & rq) | (attacks.bishop_rays[wk] & bq)) &
+            physical.by_color[types.Color.black.index()],
+        ((attacks.rook_rays[bk] & rq) | (attacks.bishop_rays[bk] & bq)) &
+            physical.by_color[types.Color.white.index()],
+    };
 }
 
-fn leastLegalAttacker(
+noinline fn pinFilteredSnipers(
     value: *const position.Position,
-    target: types.Square,
-    side: types.Color,
+    bb: types.Bitboard,
+    color: types.Color,
     occupied: types.Bitboard,
+    target_bit: types.Bitboard,
+    initial_snipers: types.Bitboard,
+) types.Bitboard {
+    var sn = initial_snipers;
+    var filtered = bb;
+    const king = queries.kingSquare(value, color);
+    while (sn != 0) {
+        const sniper = types.Square.fromIndex(@intCast(@ctz(sn)));
+        sn &= sn - 1;
+        const between = attacks.between[king.index()][sniper.index()] & occupied;
+        if ((between & filtered) != 0 and
+            (between & (between - 1)) == 0 and
+            (attacks.line[king.index()][sniper.index()] & target_bit) == 0)
+        {
+            filtered ^= between;
+        }
+    }
+    return filtered;
+}
+
+inline fn pinFiltered(
+    value: *const position.Position,
+    bb: types.Bitboard,
+    color: types.Color,
+    occupied: types.Bitboard,
+    target_bit: types.Bitboard,
+    snipers: [2]types.Bitboard,
+) types.Bitboard {
+    const sn = snipers[color.index()] & occupied;
+    if (sn == 0 or bb == 0) return bb;
+    return pinFilteredSnipers(value, bb, color, occupied, target_bit, sn);
+}
+
+inline fn promoThreat(
+    value: *const position.Position,
     attackers: types.Bitboard,
+    color: types.Color,
+    occupied: types.Bitboard,
+    target_bit: types.Bitboard,
+    snipers: [2]types.Bitboard,
     comptime values: PieceValues,
-) ?Attacker {
-    const candidates = attackers & value.physical.by_color[side.index()] & occupied;
-    const order = comptime pieceOrder(values);
-    inline for (order, 0..) |piece_type, order_index| {
-        if (comptime order_index != 0 and
-            values.of(piece_type) == values.of(order[order_index - 1])) continue;
-
-        var equal_value_types: types.Bitboard = 0;
-        inline for (order) |candidate_type| {
-            if (comptime values.of(candidate_type) == values.of(piece_type)) {
-                equal_value_types |= value.physical.by_type[candidate_type.index()];
-            }
-        }
-        var equal_value_candidates = candidates & equal_value_types;
-        while (equal_value_candidates != 0) {
-            const square = types.Square.fromIndex(@intCast(@ctz(equal_value_candidates)));
-            equal_value_candidates &= equal_value_candidates - 1;
-            if (recaptureIsLegal(value, square, target, side, occupied)) {
-                return .{ .square = square, .piece_type = value.physical.pieceOn(square).pieceType() };
-            }
-        }
-    }
-    return null;
+) i32 {
+    const pawns = pinFiltered(
+        value,
+        attackers & value.physical.pieces(color, .pawn),
+        color,
+        occupied,
+        target_bit,
+        snipers,
+    );
+    return if (pawns != 0) @max(@as(i32, 0), values.queen - values.pawn) else 0;
 }
 
-fn pieceOrder(comptime values: PieceValues) [6]types.PieceType {
-    var result = [_]types.PieceType{ .pawn, .knight, .bishop, .rook, .queen, .king };
+/// Returns non-king piece types sorted by ascending `values`. `.king` is never
+/// part of this table and is always evaluated last regardless of `values.king`.
+fn nonKingPieceOrder(comptime values: PieceValues) [5]types.PieceType {
+    var result = [_]types.PieceType{ .pawn, .knight, .bishop, .rook, .queen };
     for (1..result.len) |index| {
         const selected = result[index];
         var insertion = index;
@@ -249,94 +387,57 @@ fn pieceOrder(comptime values: PieceValues) [6]types.PieceType {
     return result;
 }
 
-fn recaptureIsLegal(
-    value: *const position.Position,
-    from: types.Square,
-    target: types.Square,
-    side: types.Color,
-    occupied: types.Bitboard,
-) bool {
-    const piece_type = value.physical.pieceOn(from).pieceType();
-    const after = (occupied & ~from.bit()) | target.bit();
-    if (piece_type == .king) {
-        return !queries.isAttackedByExcluding(
-            value,
-            target,
-            after,
-            side.opposite(),
-            target.bit(),
-        );
-    }
-
-    // Before this recapture, any non-slider attack on our king was either
-    // already illegal or came from the contested-square occupant that this
-    // move removes. Only vacating `from` can reveal a new absolute slider pin.
-    const king = queries.kingSquare(value, side);
-    const target_bit = target.bit();
-    const from_bit = from.bit();
-    const them = side.opposite();
-    const present = value.physical.by_color[them.index()] & after & ~target_bit;
-    if (attacks.rook_rays[king.index()] & from_bit != 0) {
-        if (attacks.line[king.index()][from.index()] & target_bit != 0) return true;
-        return attacks.rook(king, after) &
-            (value.physical.by_type[types.PieceType.rook.index()] |
-                value.physical.by_type[types.PieceType.queen.index()]) & present == 0;
-    }
-    if (attacks.bishop_rays[king.index()] & from_bit != 0) {
-        if (attacks.line[king.index()][from.index()] & target_bit != 0) return true;
-        return attacks.bishop(king, after) &
-            (value.physical.by_type[types.PieceType.bishop.index()] |
-                value.physical.by_type[types.PieceType.queen.index()]) & present == 0;
-    }
-    return true;
-}
-
 /// A capture can vacate a slider line and check the opposing king somewhere
 /// other than the contested square. A nominal recapture on `target` cannot
 /// answer that check, so the exchange ends after the checking capture.
-fn discoversCheckAwayFromTarget(
+inline fn discoversCheckAwayFromTarget(
     value: *const position.Position,
     from: types.Square,
-    target: types.Square,
+    target_bit: types.Bitboard,
     mover: types.Color,
     occupied_without_from: types.Bitboard,
+    snipers: [2]types.Bitboard,
 ) bool {
-    const king = queries.kingSquare(value, mover.opposite());
+    const enemy = mover.opposite();
+    const candidate_snipers = snipers[enemy.index()] & occupied_without_from;
+    if (candidate_snipers == 0) return false;
+    const enemy_king = queries.kingSquare(value, enemy);
     const from_bit = from.bit();
-    const occupied = occupied_without_from | target.bit();
-    const present = value.physical.by_color[mover.index()] & occupied & ~target.bit();
-    if (attacks.rook_rays[king.index()] & from_bit != 0) {
-        return attacks.rook(king, occupied) &
+    if (((attacks.rook_rays[enemy_king.index()] | attacks.bishop_rays[enemy_king.index()]) & from_bit) == 0) {
+        return false;
+    }
+    const occ = occupied_without_from | target_bit;
+    if ((attacks.rook_rays[enemy_king.index()] & from_bit) != 0) {
+        return (attacks.rook(enemy_king, occ) &
             (value.physical.by_type[types.PieceType.rook.index()] |
-                value.physical.by_type[types.PieceType.queen.index()]) & present != 0;
+                value.physical.by_type[types.PieceType.queen.index()]) &
+            candidate_snipers) != 0;
     }
-    if (attacks.bishop_rays[king.index()] & from_bit != 0) {
-        return attacks.bishop(king, occupied) &
-            (value.physical.by_type[types.PieceType.bishop.index()] |
-                value.physical.by_type[types.PieceType.queen.index()]) & present != 0;
-    }
-    return false;
+    return (attacks.bishop(enemy_king, occ) &
+        (value.physical.by_type[types.PieceType.bishop.index()] |
+            value.physical.by_type[types.PieceType.queen.index()]) &
+        candidate_snipers) != 0;
 }
 
-fn capturedType(value: *const position.Position, chess_move: move.Move) types.PieceType {
+inline fn capturedType(value: *const position.Position, chess_move: move.Move) types.PieceType {
     if (chess_move.kind() == .en_passant) return .pawn;
     const captured = value.physical.pieceOn(chess_move.to());
     return if (captured == .none) .none else captured.pieceType();
 }
 
-fn promotionBonus(promotes: bool, promoted: types.PieceType, values: PieceValues) i64 {
+inline fn promotionBonus(promotes: bool, promoted: types.PieceType, values: PieceValues) i32 {
     if (!promotes) return 0;
-    return @as(i64, values.of(promoted)) - values.pawn;
+    return values.of(promoted) - values.pawn;
 }
 
-fn promotionBonusForMove(chess_move: move.Move, values: PieceValues) i64 {
+inline fn promotionBonusForMove(chess_move: move.Move, values: PieceValues) i32 {
     return if (chess_move.kind() == .promotion)
         promotionBonus(true, chess_move.promotionPiece(), values)
     else
         0;
 }
 
-fn enPassantCapturedSquare(target: types.Square, capturer: types.Color) types.Square {
+inline fn enPassantCapturedSquare(target: types.Square, capturer: types.Color) types.Square {
     const offset: i8 = if (capturer == .white) -8 else 8;
     return types.Square.fromIndex(@intCast(@as(i8, @intCast(target.index())) + offset));
 }
@@ -350,16 +451,25 @@ const test_values = PieceValues{
     .king = 20_000,
 };
 
+const hce_like_zero_king_values = PieceValues{
+    .pawn = 100,
+    .knight = 300,
+    .bishop = 300,
+    .rook = 500,
+    .queen = 900,
+    .king = 0,
+};
+
 /// Independent exact legal-capture minimax used only by tests. Unlike the
 /// production swap-list implementation, it makes moves and generates every
 /// legal recapture to the contested square.
-fn oracleReply(value: *position.Position, target: types.Square, values: PieceValues) i64 {
+fn oracleReply(value: *position.Position, target: types.Square, values: PieceValues) i32 {
     var captures = position.MoveList.init();
     movegen.generate(.captures, value, &captures);
-    var best: i64 = 0;
+    var best: i32 = 0;
     for (captures.slice()) |candidate| {
         if (candidate.to() != target) continue;
-        const immediate = @as(i64, values.of(capturedType(value, candidate))) +
+        const immediate = values.of(capturedType(value, candidate)) +
             promotionBonusForMove(candidate, values);
         var child: position.PositionState = .{};
         transition.makeMove(value, candidate, &child);
@@ -370,8 +480,8 @@ fn oracleReply(value: *position.Position, target: types.Square, values: PieceVal
     return best;
 }
 
-fn oracleScore(value: *position.Position, chess_move: move.Move, values: PieceValues) i64 {
-    const immediate = @as(i64, values.of(capturedType(value, chess_move))) +
+fn oracleScore(value: *position.Position, chess_move: move.Move, values: PieceValues) i32 {
+    const immediate = values.of(capturedType(value, chess_move)) +
         promotionBonusForMove(chess_move, values);
     const target = chess_move.to();
     var child: position.PositionState = .{};
@@ -400,6 +510,7 @@ test "threshold SEE agrees with legal exchange oracle" {
         const chess_move = try @import("notation.zig").parseLegal(&value, fixture.move_text);
         const expected = oracleScore(&value, chess_move, test_values);
         try std.testing.expect(state.isConsistent(&value));
+        try std.testing.expectEqual(expected, of(&value, chess_move, test_values));
 
         var threshold: i32 = -1_000;
         while (threshold <= 1_200) : (threshold += 25) {
@@ -434,5 +545,21 @@ test "king recapture is admitted only when the exchange square is safe" {
         const chess_move = try @import("notation.zig").parseLegal(&value, "e2e7");
         try std.testing.expect(atLeast(&value, chess_move, fixture.expected, test_values));
         try std.testing.expect(!atLeast(&value, chess_move, fixture.expected + 1, test_values));
+        try std.testing.expect(atLeast(&value, chess_move, fixture.expected, hce_like_zero_king_values));
+        try std.testing.expect(!atLeast(&value, chess_move, fixture.expected + 1, hce_like_zero_king_values));
     }
+}
+
+test "king value zero never sorts king ahead of pawn or minor or breaks back-rank promotion" {
+    // Regression for A.5.1 defect: with values.king == 0 (Hce.see_values),
+    // Black has both an a2 pawn promoting on b1 and a king on c1 attacking b1.
+    // The pawn must be chosen before the king, leaving a promoted queen on b1
+    // (SEE = 500 - (500 + 800) = -800, not 500 - 500 = 0).
+    var root: position.PositionState = .{};
+    var value = try fen.parse("7K/8/8/8/8/8/pR6/1rk5 w - - 0 1", &root);
+    const chess_move = try @import("notation.zig").parseLegal(&value, "b2b1");
+    try std.testing.expectEqual(@as(i32, -800), oracleScore(&value, chess_move, hce_like_zero_king_values));
+    try std.testing.expectEqual(@as(i32, -800), of(&value, chess_move, hce_like_zero_king_values));
+    try std.testing.expect(atLeast(&value, chess_move, -800, hce_like_zero_king_values));
+    try std.testing.expect(!atLeast(&value, chess_move, -799, hce_like_zero_king_values));
 }
