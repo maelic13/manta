@@ -24,6 +24,7 @@ jobs:
     outputs:
       mode: ${{ steps.meta.outputs.mode }}
       version: ${{ steps.meta.outputs.version }}
+      dist_id: ${{ steps.meta.outputs.dist_id }}
       expected_nodes: ${{ steps.meta.outputs.expected_nodes }}
     steps:
       - name: Check out
@@ -37,6 +38,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          dist_id="$(python3 tools/ci/release_check.py dist-id | tr -d '\r')"
+          test -n "$dist_id"
           if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
             git fetch origin master --tags
             python3 tools/ci/release_check.py check "$GITHUB_REF_NAME" --base origin/master --notes release-notes.md
@@ -55,8 +58,9 @@ jobs:
           test -n "$expected"
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "dist_id=$dist_id" >> "$GITHUB_OUTPUT"
           echo "expected_nodes=$expected" >> "$GITHUB_OUTPUT"
-          echo "mode $mode, version $version, expected bench-13 nodes $expected"
+          echo "mode $mode, version $version, dist_id $dist_id, expected bench-13 nodes $expected"
 
       - name: Upload release notes
         uses: actions/upload-artifact@v7
@@ -176,8 +180,9 @@ jobs:
         run: |
           set -euo pipefail
           version="${{ needs.prepare.outputs.version }}"
+          dist_id="${{ needs.prepare.outputs.dist_id }}"
           zig build dist -Dtier=${{ matrix.tier }} -Dversion="$version" ${{ matrix.static_flag }} ${{ matrix.pgo_flag }}
-          built="zig-out/dist/manta-${version}-${{ matrix.dist_suffix }}"
+          built="zig-out/dist/manta-${dist_id}-${{ matrix.dist_suffix }}"
           test -f "$built"
 
       - name: Package release archive and unpack for verification
@@ -186,7 +191,8 @@ jobs:
         run: |
           set -euo pipefail
           version="${{ needs.prepare.outputs.version }}"
-          built="zig-out/dist/manta-${version}-${{ matrix.dist_suffix }}"
+          dist_id="${{ needs.prepare.outputs.dist_id }}"
+          built="zig-out/dist/manta-${dist_id}-${{ matrix.dist_suffix }}"
           interpreter=python3
           command -v python3 >/dev/null || interpreter=python
           archive_path="$("$interpreter" tools/ci/package_release.py package \
