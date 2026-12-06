@@ -149,8 +149,7 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 
 | Leaf | Workflow state | Class | Current decision |
 |---|---|---|---|
-| A.5.3 | IMPLEMENTED | I2 | Fast pin-aware SEE implemented (fixed `.king = 0` LVA sort bug + unguarded ReleaseFast `std.debug.assert(isLegal)` perf bomb; 192/192 `see_v1.tsv` fixtures PASS for `king = 20000` and `king = 0`), ray-guarded `isLegal` + zero-PEXT `isPseudoLegal`, branch-split staged movegen, full `givesCheck` (`checking = 657`, `14085/14085` oracle match). Non-idle smoke: `see_captures` `31.0 -> 10.8 ns/op`, `see_quiets` `33.7 -> 16.0 ns/op`, `table_move_test` `7.0 -> 4.7 ns/op`, `gives_check` `3.0 ns/op`; `bench 13 = 16,195,477` (EBF `2.807`). Pending idle-host 5950X micro + replay read before `A.5.4` Case-3 SPRT. |
-| A.5.4 | RESEARCH | V | Verify perft, fuzz, 41 SEE fixtures (192 total in `see_v1.tsv`), Case-3 SPRT gate for `A.5.3` `.king`-last SEE + `bench 13` re-baseline, and pass pooled-NPS gate (`>= 0.95x` Basilisk). |
+| A.5.4 | RESEARCH | V | Verify perft, fuzz, 192 `see_v1.tsv` fixtures, register & run Case-3 `[-5, 5]` SPRT gate for `A.5.3` `.king`-last SEE + `bench 13` (`16,195,477`) re-baseline, and pass pooled-NPS gate (`>= 0.95x` Basilisk). |
 | A.6.1 | RESEARCH | I2 | Fix `Syzygy50MoveRule` root bug, clamp negative UCI clocks, add `MultiPV` and `UCI_ShowWDL` plumbing, and add 0-alloc per-node test (1T & 4T). |
 | A.6.2 | RESEARCH | V | Measure 5950X Phase A baselines (pooled NPS, 1T/4T pool vs SF16 HCE / Rarog / Basilisk / 4 classical targets, search & eval deficit meters before Phase B HCE structure and Phase C search rebuilds). |
 | A.6.3 | RESEARCH | M | Cut optional `1.3.0` consolidation release (or carry `1.3.0-dev` into Phase B) and run Phase A closing sweep. |
@@ -305,9 +304,24 @@ infrastructure, measurement harnesses, fast board/movegen/SEE foundation, and
       in 7-engine `cross-engine-board-v3`), and retained plain `u64` PEXT after
       compressed `u16` PEXT+PDEP measured `+0.08%` (`NO_CHANGE`, `95% CI -0.59%..+0.75%`)
       on the 200-position game cohort despite `-1.26%` on isolated trace replay.
-    - **A.5.3 Fast pin-aware SEE, ray-guarded `isLegal`, staged legal movegen, and `givesCheck` — `I2`.**
-      Fix the `.king = 0` LVA-sort defect and 3× SEE deficit, ray-guard
-      `isLegal`, reuse lazy `pinned` across stages, and add full `givesCheck`.
+    - **A.5.3 Fast pin-aware SEE, ray-guarded `isLegal`, staged legal movegen, and `givesCheck` — `I2`, CLOSED 2026-12-06.**
+      Rewrote SEE (`src/chess/see.zig`: fixed `.king = 0` LVA sort defect and
+      unguarded ReleaseFast `std.debug.assert(isLegal)` call, imported 192
+      `tests/data/see_v1.tsv` fixtures passing for `king = 20000` and `king = 0`),
+      ray-guarded `isLegal` + zero-PEXT `isPseudoLegal`/`givesDirectCheck`,
+      branch-split staged movegen, and added full `givesCheck` (`checking = 657`,
+      `14,085/14,085` oracle match). Idle 5950X 7-engine `cross-engine-board-v3`:
+      `see_captures` `30.70 -> 10.25 ns/op` (`3.00×`, #1 pin-aware legal SEE,
+      beating Basilisk `10.47`, Pawnocchio `12.14`, Rarog `13.89`), `see_quiets`
+      `33.79 -> 15.17 ns/op` (`2.23×`, #1 overall), `table_move_test` `6.95 -> 4.43`
+      (`1.57×`, beating Basilisk `4.87`), `gives_check` `2.83 ns/op` (beating SF19
+      `3.44`, SF HCE `3.22`, Basilisk `6.56`, Rarog `8.01`). Idle 3-way
+      `bench13.trace` replay (`9af05ca -> A.5.2 -> A.5.3`): `see` marginal board
+      cost `28.81 -> 9.22 ns/node` (`3.12×`), total `all` board cost
+      `78.46 -> 57.53 ns/node` (`-20.93 ns/node`, `-26.7%`). Passed lint, fuzz,
+      all 19 Debug test roots + 27 UCI cases, and 200-pos depth-3 differential
+      perft vs Stockfish (`4,766,391` leaves); `bench 13 = 16,195,477` (EBF `2.807`)
+      awaits `A.5.4` Case-3 SPRT re-baseline.
     - **A.5.4 Full correctness/fuzz/perft/41-SEE-fixture verification and pooled-NPS gate — `V`.**
       Prove zero regressions across fuzz, differential perft, 41 external SEE
       fixtures, exact `bench 13` parity, and pooled-NPS speed gate.

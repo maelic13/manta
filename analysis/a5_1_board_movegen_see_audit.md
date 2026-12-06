@@ -640,3 +640,24 @@ completed cleanly (`0` competitors, `semantic_disagree: []`, exact `bench 13 = 4
    - `manta-board-micro-a53.exe --preflight-only`: PASS (`checking = 657`, `14,085/14,085` `givesCheck == makeMove` agreement, `see_ge0 = 326`, identical checksums on all 9 prior columns). Non-idle smoke: `see_captures 10.79 ns/op`, `see_quiets 16.03 ns/op`, `table_move_test 4.69 ns/op`, `gives_check 2.99 ns/op`.
    - `manta-board-trace-record-a53.exe` -> `a53-trace-bench13/bench13.trace`: `111,895,746` records, `16,195,477` nodes (EBF `2.807`), `manta-board-replay-a53.exe --verify` PASS across all `111,895,746` records.
    - Note: `tests/bench_qualification.zig` `ReleaseSafe` snapshots (`bench 6 = 355,879 -> 355,893`, `bench 13 = 40,577,257 -> 16,195,477`, plus 22 archived `MAN-S*` snapshots) intentionally remain un-updated until `A.5.4`'s Case-3 SPRT confirms the `.king = 0` SEE behavioral repair.
+4. **Idle-host 5950X verification (`A.5.3` `CLOSED 2026-12-06`):**
+   - **7-binary objective `cross-engine-board-v3` (`local/tools/results/a53-board-v3-all7/manifest.json`, `4.83%` CPU before, `0` competitors, `semantic_disagree: []`):**
+
+     | Column (`ns/op`) | Manta `A.5.3` (`0e5a0de`) | Manta `A.5.2` (`097fa3d`) | Basilisk `696e8f6` | Rarog `611307e` | SF19 `edb0d9db` | SF HCE `9587eeeb` | Pawnocchio `bd86090` |
+     |---|---:|---:|---:|---:|---:|---:|---:|
+     | `legal_gen` | `45.84` | `46.48` | `48.49` | `65.27` | `73.11` | `84.09` | `41.72` |
+     | `capture_gen` | `11.76` | `12.21` | `18.33` | `21.42*` | `10.39*` | `14.23*` | `15.94*` |
+     | `quiet_gen` | `44.58` | `46.46` | `47.70` | `44.99*` | `28.99*` | `30.02*` | `36.10*` |
+     | `staged_gen` | `50.94` | `51.89` | `57.77` | — | — | — | `44.73` |
+     | `make_unmake` | `15.19` | `15.06` | `16.86` | `14.56` | `52.87` | `35.40` | `21.08` |
+     | `see_captures` | **`10.25`** | `30.70` | `10.47` | `13.89` | `6.54*` | `6.54*` | `12.14‡` |
+     | `see_quiets` | **`15.17`** | `33.79` | `15.74` | — | — | — | `15.56‡` |
+     | `table_move_test` | **`4.43`** | `6.95` | `4.87` | — | — | — | `4.12` |
+     | `board_perft` | `3.64` | `3.63` | `3.24` | `4.16` | `6.25` | `5.14` | `4.89` |
+     | `gives_check` | **`2.83`** | N/A | `6.56` | `8.01` | `3.44` | `3.22` | `2.18` |
+
+     Manta `A.5.3` beats Basilisk on **9 of 10 columns** (`#1` pin-aware legal SEE on `see_captures` and `#1` overall on `see_quiets`), beats both Stockfish 19 and Stockfish HCE on `make_unmake`, `legal_gen`, `board_perft`, and `gives_check`, and clears the `<= 14 ns/op` `see_captures` falsifier by `3.75 ns/op`.
+   - **3-way `bench13.trace` replay (`local/tools/results/a53-replay-bench13/manifest.json`, `5.69%` CPU before, `0` competitors, `checksums_differ: ['all', 'see']`, `all` spread `0.35%–1.15%`):**
+     - `see` marginal board cost: **`28.81 -> 28.10 -> 9.22 ns/node`** (**`-19.59 ns/node`, `3.12×` faster**, clearing the `<= 13 ns/node` falsifier by `3.78 ns/node`).
+     - `all` board cost (`timed - stub`): **`78.46 -> 76.36 -> 57.53 ns/node`** (**`-20.93 ns/node`, `-26.7%`**); full timed `all`: **`103.59 -> 100.46 -> 81.61 ns/node`** (`-21.97 ns/node`, `-21.2%`).
+     - `none`, `gen`, `gives_check`, `is_legal`, `draw`: 100% identical checksums across all `223,258,346` records (`none` `-19.0%`, `gen` `-7.6%`, `is_legal` `-17.8%`, `gives_check` `-17.4%`, `draw` `-15.2%`).
