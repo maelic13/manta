@@ -327,7 +327,10 @@ evaluation throughput bottlenecks before Phase C fits the search.
 
 - **B.0 HCE structural rebuild investigation and `sf_11` (`9587eeeb`) parity handoff — `R3`.**
   Measure same-search HCE deficit vs `sf_11` and `sf_16`, audit `sf_11` tables
-  and lazy-eval contract, and specify the 10k+ FEN parity suite.
+  and lazy-eval contract, design `PawnEntry` (keyed by pawn hash, king square,
+  and castling rights) and feature-vector schema v2 so Phase D's relational HCE
+  terms plug in cleanly without cache redesign, and specify the 10k+ FEN parity
+  suite.
 - **B.1 Whole HCE rebuild in `sf_11` (`9587eeeb`) form at exact integer parity — `I2`.**
   Port the complete donor classical evaluation as one dependency-complete unit
   using donor seeds so Search can tune directly on Stockfish's classical scale.
@@ -344,7 +347,9 @@ evaluation throughput bottlenecks before Phase C fits the search.
       Decompose ns/node gap on game cohorts and rank exact speedups.
     - **B.2.2 Incremental material/PST, large pawn+material caches, single-pass blockers, early exit, targeted SIMD — `I2`.**
       Maintain incremental material/PST/phase in board if net-positive, enlarge
-      pawn/king-shelter caches, add material hash, and apply `@Vector` SIMD where faster.
+      pawn/king-shelter caches (with explicit pawn/king/castling validity ready
+      for Phase D relational pawn and king-pawn tables), add material hash, and
+      apply `@Vector` SIMD where faster.
     - **B.2.3 Pooled and loaded-cohort NPS read and exact-parity gate — `V`.**
       Verify exact `bench 13` / eval parity and pass pooled NPS + SPRT gate.
 - **B.3 Phase B checkpoint and closing sweep — `M`.**
@@ -448,17 +453,43 @@ calibration.
       Group A/B rook and minor-piece endings.
     - **D.3.3 Occurrence-tiered endgame gate and closure — `V`.**
       Verify 2-of-3 truth bracket, conversion rate, and pass `[0,3]` SPRT.
-- **D.4 Iterative Texel refit loops (Cycle 2+ to convergence) — `V`.**
-  Capture progressive own-data Texel Elo gains until data/weights converge.
-    - **D.4.1 Generate fresh own-game corpus after `D.2`/`D.3`, run `k-phase` refit, and gate — `V`.**
-      Regenerate corpus on the stronger head, run registered `k-phase` refit,
-      and gate against the current accepted head.
-    - **D.4.2 Repeat registered changed-data refit cycles until first no-gain/failed cycle or attractor convergence — `V`.**
-      Continue registered datagen -> refit -> gate cycles while H1 passes,
-      stopping at the first no-gain/failed cycle or convergence to the same
-      attractor.
+- **D.4 Relational HCE forms and iterative Texel refit loops (Cycle 2+ to convergence) — `R3`.**
+  Expand the classical evaluation beyond single-piece tables with interpretable
+  relational forms fitted strictly on own-game results, and capture progressive
+  own-data Texel Elo gains until data and weights converge.
+    - **D.4.1 Second own-data refit cycle on unchanged forms — `V`.**
+      Regenerate corpus on the stronger post-`D.2`/`D.3` head, run registered
+      `k-phase` refit on a fresh untouched test split, and gate (this corpus
+      also doubles the training rows for `D.4.4`).
+    - **D.4.2 Relational HCE forms: design, classical boundary, and zero-game screen — `R3`.**
+      Design and register interpretable relational families: (1) material-sloped
+      tempo beside flat tempo, (2) own and own-vs-enemy pawn-to-pawn pairs by
+      file distance and both ranks (`PawnEntry.score`), (3) king-to-pawn
+      file/rank offsets and king-wing pawn pairs (`PawnEntry.king_safety`),
+      (4) queen-on/off split mobility tables, (5) king-wing piece placement, and
+      (6) material-regime PST corrections (queens on/off, piece count). Strict
+      classical boundary: human-named chess relations only (no king-square or
+      king-zone PSTs, no network-derived indices/groupings, no external
+      evaluation labels — own unadjudicated game results only, with
+      validation-selected L2 zero prior, minimum cell counts, game-bootstrap
+      held-out screen, and per-family NPS cost priced before code). Closes
+      `NO_CHANGE` (dropping `D.4.3`–`D.4.4`) if no family clears the screen.
+    - **D.4.3 Relational HCE forms: implement admitted families behind switch — `I2`.**
+      Build admitted families on feature-vector schema v2 behind one build
+      switch with exact `bench 13` OFF parity and tested `PawnEntry` cache
+      validity (`pawns`, `king_sq`, `castling_rights`).
+    - **D.4.4 Relational HCE forms: fit, NPS cost check, and gate — `V`.**
+      Fit admitted families jointly with the full surface on the combined `D.2`
+      and `D.4.1` own-game corpora, price NPS cost before games, and gate
+      against `D.4.1`'s head (`3+0.03`, `10+0.1`, and Syzygy endgame audit);
+      keep switch off on H0.
+    - **D.4.5 Further own-data refit cycles to convergence — `V`.**
+      Continue registered datagen -> `k-phase` refit -> gate cycles from the
+      accepted head while H1 passes, stopping at the first no-gain/failed cycle
+      or convergence to the same attractor.
 - **D.5 Nonlinear HCE SPSA and Stockfish-form WDL/score calibration — `R2`.**
-  Optimize nonlinear structure constants and align UCI score reporting.
+  Optimize nonlinear structure constants on the final `D.4` HCE surface and
+  align UCI score reporting.
     - **D.5.1 Nonlinear HCE SPSA (phase limits, lazy thresholds, king danger, complexity/scale) — `V`.**
       Tune nonlinear structure/king-danger/lazy parameters via Rule 7c SPSA and gate.
     - **D.5.2 Fit Stockfish-form `UCI_ShowWDL` and `+100 cp = 50% win` score normalization — `I1`.**

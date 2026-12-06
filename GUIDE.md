@@ -76,9 +76,12 @@
     - [ ] **D.3.1** Exhaustive Syzygy hard-verdict audit and occurrence-ranked endgame classification — **R3**
     - [ ] **D.3.2** Fix KBN-K (issue #4), generic winnability/floored scaling, and top rook/minor/fortress endings — **I2**
     - [ ] **D.3.3** Occurrence-tiered endgame gate and closure — **V**
-- [ ] **D.4** Iterative Texel refit loops (Cycle 2+ to convergence) — **V**
-    - [ ] **D.4.1** Generate fresh own-game corpus after `D.2`/`D.3`, run `k-phase` refit, and gate — **V**
-    - [ ] **D.4.2** Repeat registered changed-data refit cycles until first no-gain/failed cycle or attractor convergence — **V**
+- [ ] **D.4** Relational HCE forms and iterative Texel refit loops (Cycle 2+ to convergence) — **R3**
+    - [ ] **D.4.1** Second own-data refit cycle on unchanged forms — **V**
+    - [ ] **D.4.2** Relational HCE forms: design, classical boundary, and zero-game screen — **R3**
+    - [ ] **D.4.3** Relational HCE forms: implement admitted families behind switch — **I2**
+    - [ ] **D.4.4** Relational HCE forms: fit, NPS cost check, and gate — **V**
+    - [ ] **D.4.5** Further own-data refit cycles to convergence — **V**
 - [ ] **D.5** Nonlinear HCE SPSA and Stockfish-form WDL/score calibration — **R2**
     - [ ] **D.5.1** Nonlinear HCE SPSA (phase limits, lazy thresholds, king danger, complexity/scale) — **V**
     - [ ] **D.5.2** Fit Stockfish-form `UCI_ShowWDL` and `+100 cp = 50% win` score normalization — **I1**
