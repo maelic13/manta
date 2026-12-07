@@ -53,41 +53,69 @@ pub const ReferenceBreakdown = struct {
     endgame_scale_override: bool = false,
 };
 
-/// Evaluates Ticket 1+2+3 slices (`MaterialInfo`, `psq`, `imbalance`, `pawns`,
-/// `shelter`, `knights`, `bishops`, `rooks`, `queens`, `mobility`) with exact
-/// `sf_11` integer arithmetic using the supplied `PawnTable`.
-pub fn evaluateUpToPieces(
+inline fn lazySkip(score_val: Tapered, threshold: i32, npm_total: i32) bool {
+    const abs_sum: i32 = @intCast(@abs(score_val.mg + score_val.eg));
+    return @divTrunc(abs_sum, 2) > threshold + @divTrunc(npm_total, 64);
+}
+
+/// Evaluates Ticket 1..4 slices (`psq`, `imbalance`, `pawns`, `shelter`,
+/// `knights`, `bishops`, `rooks`, `queens`, `mobility`, `king`, `passed`,
+/// `threats`, `space`, `lazy`) with exact `sf_11` integer arithmetic.
+pub fn evaluateUpToSpace(
     table: *sf11_pawns.PawnTable,
     pos: *const position.Position,
     p: *const sf11_params.Values,
 ) ReferenceBreakdown {
+    const s = sf11_params.structure_defaults;
     const mi = sf11_material.computeMaterialInfo(pos, p);
+    const npm_total: i32 = @as(i32, mi.npm[0]) + @as(i32, mi.npm[1]);
     const psq = sf11_material.computePsq(pos, p);
+    const imb = Tapered{ .mg = mi.imbalance, .eg = mi.imbalance };
     const pe = sf11_pawns.probe(table, pos, p);
     const pwn = Tapered.minus(pe.pawnScore(.white), pe.pawnScore(.black));
     const shl = Tapered.minus(pe.kingSafety(.white, pos, p), pe.kingSafety(.black, pos, p));
 
-    var ctx = sf11_terms.EvalContext.init(pos, pe, p);
-    const kn = Tapered.minus(ctx.piecesSide(.white, .knight), ctx.piecesSide(.black, .knight));
-    const bi = Tapered.minus(ctx.piecesSide(.white, .bishop), ctx.piecesSide(.black, .bishop));
-    const ro = Tapered.minus(ctx.piecesSide(.white, .rook), ctx.piecesSide(.black, .rook));
-    const qu = Tapered.minus(ctx.piecesSide(.white, .queen), ctx.piecesSide(.black, .queen));
-    const mob = Tapered.minus(ctx.mobility[0], ctx.mobility[1]);
-
-    return .{
+    var br = ReferenceBreakdown{
         .psq = psq,
-        .imbalance = .{ .mg = mi.imbalance, .eg = mi.imbalance },
+        .imbalance = imb,
         .pawns = pwn,
         .shelter = shl,
-        .knights = kn,
-        .bishops = bi,
-        .rooks = ro,
-        .queens = qu,
-        .mobility = mob,
         .phase = mi.phase,
         .entrysf_w = mi.factor[0],
         .entrysf_b = mi.factor[1],
     };
+
+    var total = Tapered.plus(Tapered.plus(psq, imb), pwn);
+    if (lazySkip(total, s.lazy_threshold_1, npm_total)) {
+        br.lazy = 1;
+        return br;
+    }
+
+    var ctx = sf11_terms.EvalContext.init(pos, pe, p);
+    br.knights = Tapered.minus(ctx.piecesSide(.white, .knight), ctx.piecesSide(.black, .knight));
+    br.bishops = Tapered.minus(ctx.piecesSide(.white, .bishop), ctx.piecesSide(.black, .bishop));
+    br.rooks = Tapered.minus(ctx.piecesSide(.white, .rook), ctx.piecesSide(.black, .rook));
+    br.queens = Tapered.minus(ctx.piecesSide(.white, .queen), ctx.piecesSide(.black, .queen));
+    br.mobility = Tapered.minus(ctx.mobility[0], ctx.mobility[1]);
+    br.king = Tapered.minus(ctx.kingSide(.white), ctx.kingSide(.black));
+    br.passed = Tapered.minus(ctx.passedSide(.white), ctx.passedSide(.black));
+
+    total.add(br.knights);
+    total.add(br.bishops);
+    total.add(br.rooks);
+    total.add(br.queens);
+    total.add(br.mobility);
+    total.add(br.king);
+    total.add(br.passed);
+
+    if (lazySkip(total, s.lazy_threshold_2, npm_total)) {
+        br.lazy = 2;
+        return br;
+    }
+
+    br.threats = Tapered.minus(ctx.threatsSide(.white), ctx.threatsSide(.black));
+    br.space = Tapered.minus(ctx.spaceSide(.white, npm_total), ctx.spaceSide(.black, npm_total));
+    return br;
 }
 
 pub const Sf11 = struct {
@@ -142,13 +170,17 @@ pub const Sf11 = struct {
         pos: *const position.Position,
         sink: *Sink,
     ) score.Score {
-        const br = evaluateUpToPieces(&evaluator_state.pawn_table, pos, self.params_ptr);
+        const br = evaluateUpToSpace(&evaluator_state.pawn_table, pos, self.params_ptr);
         var total = Tapered.plus(Tapered.plus(br.psq, br.imbalance), br.pawns);
         total.add(br.knights);
         total.add(br.bishops);
         total.add(br.rooks);
         total.add(br.queens);
         total.add(br.mobility);
+        total.add(br.king);
+        total.add(br.passed);
+        total.add(br.threats);
+        total.add(br.space);
         const ph: i32 = br.phase;
         const v = @divTrunc(total.mg * ph + total.eg * (128 - ph), 128);
         const s = sf11_params.structure_defaults;

@@ -270,4 +270,311 @@ pub const EvalContext = struct {
 
         return score;
     }
+
+    pub fn kingSide(self: *const EvalContext, comptime us: types.Color) Tapered {
+        const them = comptime us.opposite();
+        const us_idx = comptime us.index();
+        const them_idx = comptime them.index();
+        const camp: Bitboard = if (us == .white)
+            ~(sf11_pawns.rankBb(5) | sf11_pawns.rankBb(6) | sf11_pawns.rankBb(7))
+        else
+            ~(sf11_pawns.rankBb(0) | sf11_pawns.rankBb(1) | sf11_pawns.rankBb(2));
+
+        const pos = self.pos;
+        const p = self.p;
+        const s = sf11_params.structure_defaults;
+        const ksq_enum = pos.physical.king_square[us_idx];
+        const ksq: usize = ksq_enum.index();
+
+        var score = self.pe.kingSafety(us, pos, p);
+
+        const weak = self.attacked_by[them_idx][0] &
+            ~self.attacked_by2[us_idx] &
+            (~self.attacked_by[us_idx][0] |
+                self.attacked_by[us_idx][types.PieceType.king.index()] |
+                self.attacked_by[us_idx][types.PieceType.queen.index()]);
+
+        const safe = ~pos.physical.by_color[them_idx] &
+            (~self.attacked_by[us_idx][0] | (weak & self.attacked_by2[them_idx]));
+
+        const occ_no_own_q = pos.physical.occupied() ^ pos.physical.pieces(us, .queen);
+        const b1_rays = attacks.rook(ksq_enum, occ_no_own_q);
+        const b2_rays = attacks.bishop(ksq_enum, occ_no_own_q);
+
+        var king_danger: i32 = 0;
+        var unsafe_checks: Bitboard = 0;
+
+        const rook_checks = b1_rays & self.attacked_by[them_idx][types.PieceType.rook.index()] & safe;
+        if (rook_checks != 0) {
+            king_danger += p.safe_check[2][@intFromBool(sf11_pawns.moreThanOne(rook_checks))];
+        } else {
+            unsafe_checks |= b1_rays & self.attacked_by[them_idx][types.PieceType.rook.index()];
+        }
+
+        const queen_checks = (b1_rays | b2_rays) &
+            self.attacked_by[them_idx][types.PieceType.queen.index()] &
+            safe &
+            ~(self.attacked_by[us_idx][types.PieceType.queen.index()] | rook_checks);
+        if (queen_checks != 0) {
+            king_danger += p.safe_check[3][@intFromBool(sf11_pawns.moreThanOne(queen_checks))];
+        }
+
+        const bishop_checks = b2_rays &
+            self.attacked_by[them_idx][types.PieceType.bishop.index()] &
+            safe &
+            ~queen_checks;
+        if (bishop_checks != 0) {
+            king_danger += p.safe_check[1][@intFromBool(sf11_pawns.moreThanOne(bishop_checks))];
+        } else {
+            unsafe_checks |= b2_rays & self.attacked_by[them_idx][types.PieceType.bishop.index()];
+        }
+
+        const knight_checks = attacks.knight[ksq] & self.attacked_by[them_idx][types.PieceType.knight.index()];
+        if ((knight_checks & safe) != 0) {
+            king_danger += p.safe_check[0][@intFromBool(sf11_pawns.moreThanOne(knight_checks & safe))];
+        } else {
+            unsafe_checks |= knight_checks;
+        }
+
+        const kf_camp = king_flank[ksq & 7] & camp;
+        const fb1 = self.attacked_by[them_idx][0] & kf_camp;
+        const fb2 = fb1 & self.attacked_by2[them_idx];
+        const fb3 = self.attacked_by[us_idx][0] & kf_camp;
+
+        const king_flank_attack: i32 = @intCast(@popCount(fb1) + @popCount(fb2));
+        const king_flank_defense: i32 = @intCast(@popCount(fb3));
+
+        const no_enemy_queen: i32 = @intFromBool(
+            pos.physical.piece_count[types.Piece.make(them, .queen).index()] == 0,
+        );
+        const knight_defender: i32 = @intFromBool(
+            (self.attacked_by[us_idx][types.PieceType.knight.index()] &
+                self.attacked_by[us_idx][types.PieceType.king.index()]) != 0,
+        );
+
+        king_danger += self.king_attackers_count[them_idx] * self.king_attackers_weight[them_idx] +
+            @as(i32, p.kd_weak_ring) * @as(i32, @intCast(@popCount(self.king_ring[us_idx] & weak))) +
+            @as(i32, p.kd_unsafe_checks) * @as(i32, @intCast(@popCount(unsafe_checks))) +
+            @as(i32, p.kd_blockers) * @as(i32, @intCast(@popCount(self.blockers_for_king[us_idx]))) +
+            @as(i32, p.kd_king_attacks) * self.king_attacks_count[them_idx] +
+            @divTrunc(@as(i32, p.kd_flank_attack_sq_num) * king_flank_attack * king_flank_attack, 8) +
+            (self.mobility[them_idx].mg - self.mobility[us_idx].mg) -
+            @as(i32, p.kd_no_queen) * no_enemy_queen -
+            @as(i32, p.kd_knight_defender) * knight_defender -
+            @divTrunc(@as(i32, p.kd_shelter_mg_num) * score.mg, 8) -
+            @as(i32, p.kd_flank_defense) * king_flank_defense +
+            @as(i32, p.kd_offset);
+
+        if (king_danger > s.king_danger_threshold) {
+            score.mg -= @divTrunc(king_danger * king_danger, s.king_danger_mg_div);
+            score.eg -= @divTrunc(king_danger, s.king_danger_eg_div);
+        }
+
+        if ((pos.physical.by_type[types.PieceType.pawn.index()] & king_flank[ksq & 7]) == 0) {
+            score.subScore2(p.pawnless_flank);
+        }
+
+        score.subScaled(p.flank_attacks, king_flank_attack);
+        return score;
+    }
+
+    pub fn passedSide(self: *const EvalContext, comptime us: types.Color) Tapered {
+        const them = comptime us.opposite();
+        const us_idx = comptime us.index();
+        const them_idx = comptime them.index();
+        const pos = self.pos;
+        const p = self.p;
+
+        const ksq_us: usize = pos.physical.king_square[us_idx].index();
+        const ksq_them: usize = pos.physical.king_square[them_idx].index();
+        const rq_all = pos.physical.by_type[types.PieceType.rook.index()] |
+            pos.physical.by_type[types.PieceType.queen.index()];
+
+        var b = self.pe.passed_pawns[us_idx];
+        const blocked_passers = b & sf11_pawns.shiftDown(us, pos.physical.pieces(them, .pawn));
+        if (blocked_passers != 0) {
+            const helpers = sf11_pawns.shiftUp(us, pos.physical.pieces(us, .pawn)) &
+                ~pos.physical.by_color[them_idx] &
+                (~self.attacked_by2[them_idx] | self.attacked_by[us_idx][0]);
+            b &= ~blocked_passers | sf11_pawns.shiftWest(helpers) | sf11_pawns.shiftEast(helpers);
+        }
+
+        var score: Tapered = .{};
+        while (b != 0) {
+            const sq: usize = @intCast(@ctz(b));
+            b &= b - 1;
+
+            const r = sf11_pawns.relativeRank(us, sq >> 3);
+            var bonus = Tapered.fromScore2(p.passed_rank[r]);
+
+            if (r > 2) {
+                const ri = r - 3;
+                const block_sq: usize = if (us == .white) sq + 8 else sq - 8;
+
+                const prox_them: usize = @intCast(@min(sf11_pawns.chebyshevDist(ksq_them, block_sq), 5));
+                const prox_us: usize = @intCast(@min(sf11_pawns.chebyshevDist(ksq_us, block_sq), 5));
+                if (prox_them != 0) bonus.eg += p.passed_king_them_eg[ri][prox_them - 1];
+                if (prox_us != 0) bonus.eg += p.passed_king_us_eg[ri][prox_us - 1];
+
+                if (r != 6) {
+                    const block_sq2: usize = if (us == .white) block_sq + 8 else block_sq - 8;
+                    const prox_us2: usize = @intCast(@min(sf11_pawns.chebyshevDist(ksq_us, block_sq2), 5));
+                    if (prox_us2 != 0) bonus.eg += p.passed_king_us2_eg[ri][prox_us2 - 1];
+                }
+
+                if (pos.physical.board[block_sq] == .none) {
+                    const squares_to_queen = sf11_pawns.forwardFileBb(us, sq);
+                    var unsafe_squares = sf11_pawns.passedPawnSpan(us, sq);
+                    const bb = sf11_pawns.forwardFileBb(them, sq) & rq_all;
+
+                    if ((pos.physical.by_color[them_idx] & bb) == 0) {
+                        unsafe_squares &= self.attacked_by[them_idx][0];
+                    }
+
+                    const block_bit: Bitboard = @as(Bitboard, 1) << @intCast(block_sq);
+                    const path_state: usize = if (unsafe_squares == 0)
+                        3
+                    else if ((unsafe_squares & squares_to_queen) == 0)
+                        2
+                    else if ((unsafe_squares & block_bit) == 0)
+                        1
+                    else
+                        0;
+
+                    const defended: usize = @intFromBool(
+                        (pos.physical.by_color[us_idx] & bb) != 0 or
+                            (self.attacked_by[us_idx][0] & block_bit) != 0,
+                    );
+
+                    bonus.addScore2(p.passed_free[ri][path_state * 2 + defended]);
+                }
+            }
+
+            score.add(bonus);
+            score.subScaled(p.passed_file, @intCast(sf11_params.edgeDistance(sq & 7)));
+        }
+
+        return score;
+    }
+
+    pub fn threatsSide(self: *const EvalContext, comptime us: types.Color) Tapered {
+        const them = comptime us.opposite();
+        const us_idx = comptime us.index();
+        const them_idx = comptime them.index();
+        const trank3: Bitboard = if (us == .white) sf11_pawns.rankBb(2) else sf11_pawns.rankBb(5);
+
+        const pos = self.pos;
+        const p = self.p;
+        const occ = pos.physical.occupied();
+        const all_pawns = pos.physical.by_type[types.PieceType.pawn.index()];
+        const non_pawn_enemies = pos.physical.by_color[them_idx] & ~all_pawns;
+
+        const strongly_protected = self.attacked_by[them_idx][types.PieceType.pawn.index()] |
+            (self.attacked_by2[them_idx] & ~self.attacked_by2[us_idx]);
+        const defended = non_pawn_enemies & strongly_protected;
+        const weak = pos.physical.by_color[them_idx] & ~strongly_protected & self.attacked_by[us_idx][0];
+
+        var score: Tapered = .{};
+
+        if ((defended | weak) != 0) {
+            var b = (defended | weak) &
+                (self.attacked_by[us_idx][types.PieceType.knight.index()] |
+                    self.attacked_by[us_idx][types.PieceType.bishop.index()]);
+            while (b != 0) {
+                const sq: usize = @intCast(@ctz(b));
+                b &= b - 1;
+                const pt = pos.physical.board[sq].pieceType();
+                if (pt != .king) score.addScore2(p.threat_by_minor[pt.index()]);
+            }
+
+            b = weak & self.attacked_by[us_idx][types.PieceType.rook.index()];
+            while (b != 0) {
+                const sq: usize = @intCast(@ctz(b));
+                b &= b - 1;
+                const pt = pos.physical.board[sq].pieceType();
+                if (pt != .king) score.addScore2(p.threat_by_rook[pt.index()]);
+            }
+
+            if ((weak & self.attacked_by[us_idx][types.PieceType.king.index()]) != 0) {
+                score.addScore2(p.threat_by_king);
+            }
+
+            const hang_mask = ~self.attacked_by[them_idx][0] |
+                (non_pawn_enemies & self.attacked_by2[us_idx]);
+            score.addScaled(p.hanging, @intCast(@popCount(weak & hang_mask)));
+
+            score.addScaled(
+                p.weak_queen_protection,
+                @intCast(@popCount(weak & self.attacked_by[them_idx][types.PieceType.queen.index()])),
+            );
+        }
+
+        const restricted = self.attacked_by[them_idx][0] & ~strongly_protected & self.attacked_by[us_idx][0];
+        score.addScaled(p.restricted_piece, @intCast(@popCount(restricted)));
+
+        const safe = ~self.attacked_by[them_idx][0] | self.attacked_by[us_idx][0];
+
+        const safe_pawn_threats = sf11_pawns.pawnAttacksBb(us, pos.physical.pieces(us, .pawn) & safe) &
+            non_pawn_enemies;
+        score.addScaled(p.threat_by_safe_pawn, @intCast(@popCount(safe_pawn_threats)));
+
+        var push = sf11_pawns.shiftUp(us, pos.physical.pieces(us, .pawn)) & ~occ;
+        push |= sf11_pawns.shiftUp(us, push & trank3) & ~occ;
+        push &= ~self.attacked_by[them_idx][types.PieceType.pawn.index()] & safe;
+        const push_threats = sf11_pawns.pawnAttacksBb(us, push) & non_pawn_enemies;
+        score.addScaled(p.threat_by_pawn_push, @intCast(@popCount(push_threats)));
+
+        if (pos.physical.piece_count[types.Piece.make(them, .queen).index()] == 1) {
+            const queen_imbalance = pos.physical.piece_count[types.Piece.make(us, .queen).index()] == 0;
+            const qsq: usize = @intCast(@ctz(pos.physical.pieces(them, .queen)));
+            const qsq_enum = types.Square.fromIndex(@intCast(qsq));
+            const qsafe = self.mobility_area[us_idx] & ~pos.physical.pieces(us, .pawn) & ~strongly_protected;
+            const mult: i32 = 1 + @as(i32, @intFromBool(queen_imbalance));
+
+            const knight_on_q = self.attacked_by[us_idx][types.PieceType.knight.index()] &
+                attacks.knight[qsq] & qsafe;
+            score.addScaled(p.knight_on_queen, @as(i32, @intCast(@popCount(knight_on_q))) * mult);
+
+            const slider_on_q = ((self.attacked_by[us_idx][types.PieceType.bishop.index()] & attacks.bishop(qsq_enum, occ)) |
+                (self.attacked_by[us_idx][types.PieceType.rook.index()] & attacks.rook(qsq_enum, occ))) &
+                qsafe & self.attacked_by2[us_idx];
+            score.addScaled(p.slider_on_queen, @as(i32, @intCast(@popCount(slider_on_q))) * mult);
+        }
+
+        return score;
+    }
+
+    pub fn spaceSide(self: *const EvalContext, comptime us: types.Color, npm_total: i32) Tapered {
+        const s = sf11_params.structure_defaults;
+        if (npm_total < s.space_threshold) return .{};
+
+        const them = comptime us.opposite();
+        const us_idx = comptime us.index();
+        const them_idx = comptime them.index();
+        const space_mask: Bitboard = center_files & if (us == .white)
+            (sf11_pawns.rankBb(1) | sf11_pawns.rankBb(2) | sf11_pawns.rankBb(3))
+        else
+            (sf11_pawns.rankBb(6) | sf11_pawns.rankBb(5) | sf11_pawns.rankBb(4));
+
+        const pos = self.pos;
+        const our_pawns = pos.physical.pieces(us, .pawn);
+        const safe = space_mask &
+            ~our_pawns &
+            ~self.attacked_by[them_idx][types.PieceType.pawn.index()];
+
+        // Covers 0, 1, 2, and 3 squares behind friendly pawns (exact 9587eeeb 2-shift cascade).
+        var behind = our_pawns;
+        behind |= sf11_pawns.shiftDown(us, behind);
+        behind |= sf11_pawns.shiftDown(us, sf11_pawns.shiftDown(us, behind));
+
+        const bonus: i32 = @intCast(@popCount(safe) +
+            @popCount(behind & safe & ~self.attacked_by[them_idx][0]));
+        const all_pieces_us: i32 = @intCast(@popCount(pos.physical.by_color[us_idx]));
+        const weight: i32 = all_pieces_us - 3 + @min(@as(i32, self.pe.blocked_count), 9);
+
+        return .{
+            .mg = @divTrunc(bonus * weight * weight * @as(i32, self.p.space_weight_num), 256),
+            .eg = 0,
+        };
+    }
 };

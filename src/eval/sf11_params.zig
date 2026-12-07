@@ -251,10 +251,10 @@ fn buildConnected(comptime is_eg: bool) [72]i16 {
     return out;
 }
 
-fn buildPassedKingThemEg() [3][5]i16 {
-    var out: [3][5]i16 = @splat(@splat(0));
-    for (0..3) |ri| {
-        const r: i32 = @intCast(ri + 4);
+fn buildPassedKingThemEg() [4][5]i16 {
+    var out: [4][5]i16 = @splat(@splat(0));
+    for (0..4) |ri| {
+        const r: i32 = @intCast(ri + 3);
         const w: i32 = 5 * r - 13;
         for (0..5) |di| {
             const d: i32 = @intCast(di + 1);
@@ -264,10 +264,10 @@ fn buildPassedKingThemEg() [3][5]i16 {
     return out;
 }
 
-fn buildPassedKingUsEg() [3][5]i16 {
-    var out: [3][5]i16 = @splat(@splat(0));
-    for (0..3) |ri| {
-        const r: i32 = @intCast(ri + 4);
+fn buildPassedKingUsEg() [4][5]i16 {
+    var out: [4][5]i16 = @splat(@splat(0));
+    for (0..4) |ri| {
+        const r: i32 = @intCast(ri + 3);
         const w: i32 = 5 * r - 13;
         for (0..5) |di| {
             const d: i32 = @intCast(di + 1);
@@ -277,10 +277,10 @@ fn buildPassedKingUsEg() [3][5]i16 {
     return out;
 }
 
-fn buildPassedKingUs2Eg() [3][5]i16 {
-    var out: [3][5]i16 = @splat(@splat(0));
-    for (0..2) |ri| {
-        const r: i32 = @intCast(ri + 4);
+fn buildPassedKingUs2Eg() [4][5]i16 {
+    var out: [4][5]i16 = @splat(@splat(0));
+    for (0..3) |ri| {
+        const r: i32 = @intCast(ri + 3);
         const w: i32 = 5 * r - 13;
         for (0..5) |di| {
             const d: i32 = @intCast(di + 1);
@@ -290,11 +290,11 @@ fn buildPassedKingUs2Eg() [3][5]i16 {
     return out;
 }
 
-fn buildPassedFree() [3][8]Score2 {
+fn buildPassedFree() [4][8]Score2 {
     const k_bases = [4]i32{ 0, 9, 20, 35 };
-    var out: [3][8]Score2 = @splat(@splat(.{}));
-    for (0..3) |ri| {
-        const r: i32 = @intCast(ri + 4);
+    var out: [4][8]Score2 = @splat(@splat(.{}));
+    for (0..4) |ri| {
+        const r: i32 = @intCast(ri + 3);
         const w: i32 = 5 * r - 13;
         for (0..4) |path_state| {
             for (0..2) |defended| {
@@ -411,10 +411,10 @@ pub const Values = struct {
         s2(0, 0), s2(10, 28), s2(17, 33), s2(15, 41), s2(62, 72), s2(168, 177), s2(276, 260),
     },
     passed_file: Score2 = s2(11, 8),
-    passed_king_them_eg: [3][5]i16 = buildPassedKingThemEg(),
-    passed_king_us_eg: [3][5]i16 = buildPassedKingUsEg(),
-    passed_king_us2_eg: [3][5]i16 = buildPassedKingUs2Eg(),
-    passed_free: [3][8]Score2 = buildPassedFree(),
+    passed_king_them_eg: [4][5]i16 = buildPassedKingThemEg(),
+    passed_king_us_eg: [4][5]i16 = buildPassedKingUsEg(),
+    passed_king_us2_eg: [4][5]i16 = buildPassedKingUs2Eg(),
+    passed_free: [4][8]Score2 = buildPassedFree(),
 
     // --- Tempo (sf_11 units; converted to cp as @divTrunc(tempo * 512, 1024) = 14) ---
     tempo: i16 = 28,
@@ -480,9 +480,9 @@ test "sf11_params connected and passed linearized seeds match exact formulas" {
     try std.testing.expectEqual(@as(i16, 21), defaults.connected_mg[r1_idx]);
     try std.testing.expectEqual(@as(i16, -5), defaults.connected_eg[r1_idx]);
 
-    // Check passed proximity exact integer distributivity at r=5 (ri=1, w=12), d=3
-    try std.testing.expectEqual(@as(i16, @divTrunc(3 * 19, 4) * 12), defaults.passed_king_them_eg[1][2]);
-    try std.testing.expectEqual(@as(i16, -(3 * 2) * 12), defaults.passed_king_us_eg[1][2]);
-    try std.testing.expectEqual(@as(i16, -3 * 12), defaults.passed_king_us2_eg[1][2]);
-    try std.testing.expectEqual(@as(i16, 0), defaults.passed_king_us2_eg[2][2]);
+    // Check passed proximity exact integer distributivity at r=5 (ri=2, w=12), d=3
+    try std.testing.expectEqual(@as(i16, @divTrunc(3 * 19, 4) * 12), defaults.passed_king_them_eg[2][2]);
+    try std.testing.expectEqual(@as(i16, -(3 * 2) * 12), defaults.passed_king_us_eg[2][2]);
+    try std.testing.expectEqual(@as(i16, -3 * 12), defaults.passed_king_us2_eg[2][2]);
+    try std.testing.expectEqual(@as(i16, 0), defaults.passed_king_us2_eg[3][2]);
 }

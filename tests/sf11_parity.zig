@@ -117,7 +117,14 @@ fn parseRow(line: []const u8) !RefRow {
     return row;
 }
 
-test "sf11 Ticket 1+2+3 exact integer parity: psq, phase, entrysf, imbalance, pawns, shelter, pieces, mobility" {
+fn expectField(fen: []const u8, comptime name: []const u8, expected: i32, actual: i32) !void {
+    if (expected != actual) {
+        std.debug.print("MISMATCH {s}: expected={d} actual={d} fen={s}\n", .{ name, expected, actual, fen });
+        return error.ParityMismatch;
+    }
+}
+
+test "sf11 Ticket 1..4 exact integer parity: all main eval terms + lazy1/lazy2 across 12k+ fixture" {
     const allocator = std.testing.allocator;
     const raw = try std.Io.Dir.cwd().readFileAlloc(
         std.testing.io,
@@ -138,7 +145,8 @@ test "sf11 Ticket 1+2+3 exact integer parity: psq, phase, entrysf, imbalance, pa
     var total_rows: usize = 0;
     var general_rows: usize = 0;
     var non_registered_rows: usize = 0;
-    var non_lazy1_rows: usize = 0;
+    var lazy1_rows: usize = 0;
+    var lazy2_rows: usize = 0;
 
     while (lines.next()) |raw_line| {
         const line = std.mem.trimEnd(u8, raw_line, "\r");
@@ -148,41 +156,71 @@ test "sf11 Ticket 1+2+3 exact integer parity: psq, phase, entrysf, imbalance, pa
 
         var state: chess.position.PositionState = .{};
         const pos = try chess.fen.parse(row.fen, &state);
-        const br_warm = sf11.evaluateUpToPieces(&warm_table, &pos, &sf11.params.defaults);
+        const br_warm = sf11.evaluateUpToSpace(&warm_table, &pos, &sf11.params.defaults);
 
         var cold_table: sf11.pawns.PawnTable = .{};
-        const br_cold = sf11.evaluateUpToPieces(&cold_table, &pos, &sf11.params.defaults);
+        const br_cold = sf11.evaluateUpToSpace(&cold_table, &pos, &sf11.params.defaults);
         try std.testing.expectEqual(br_cold.pawns, br_warm.pawns);
         try std.testing.expectEqual(br_cold.shelter, br_warm.shelter);
+        try std.testing.expectEqual(br_cold.king, br_warm.king);
+        try std.testing.expectEqual(br_cold.passed, br_warm.passed);
 
-        try std.testing.expectEqual(row.ph, @as(i32, br_warm.phase));
+        try expectField(row.fen, "ph", row.ph, @as(i32, br_warm.phase));
         if (row.specialised == 0) {
             general_rows += 1;
-            try std.testing.expectEqual(row.psq_mg, br_warm.psq.mg);
-            try std.testing.expectEqual(row.psq_eg, br_warm.psq.eg);
-            try std.testing.expectEqual(row.pawns_mg, br_warm.pawns.mg);
-            try std.testing.expectEqual(row.pawns_eg, br_warm.pawns.eg);
-            try std.testing.expectEqual(row.shelter_mg, br_warm.shelter.mg);
-            try std.testing.expectEqual(row.shelter_eg, br_warm.shelter.eg);
-            if (row.lazy != 1) {
-                non_lazy1_rows += 1;
-                try std.testing.expectEqual(row.knights_mg, br_warm.knights.mg);
-                try std.testing.expectEqual(row.knights_eg, br_warm.knights.eg);
-                try std.testing.expectEqual(row.bishops_mg, br_warm.bishops.mg);
-                try std.testing.expectEqual(row.bishops_eg, br_warm.bishops.eg);
-                try std.testing.expectEqual(row.rooks_mg, br_warm.rooks.mg);
-                try std.testing.expectEqual(row.rooks_eg, br_warm.rooks.eg);
-                try std.testing.expectEqual(row.queens_mg, br_warm.queens.mg);
-                try std.testing.expectEqual(row.queens_eg, br_warm.queens.eg);
-                try std.testing.expectEqual(row.mobility_mg, br_warm.mobility.mg);
-                try std.testing.expectEqual(row.mobility_eg, br_warm.mobility.eg);
-            }
+            try expectField(row.fen, "psq_mg", row.psq_mg, br_warm.psq.mg);
+            try expectField(row.fen, "psq_eg", row.psq_eg, br_warm.psq.eg);
+            try expectField(row.fen, "pawns_mg", row.pawns_mg, br_warm.pawns.mg);
+            try expectField(row.fen, "pawns_eg", row.pawns_eg, br_warm.pawns.eg);
+            try expectField(row.fen, "shelter_mg", row.shelter_mg, br_warm.shelter.mg);
+            try expectField(row.fen, "shelter_eg", row.shelter_eg, br_warm.shelter.eg);
+
             if (row.registered == 0) {
                 non_registered_rows += 1;
-                try std.testing.expectEqual(row.imbalance_mg, br_warm.imbalance.mg);
-                try std.testing.expectEqual(row.imbalance_eg, br_warm.imbalance.eg);
-                try std.testing.expectEqual(row.entrysf_w, @as(i32, br_warm.entrysf_w));
-                try std.testing.expectEqual(row.entrysf_b, @as(i32, br_warm.entrysf_b));
+                try expectField(row.fen, "imbalance_mg", row.imbalance_mg, br_warm.imbalance.mg);
+                try expectField(row.fen, "imbalance_eg", row.imbalance_eg, br_warm.imbalance.eg);
+                try expectField(row.fen, "entrysf_w", row.entrysf_w, @as(i32, br_warm.entrysf_w));
+                try expectField(row.fen, "entrysf_b", row.entrysf_b, @as(i32, br_warm.entrysf_b));
+                try expectField(row.fen, "lazy", row.lazy, @as(i32, br_warm.lazy));
+                if (row.lazy == 1) lazy1_rows += 1;
+                if (row.lazy == 2) lazy2_rows += 1;
+                try expectField(row.fen, "knights_mg", row.knights_mg, br_warm.knights.mg);
+                try expectField(row.fen, "knights_eg", row.knights_eg, br_warm.knights.eg);
+                try expectField(row.fen, "bishops_mg", row.bishops_mg, br_warm.bishops.mg);
+                try expectField(row.fen, "bishops_eg", row.bishops_eg, br_warm.bishops.eg);
+                try expectField(row.fen, "rooks_mg", row.rooks_mg, br_warm.rooks.mg);
+                try expectField(row.fen, "rooks_eg", row.rooks_eg, br_warm.rooks.eg);
+                try expectField(row.fen, "queens_mg", row.queens_mg, br_warm.queens.mg);
+                try expectField(row.fen, "queens_eg", row.queens_eg, br_warm.queens.eg);
+                try expectField(row.fen, "mobility_mg", row.mobility_mg, br_warm.mobility.mg);
+                try expectField(row.fen, "mobility_eg", row.mobility_eg, br_warm.mobility.eg);
+                try expectField(row.fen, "king_mg", row.king_mg, br_warm.king.mg);
+                try expectField(row.fen, "king_eg", row.king_eg, br_warm.king.eg);
+                try expectField(row.fen, "passed_mg", row.passed_mg, br_warm.passed.mg);
+                try expectField(row.fen, "passed_eg", row.passed_eg, br_warm.passed.eg);
+                try expectField(row.fen, "threats_mg", row.threats_mg, br_warm.threats.mg);
+                try expectField(row.fen, "threats_eg", row.threats_eg, br_warm.threats.eg);
+                try expectField(row.fen, "space_mg", row.space_mg, br_warm.space.mg);
+                try expectField(row.fen, "space_eg", row.space_eg, br_warm.space.eg);
+            } else if (row.lazy == 0 and br_warm.lazy == 0) {
+                try expectField(row.fen, "knights_mg", row.knights_mg, br_warm.knights.mg);
+                try expectField(row.fen, "knights_eg", row.knights_eg, br_warm.knights.eg);
+                try expectField(row.fen, "bishops_mg", row.bishops_mg, br_warm.bishops.mg);
+                try expectField(row.fen, "bishops_eg", row.bishops_eg, br_warm.bishops.eg);
+                try expectField(row.fen, "rooks_mg", row.rooks_mg, br_warm.rooks.mg);
+                try expectField(row.fen, "rooks_eg", row.rooks_eg, br_warm.rooks.eg);
+                try expectField(row.fen, "queens_mg", row.queens_mg, br_warm.queens.mg);
+                try expectField(row.fen, "queens_eg", row.queens_eg, br_warm.queens.eg);
+                try expectField(row.fen, "mobility_mg", row.mobility_mg, br_warm.mobility.mg);
+                try expectField(row.fen, "mobility_eg", row.mobility_eg, br_warm.mobility.eg);
+                try expectField(row.fen, "king_mg", row.king_mg, br_warm.king.mg);
+                try expectField(row.fen, "king_eg", row.king_eg, br_warm.king.eg);
+                try expectField(row.fen, "passed_mg", row.passed_mg, br_warm.passed.mg);
+                try expectField(row.fen, "passed_eg", row.passed_eg, br_warm.passed.eg);
+                try expectField(row.fen, "threats_mg", row.threats_mg, br_warm.threats.mg);
+                try expectField(row.fen, "threats_eg", row.threats_eg, br_warm.threats.eg);
+                try expectField(row.fen, "space_mg", row.space_mg, br_warm.space.mg);
+                try expectField(row.fen, "space_eg", row.space_eg, br_warm.space.eg);
             }
         }
     }
@@ -190,5 +228,6 @@ test "sf11 Ticket 1+2+3 exact integer parity: psq, phase, entrysf, imbalance, pa
     try std.testing.expect(total_rows >= 12_000);
     try std.testing.expect(general_rows >= 11_000);
     try std.testing.expect(non_registered_rows >= 11_000);
-    try std.testing.expect(non_lazy1_rows >= 10_000);
+    try std.testing.expect(lazy1_rows >= 500);
+    try std.testing.expect(lazy2_rows >= 500);
 }
