@@ -23,7 +23,7 @@ const sample_ns = 150 * std.time.ns_per_ms;
 // itself is unchanged throughout, so throughput stays comparable across all of
 // them.
 // See `docs/EVAL_BENCHMARK.md` for the full history and the schema contract.
-const expected_checksum: i64 = -260;
+const expected_checksum: i64 = if (manta.eval.hce.eval_rebuild) -96 else -260;
 const fens = [_][]const u8{
     manta.chess.fen.start_position,
     "r3k2r/p1ppqpb1/bn2pnp1/2pP4/1p2P3/2N2N2/PPQBBPPP/R3K2R w KQkq - 0 1",

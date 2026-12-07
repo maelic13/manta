@@ -79,9 +79,9 @@ pub fn main(init: std.process.Init) !void {
             if (args.next() != null) return error.UnexpectedArgument;
             var root: manta.chess.position.PositionState = .{};
             const value = try manta.chess.fen.parse(fen_text, &root);
-            var production_state: manta.eval.hce.Hce.State = .{};
+            var production_state: manta.eval.hce.LegacyHce.State = .{};
             var disabled: manta.eval.trace.Disabled = .{};
-            const production = manta.eval.hce.Hce.evaluate(
+            const production = manta.eval.hce.LegacyHce.evaluate(
                 manta.eval.trace.Disabled,
                 &.{},
                 &production_state,
@@ -202,7 +202,7 @@ fn compileDataset(
     const event_output = &events_writer.interface;
 
     const Candidate = manta.eval.hce.HceWith(.{ .contextual_space = true });
-    var production_state: manta.eval.hce.Hce.State = .{};
+    var production_state: manta.eval.hce.LegacyHce.State = .{};
     var candidate_state: Candidate.State = .{};
     var samples: u64 = 0;
     var events: u64 = 0;
@@ -233,7 +233,7 @@ fn compileDataset(
             continue;
         };
         var disabled: manta.eval.trace.Disabled = .{};
-        const production = manta.eval.hce.Hce.evaluate(
+        const production = manta.eval.hce.LegacyHce.evaluate(
             manta.eval.trace.Disabled,
             &.{},
             &production_state,
@@ -549,9 +549,9 @@ const Sample = struct {
 };
 
 fn extractSample(catalog: *const Catalog, value: *const manta.chess.position.Position) !Sample {
-    var state: manta.eval.hce.Hce.State = .{};
+    var state: manta.eval.hce.LegacyHce.State = .{};
     var recorder = manta.eval.fit.Recorder.init();
-    const production = manta.eval.hce.Hce.evaluate(
+    const production = manta.eval.hce.LegacyHce.evaluate(
         manta.eval.fit.Recorder,
         &.{},
         &state,
@@ -590,14 +590,14 @@ fn sampleFromRecorder(
 
 fn expectExactComponents(catalog: *const Catalog, value: *const manta.chess.position.Position) !void {
     const TraceBuffer = manta.eval.trace.Buffer(manta.eval.hce.TraceValue, 16);
-    var feature_state: manta.eval.hce.Hce.State = .{};
+    var feature_state: manta.eval.hce.LegacyHce.State = .{};
     var recorder = manta.eval.fit.Recorder.init();
-    _ = manta.eval.hce.Hce.evaluate(manta.eval.fit.Recorder, &.{}, &feature_state, value, &recorder);
+    _ = manta.eval.hce.LegacyHce.evaluate(manta.eval.fit.Recorder, &.{}, &feature_state, value, &recorder);
     const dots = try sparseDot(catalog, &recorder);
 
-    var trace_state: manta.eval.hce.Hce.State = .{};
+    var trace_state: manta.eval.hce.LegacyHce.State = .{};
     var trace = TraceBuffer.init();
-    _ = manta.eval.hce.Hce.evaluate(TraceBuffer, &.{}, &trace_state, value, &trace);
+    _ = manta.eval.hce.LegacyHce.evaluate(TraceBuffer, &.{}, &trace_state, value, &trace);
     const exact = [_]manta.eval.fit.Component{
         .material_pst, .activity, .passed, .pawn_threats, .threats_space,
     };
@@ -722,13 +722,13 @@ test "pawn and quiet-king free surfaces have no hidden residual" {
     var root: manta.chess.position.PositionState = .{};
     const value = try manta.chess.fen.parse("4k3/p7/p7/8/8/7P/7P/4K3 w - - 0 1", &root);
     const TraceBuffer = manta.eval.trace.Buffer(manta.eval.hce.TraceValue, 16);
-    var feature_state: manta.eval.hce.Hce.State = .{};
+    var feature_state: manta.eval.hce.LegacyHce.State = .{};
     var recorder = manta.eval.fit.Recorder.init();
-    _ = manta.eval.hce.Hce.evaluate(manta.eval.fit.Recorder, &.{}, &feature_state, &value, &recorder);
+    _ = manta.eval.hce.LegacyHce.evaluate(manta.eval.fit.Recorder, &.{}, &feature_state, &value, &recorder);
     const dots = try sparseDot(&catalog, &recorder);
-    var trace_state: manta.eval.hce.Hce.State = .{};
+    var trace_state: manta.eval.hce.LegacyHce.State = .{};
     var trace = TraceBuffer.init();
-    _ = manta.eval.hce.Hce.evaluate(TraceBuffer, &.{}, &trace_state, &value, &trace);
+    _ = manta.eval.hce.LegacyHce.evaluate(TraceBuffer, &.{}, &trace_state, &value, &trace);
     try expectComponentDot(.pawns, dots, trace.slice());
     try expectComponentDot(.king_safety, dots, trace.slice());
 }
