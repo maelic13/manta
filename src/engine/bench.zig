@@ -117,7 +117,29 @@ pub fn run(
     table: *search.tt.Table,
     heuristics: *search.ordering.State,
 ) Report {
-    return runWithFeatures(
+    var fallback_state: eval.hce.Hce.State = .{};
+    return runWithEvalState(
+        spec,
+        clock,
+        control,
+        thread,
+        table,
+        heuristics,
+        &fallback_state,
+    );
+}
+
+/// Runs the real scalar search with caller-owned worker evaluator state.
+pub fn runWithEvalState(
+    spec: Spec,
+    clock: anytype,
+    control: anytype,
+    thread: *search.types.ThreadState,
+    table: *search.tt.Table,
+    heuristics: *search.ordering.State,
+    eval_state: *eval.hce.Hce.State,
+) Report {
+    return runWithFeaturesParamsAndEvalState(
         .{},
         spec,
         clock,
@@ -125,6 +147,8 @@ pub fn run(
         thread,
         table,
         heuristics,
+        .{},
+        eval_state,
     );
 }
 
@@ -154,10 +178,36 @@ pub fn runWithFeaturesAndParams(
     heuristics: *search.ordering.State,
     search_params: search.params.Values,
 ) Report {
+    var fallback_state: eval.hce.Hce.State = .{};
+    return runWithFeaturesParamsAndEvalState(
+        features,
+        spec,
+        clock,
+        control,
+        thread,
+        table,
+        heuristics,
+        search_params,
+        &fallback_state,
+    );
+}
+
+fn runWithFeaturesParamsAndEvalState(
+    comptime features: search.types.Features,
+    spec: Spec,
+    clock: anytype,
+    control: anytype,
+    thread: *search.types.ThreadState,
+    table: *search.tt.Table,
+    heuristics: *search.ordering.State,
+    search_params: search.params.Values,
+    eval_state: *eval.hce.Hce.State,
+) Report {
     var report = Report.init(spec);
     for (0..spec.repeats) |repeat| {
         table.clear();
         heuristics.clear();
+        eval_state.clear();
         report.completed_positions = 0;
         report.current_nodes = 0;
         var run_time_ms: u64 = 0;
@@ -175,10 +225,9 @@ pub fn runWithFeaturesAndParams(
             };
             search.board_trace.recordRoot(fen_text);
             var evaluator: eval.hce.Hce = .{};
-            var evaluator_state: eval.hce.Hce.State = .{};
             var sink: eval.trace.Disabled = .{};
             const Binding = eval.contract.Binding(eval.hce.Hce, eval.trace.Disabled);
-            const binding = Binding{ .evaluator = &evaluator, .state = &evaluator_state, .sink = &sink };
+            const binding = Binding{ .evaluator = &evaluator, .state = eval_state, .sink = &sink };
             var observer: search.diagnostics.Disabled = .{};
             const started_ns = clock.nowNs();
             const result = search.baseline.runWithFeaturesAndParams(

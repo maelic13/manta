@@ -1,5 +1,6 @@
 //! Deterministic scalar bootstrap handcrafted evaluation.
 const std = @import("std");
+const eval_build_options = @import("eval_build_options");
 const attacks = @import("../chess/attacks.zig");
 const position = @import("../chess/position.zig");
 const see = @import("../chess/see.zig");
@@ -10,32 +11,15 @@ const endgame = @import("endgame.zig");
 const fit = @import("fit.zig");
 const params = @import("hce_params.zig");
 const phase = @import("phase.zig");
+const sf11 = @import("sf11.zig");
+const trace = @import("trace.zig");
 const winnability = @import("winnability.zig");
 
 const Bitboard = types.Bitboard;
 
-pub const Tapered = struct {
-    middlegame: i32 = 0,
-    endgame: i32 = 0,
-
-    fn add(self: *Tapered, other: Tapered) void {
-        self.middlegame += other.middlegame;
-        self.endgame += other.endgame;
-    }
-
-    fn scaled(value: [2]i16, count: i32) Tapered {
-        return .{
-            .middlegame = @as(i32, value[0]) * count,
-            .endgame = @as(i32, value[1]) * count,
-        };
-    }
-};
-
-pub const TraceValue = union(enum) {
-    tapered: Tapered,
-    phase: u8,
-    total: i32,
-};
+pub const eval_rebuild: bool = eval_build_options.eval_rebuild;
+pub const Tapered = trace.EvalTapered;
+pub const TraceValue = trace.EvalTraceValue;
 
 /// Step-5.3.1 score-foundation switches. Each mechanism is an independently
 /// ablatable chess-rule correction rather than a tuned term, so disabling the
@@ -104,7 +88,8 @@ pub const rule_fifty_limit: u16 = 100;
 
 /// Production evaluator configuration.
 pub const production_config: Config = .{};
-pub const Hce = HceWith(production_config);
+pub const LegacyHce = HceWith(production_config);
+pub const Hce = if (eval_rebuild) sf11.Sf11 else LegacyHce;
 
 /// Full refresh remains authoritative. The small worker-local pawn cache is a
 /// memoization of exact pawn-key evidence, not incremental evaluation state.
@@ -114,6 +99,12 @@ pub fn HceWith(comptime config: Config) type {
 
         pub const State = struct {
             pawn_cache: PawnCache = .{},
+
+            pub fn initHeap(_: *@This(), _: std.mem.Allocator) !void {}
+            pub fn deinit(_: *@This(), _: std.mem.Allocator) void {}
+            pub fn clear(self: *@This()) void {
+                self.pawn_cache = .{};
+            }
         };
         pub const TraceEntry = TraceValue;
         pub const see_values: see.PieceValues = .{

@@ -26,6 +26,11 @@ pub fn build(b: *std.Build) void {
         "tune",
         "Expose tune-only search and time parameters through UCI for SPSA",
     ) orelse false;
+    const eval_rebuild = b.option(
+        bool,
+        "eval-rebuild",
+        "Enable rebuilt Stockfish 11 classical HCE (Phase B switch, default: false)",
+    ) orelse false;
     const profile_symbols = b.option(
         bool,
         "profile-symbols",
@@ -108,6 +113,9 @@ pub fn build(b: *std.Build) void {
     search_build_options.addOption(bool, "tune", tune);
     search_build_options.addOption(bool, "board_trace", false);
     const search_build_options_module = search_build_options.createModule();
+    const eval_build_options = b.addOptions();
+    eval_build_options.addOption(bool, "eval_rebuild", eval_rebuild);
+    const eval_build_options_module = eval_build_options.createModule();
     const traced_search_build_options = b.addOptions();
     traced_search_build_options.addOption(bool, "tune", tune);
     traced_search_build_options.addOption(bool, "board_trace", true);
@@ -128,6 +136,7 @@ pub fn build(b: *std.Build) void {
         .omit_frame_pointer = omit_frame_pointer,
         .imports = &.{
             .{ .name = "search_build_options", .module = search_build_options_module },
+            .{ .name = "eval_build_options", .module = eval_build_options_module },
             .{ .name = "tier_options", .module = tier_options_module },
         },
     });
@@ -164,6 +173,7 @@ pub fn build(b: *std.Build) void {
             optimize,
             tune,
             search_build_options,
+            eval_build_options,
             bin_name,
             pgo_depth,
             python_exe,
@@ -178,6 +188,7 @@ pub fn build(b: *std.Build) void {
             profile_symbols,
             build_options,
             search_build_options,
+            eval_build_options,
             tier_options,
             bin_name,
             pgo_depth,
@@ -273,6 +284,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .imports = &.{
             .{ .name = "search_build_options", .module = search_build_options_module },
+            .{ .name = "eval_build_options", .module = eval_build_options_module },
             .{ .name = "tier_options", .module = tier_options_module },
         },
     });
@@ -333,6 +345,7 @@ pub fn build(b: *std.Build) void {
         .omit_frame_pointer = omit_frame_pointer,
         .imports = &.{
             .{ .name = "search_build_options", .module = transcript_search_build_options.createModule() },
+            .{ .name = "eval_build_options", .module = eval_build_options_module },
             .{ .name = "tier_options", .module = tier_options_module },
         },
     });
@@ -405,6 +418,7 @@ pub fn build(b: *std.Build) void {
         .optimize = .fast,
         .imports = &.{
             .{ .name = "search_build_options", .module = search_build_options_module },
+            .{ .name = "eval_build_options", .module = eval_build_options_module },
             .{ .name = "tier_options", .module = host_tier_options_module },
         },
     });
@@ -508,6 +522,7 @@ pub fn build(b: *std.Build) void {
         .omit_frame_pointer = omit_frame_pointer,
         .imports = &.{
             .{ .name = "search_build_options", .module = traced_search_build_options_module },
+            .{ .name = "eval_build_options", .module = eval_build_options_module },
             .{ .name = "tier_options", .module = tier_options_module },
         },
     });
@@ -735,7 +750,27 @@ pub fn build(b: *std.Build) void {
     test_fast_step.dependOn(&run_artifact_tests.step);
     test_fast_step.dependOn(&run_dispatch_tests.step);
 
+    const sf11_parity_tests = b.addTest(.{
+        .name = "sf11-parity-tests",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tests/sf11_parity.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{
+                .{ .name = "manta", .module = manta },
+            },
+        }),
+    });
+    const run_sf11_parity_tests = b.addRunArtifact(sf11_parity_tests);
+    run_sf11_parity_tests.setCwd(b.path("."));
+    const sf11_parity_step = b.step(
+        "test-sf11-parity",
+        "Run exact integer parity verification against tests/data/sf11_parity_v1.tsv",
+    );
+    sf11_parity_step.dependOn(&run_sf11_parity_tests.step);
+
     const check_step = b.step("check", "Compile Manta and all test roots");
+    check_step.dependOn(&sf11_parity_tests.step);
     check_step.dependOn(&executable.step);
     check_step.dependOn(&repository_tests.step);
     check_step.dependOn(&fuzz_tests.step);
@@ -794,10 +829,12 @@ pub fn build(b: *std.Build) void {
         search_attribution_tests,
         eval_residual_tests,
         hce_fit_tests,
+        sf11_parity_tests,
     };
     var prior_test_step: *std.Build.Step = check_step;
     for (serial_test_artifacts) |test_artifact| {
         const run_serial_test = b.addRunArtifact(test_artifact);
+        if (test_artifact == sf11_parity_tests) run_serial_test.setCwd(b.path("."));
         run_serial_test.step.dependOn(prior_test_step);
         prior_test_step = &run_serial_test.step;
     }
@@ -885,6 +922,7 @@ fn buildUniversalReleaseFast(
     optimize: std.lang.Optimize,
     tune: bool,
     search_build_options: *std.Build.Step.Options,
+    eval_build_options: *std.Build.Step.Options,
     bin_name: []const u8,
     pgo_depth: u16,
     python_exe: []const u8,
@@ -956,11 +994,14 @@ fn buildUniversalReleaseFast(
             "--dep",
             "search_build_options",
             "--dep",
+            "eval_build_options",
+            "--dep",
             "tier_options",
             "-Mmanta=src/manta.zig",
         });
         emit_bc.addPrefixedFileArg("-Mbuild_options=", sub_build_options.getOutput());
         emit_bc.addPrefixedFileArg("-Msearch_build_options=", search_build_options.getOutput());
+        emit_bc.addPrefixedFileArg("-Meval_build_options=", eval_build_options.getOutput());
         emit_bc.addPrefixedFileArg("-Mtier_options=", sub_tier_options.getOutput());
         const bc_file = emit_bc.addPrefixedOutputFileArg(
             "--verbose-llvm-bc=",
@@ -988,6 +1029,7 @@ fn buildAlignedReleaseFast(
     profile_symbols: bool,
     build_options: *std.Build.Step.Options,
     search_build_options: *std.Build.Step.Options,
+    eval_build_options: *std.Build.Step.Options,
     tier_options: *std.Build.Step.Options,
     bin_name: []const u8,
     pgo_depth: u16,
@@ -1029,11 +1071,14 @@ fn buildAlignedReleaseFast(
         "--dep",
         "search_build_options",
         "--dep",
+        "eval_build_options",
+        "--dep",
         "tier_options",
         "-Mmanta=src/manta.zig",
     });
     emit_bc.addPrefixedFileArg("-Mbuild_options=", build_options.getOutput());
     emit_bc.addPrefixedFileArg("-Msearch_build_options=", search_build_options.getOutput());
+    emit_bc.addPrefixedFileArg("-Meval_build_options=", eval_build_options.getOutput());
     emit_bc.addPrefixedFileArg("-Mtier_options=", tier_options.getOutput());
     const manta_bc = emit_bc.addPrefixedOutputFileArg("--verbose-llvm-bc=", "manta_raw.bc");
     emit_bc.setCwd(b.path("."));
