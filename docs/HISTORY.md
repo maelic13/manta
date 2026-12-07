@@ -112,6 +112,58 @@ monoliths are preserved at `git show 986b658:REQUIREMENTS.md` and
   idle-5950X 5-cycle pinned ABBA `bench 13` parity gate vs single-tier `pext`
   PGO (`2,440,150` vs `2,449,134` median NPS, `-0.37%` median /
   `-0.23% ± 1.23%` paired mean at exact `40,577,257` nodes).
+- **2026-12-04 — `A.4.1`–`A.4.4` / `A.4` CLOSED:** Adopted pinned
+  `colosseum-cli 0.5.0` via portable Python (`tools/colosseum.py`,
+  `tools/harness_common.py`, `tools/setup_tools.py`,
+  `tools/diag/colosseum_recount.py`, maintainer waiver of 30k-game null
+  calibration already calibrated on this 5950X host in Rarog), stood up Rule 7c
+  single-run SPSA (`tools/spsa_{config_to_colosseum,read,theta_audit,convergence_model,curvature_sweep}.py`),
+  verified multi-build PGO variance and added two-step pooled NPS
+  (`tools/nps_{build_pool,read,positions}.py`, frozen 200-position
+  `tools/nps_positions_v1.jsonl`) plus pure-Python inline-attributing RIP
+  profiler (`tools/profile.py`, `tools/diag/profile_regions.py`), migrated the
+  authoritative fingerprint from `bench 6` (`355,879`) to `bench 13`
+  (`40,577,257`, EBF `2.832`), and added `tools/diag/{conversion_audit,suite_runner,bench_meters}.py`
+  + `tools/diag/canary_v1.epd`.
+- **2026-12-06 — `A.5.1`–`A.5.4` / `A.5` CLOSED:** Audited board/movegen/SEE
+  via `cross-engine-board-v3` and `223.3M`-record `bench 13` trace replay
+  (`80.68 ns/node` board cost), rebuilt `PositionState` (`72 B`) with lazy
+  pin/check cache and comptime `cuckoo.zig` (`make_unmake` `17.20 -> 15.09 ns/op`),
+  rewrote pin-aware SEE (`src/chess/see.zig`, fixing `.king = 0` LVA sort
+  defect and unguarded ReleaseFast `isLegal` assert: `see_captures`
+  `30.70 -> 10.25 ns/op`, #1 pin-aware legal SEE; `see_quiets` `15.17 ns/op`, #1
+  overall; total board replay `78.46 -> 57.53 ns/node`, `-26.7%`), retained
+  plain `u64` PEXT after compressed `u16` PEXT+PDEP measured `NO_CHANGE`
+  (`+0.08%`), verified `1,000`-position depth-3 differential perft vs Stockfish
+  (`24,908,218` leaves) and `192/192` `tests/data/see_v1.tsv` fixtures, passed
+  Case-3 `[-5, 5]` SPRT (`MAN-B01`: H1 after `3,612`g, `+6.83 ± 7.76` Elo /
+  `+9.97 ± 11.33` nElo, `LLR +2.98`, `0` faults) and 4-build pooled PGO NPS
+  (`+2.94%` on the 200-position game cohort), and re-baselined `bench 13` to
+  `16,195,477` (EBF `2.807`).
+- **2026-12-06 — `A.6.1` CLOSED:** Fixed `Syzygy50MoveRule` root probing
+  (DTZ/WDL), clamped negative GUI clocks (`wtime`/`btime`/`winc`/`binc`) to
+  `0`, implemented outlined `MultiPV` (`1..256`), added Stockfish-form
+  material-dependent cubic `UCI_ShowWDL` plumbing with provisional pre-`D.5.2`
+  classical defaults, and added 1T & 4T zero-allocation per-node guard tests at
+  exact `bench 13` = `16,195,477` (EBF `2.807`).
+- **2026-12-07 — `A.6.2` CLOSED:** Measured clean 5950X pre-Phase-B/C anchors
+  across `MAN-A01`–`MAN-A03` (`5,400` zero-adjudication games, `0` Manta
+  faults, `0` time losses): 4-build pooled PGO `pext` NPS `1,875,320` on the
+  200-position game cohort (`+2.79%`, `95% CI +2.39%..+3.19%` vs pre-`A.5`
+  `9af05ca`) and `2,075,723` on `bench 13` (`2.01×` faster time-to-depth); HCE
+  `5.128M eval/s`; `canary_v1` `15/16` (`93.8%`); 1T 7-engine pool `1.03%`
+  clean (`6-45-2720`; `Rybka-4.1` had `29` setup timeouts at 14 slots, `371`
+  clean games); 4T sibling-free 7-engine pool `4.39%` (`23-77-1300`, `5.69%` vs
+  4 classical targets, `6.40M` NPS = `4.03×` 1T, `0` faults, `7/30 = 23.3%`
+  conversion throws); fixed-node `50k` deficit `-676` Elo / `-4.72` plies vs
+  `SF16-HCE`, `-646` / `-2.67` plies vs `Rarog-2.8.0`, and `-507` / `-3.39`
+  plies vs `Basilisk-1.11.0`.
+- **2026-12-07 — `A.6.3` / `Phase A` CLOSED:** Skipped optional `1.3.0`
+  consolidation release by maintainer decision (carrying `1.3.0-dev` straight
+  into Phase B), archived Phase A verbatim to
+  `local/docs/archive/PLAN-phase-A-2026-12-07.md`, swept unreferenced Phase A /
+  retired v1 artifacts to `local/` via `phase_sweep.py`, and recorded the sweep
+  parent commit SHA below.
 
 ## 4. Phase-close sweep parent commit SHAs
 

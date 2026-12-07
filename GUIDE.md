@@ -1,48 +1,23 @@
 # Manta development guide
 
 <!-- board: generated from docs/PLAN.md by `python tools/diag/guide_board.py`; edit docs/PLAN.md, never this block -->
-**Now: A.6.3** (`M`): Optional consolidation cut (`1.3.0`) and Phase A closing sweep.
+**Now: B.0** (`R3`): HCE structural rebuild investigation and `sf_11` (`9587eeeb`) parity handoff.
 
-## Phase A — Process, repository, build/tiers, instruments, board rework, and baselines
+## Phase A — Process, repository, build/tiers, instruments, board rework, and baselines — CLOSED 2026-12-07
 
-- [x] **A.1** Agent rules, document architecture, and repository workflow — CLOSED 2026-12-04
-    - [x] **A.1.1** Single agent-agnostic `AGENTS.md`, modular `docs/rules/`, and `check_rules.py` — CLOSED 2026-12-04
-    - [x] **A.1.2** Migrate roadmap, ledger, `PROCESS.md`, `DESIGN.md`, and `HISTORY.md` into `docs/` — CLOSED 2026-12-04
-    - [x] **A.1.3** Set up `/local/`, `phase_sweep.py`, doc checkers, and GitHub PR/branch rules — CLOSED 2026-12-04
-- [x] **A.2** Build ergonomics, CPU tiers, LTO/PGO, CI, and Zig upgrade pipeline — CLOSED 2026-12-04
-    - [x] **A.2.1** Clean stale v1 build flags, bump to `1.3.0-dev`, commit-based `id name` and startup banner — CLOSED 2026-12-04
-    - [x] **A.2.2** Easy Zig build interface and portable CPU tiers (`base`, `sse42`, `avx2`, `pext`, `avx512`, `arm64`) — CLOSED 2026-12-04
-    - [x] **A.2.3** LLVM LTO, pure-Zig PGO investigation, 64-byte alignment, and `code_compare.py` — CLOSED 2026-12-04
-    - [x] **A.2.4** Upgrade CI and tag-driven release workflow (5 platforms, `ci-ok`, `release-ok`, `documents`, `verify_isa`, unpack-verify) — CLOSED 2026-12-04
-- [x] **A.3** Universal x86-64 binary — CLOSED 2026-12-04
-    - [x] **A.3.1** Multi-tier Zig universal build, symbol isolation, and baseline `universal/dispatch.zig` — CLOSED 2026-12-04
-    - [x] **A.3.2** ISA contract verification, Intel SDE selection test in CI, and pooled-NPS parity gate — CLOSED 2026-12-04
-- [x] **A.4** Measurement harnesses, SPSA, NPS pools, profiler, and diagnostic instruments — CLOSED 2026-12-04
-    - [x] **A.4.1** Adopt pinned Colosseum CLI (`0.5.0`) in Python (`colosseum.py`) with shared guards and fastchess/weather-factory backup — CLOSED 2026-12-04
-    - [x] **A.4.2** Rule 7c single-run SPSA pipeline and gradient-z checkpoint reader — CLOSED 2026-12-04
-    - [x] **A.4.3** Two-step NPS reads (`bench 13` + 200-position game cohort) and inline-attributing profiler — CLOSED 2026-12-04
-    - [x] **A.4.4** `bench 13` fingerprint migration, rate probes, WAC/STS/canary runner, and cross-engine meters — CLOSED 2026-12-04
-- [x] **A.5** Board, move generation, and SEE rework — CLOSED 2026-12-06
-    - [x] **A.5.1** Board/movegen/SEE audit and real-search replay benchmark vs Stockfish, Basilisk, Rarog, and Pawnocchio — CLOSED 2026-12-05
-    - [x] **A.5.2** Rebuild board state, lazy pin/check cache, Cuckoo repetition, and guarded PEXT vs PDEP — CLOSED 2026-12-06
-    - [x] **A.5.3** Fast pin-aware SEE, ray-guarded `isLegal`, staged legal movegen, and `givesCheck` — CLOSED 2026-12-06
-    - [x] **A.5.4** Full correctness/fuzz/perft/41-SEE-fixture verification and pooled-NPS gate — CLOSED 2026-12-06
-- [ ] **A.6** UCI protocol robustness, lifecycle hardening, and Phase A baselines — **I2**
-    - [x] **A.6.1** Fix `Syzygy50MoveRule`, negative clock clamp, `MultiPV`, `UCI_ShowWDL` plumbing, and 0-alloc guard — CLOSED 2026-12-06
-    - [x] **A.6.2** Measure 5950X baselines (pooled NPS, 1T/4T pool vs SF16 HCE/Rarog/Basilisk/targets, deficit meters) — CLOSED 2026-12-07
-    - [ ] **A.6.3** Optional consolidation cut (`1.3.0`) and Phase A closing sweep — **RESEARCH / M**
+Delivered the modular rule/doc workflow (`A.1`), portable CPU tiers with 64-byte alignment, deterministic bitcode LLVM PGO, static Linux musl CRT, and a 4-tier universal x86-64 binary at single-tier `pext` parity (`A.2`–`A.3`), Python Colosseum `0.5.0` / Rule 7c SPSA / pooled NPS / inline profiler harnesses (`A.4`), a `3×`-faster pin-aware SEE and `72 B` lazy-cache board rework (`A.5`, `+6.83` Elo / `+2.94%` 200-pos PGO NPS, `bench 13` = `16,195,477`), and `MultiPV` / `UCI_ShowWDL` / `Syzygy50MoveRule` / negative-clock hardening plus clean 5950X baselines (`A.6`: `1.875M` 1T / `6.40M` 4T NPS, `1.03%` 1T / `4.39%` 4T vs the 7-engine pool, `-507` to `-676` Elo at `50k` fixed nodes). Skipped optional `1.3.0` consolidation release by maintainer decision (carrying `1.3.0-dev` straight into Phase B); full record in `docs/HISTORY.md`.
 
 ## Phase B — HCE structural rebuild and speed (donor seeds, zero Texel)
 
-- [ ] **B.0** HCE structural rebuild investigation and `sf_11` (`9587eeeb`) parity handoff — **R3**
+- [ ] **B.0** HCE structural rebuild investigation and `sf_11` (`9587eeeb`) parity handoff — **RESEARCH / R3**
 - [ ] **B.1** Whole HCE rebuild in `sf_11` (`9587eeeb`) form at exact integer parity — **I2**
-    - [ ] **B.1.1** Port full `sf_11` HCE behind switch to exact integer parity across 10k+ positions — **I2**
-    - [ ] **B.1.2** Independent review, output-scale check, and seed-value gate — **V**
+    - [ ] **B.1.1** Port full `sf_11` HCE behind switch to exact integer parity across 10k+ positions — **RESEARCH / I2**
+    - [ ] **B.1.2** Independent review, output-scale check, and seed-value gate — **RESEARCH / V**
 - [ ] **B.2** Evaluation throughput and Zig/SIMD speed pass — **R3**
-    - [ ] **B.2.1** Profile rebuilt eval and whole node vs Stockfish 16 HCE, Basilisk, and Rarog — **R3**
-    - [ ] **B.2.2** Incremental material/PST, large pawn+material caches, single-pass blockers, early exit, targeted SIMD — **I2**
-    - [ ] **B.2.3** Pooled and loaded-cohort NPS read and exact-parity gate — **V**
-- [ ] **B.3** Phase B checkpoint and closing sweep — **M**
+    - [ ] **B.2.1** Profile rebuilt eval and whole node vs Stockfish 16 HCE, Basilisk, and Rarog — **RESEARCH / R3**
+    - [ ] **B.2.2** Incremental material/PST, large pawn+material caches, single-pass blockers, early exit, targeted SIMD — **RESEARCH / I2**
+    - [ ] **B.2.3** Pooled and loaded-cohort NPS read and exact-parity gate — **RESEARCH / V**
+- [ ] **B.3** Phase B checkpoint and closing sweep — **RESEARCH / M**
 
 ## Phase C — Search programme (rebuilt HCE frozen)
 
