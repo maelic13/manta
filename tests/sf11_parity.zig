@@ -117,7 +117,7 @@ fn parseRow(line: []const u8) !RefRow {
     return row;
 }
 
-test "sf11 Ticket 1 exact integer parity: psq, phase, entrysf, imbalance across 12k+ fixture" {
+test "sf11 Ticket 1+2 exact integer parity: psq, phase, entrysf, imbalance, pawns, shelter + warm/cold cache purity" {
     const allocator = std.testing.allocator;
     const raw = try std.Io.Dir.cwd().readFileAlloc(
         std.testing.io,
@@ -131,6 +131,10 @@ test "sf11 Ticket 1 exact integer parity: psq, phase, entrysf, imbalance across 
     const header = lines.next() orelse return error.EmptyFixture;
     try std.testing.expect(std.mem.startsWith(u8, header, "source\tband\tfen\tspecialised"));
 
+    var warm_table: sf11.pawns.PawnTable = .{};
+    try warm_table.initHeap(allocator);
+    defer warm_table.deinit(allocator);
+
     var total_rows: usize = 0;
     var general_rows: usize = 0;
     var non_registered_rows: usize = 0;
@@ -143,19 +147,29 @@ test "sf11 Ticket 1 exact integer parity: psq, phase, entrysf, imbalance across 
 
         var state: chess.position.PositionState = .{};
         const pos = try chess.fen.parse(row.fen, &state);
-        const br = sf11.evaluateMaterialAndPsq(&pos, &sf11.params.defaults);
+        const br_warm = sf11.evaluateMaterialAndPawns(&warm_table, &pos, &sf11.params.defaults);
 
-        try std.testing.expectEqual(row.ph, @as(i32, br.phase));
+        // Cold fresh inline table check (warm-vs-cold Lane A + Lane B purity)
+        var cold_table: sf11.pawns.PawnTable = .{};
+        const br_cold = sf11.evaluateMaterialAndPawns(&cold_table, &pos, &sf11.params.defaults);
+        try std.testing.expectEqual(br_cold.pawns, br_warm.pawns);
+        try std.testing.expectEqual(br_cold.shelter, br_warm.shelter);
+
+        try std.testing.expectEqual(row.ph, @as(i32, br_warm.phase));
         if (row.specialised == 0) {
             general_rows += 1;
-            try std.testing.expectEqual(row.psq_mg, br.psq.mg);
-            try std.testing.expectEqual(row.psq_eg, br.psq.eg);
+            try std.testing.expectEqual(row.psq_mg, br_warm.psq.mg);
+            try std.testing.expectEqual(row.psq_eg, br_warm.psq.eg);
+            try std.testing.expectEqual(row.pawns_mg, br_warm.pawns.mg);
+            try std.testing.expectEqual(row.pawns_eg, br_warm.pawns.eg);
+            try std.testing.expectEqual(row.shelter_mg, br_warm.shelter.mg);
+            try std.testing.expectEqual(row.shelter_eg, br_warm.shelter.eg);
             if (row.registered == 0) {
                 non_registered_rows += 1;
-                try std.testing.expectEqual(row.imbalance_mg, br.imbalance.mg);
-                try std.testing.expectEqual(row.imbalance_eg, br.imbalance.eg);
-                try std.testing.expectEqual(row.entrysf_w, @as(i32, br.entrysf_w));
-                try std.testing.expectEqual(row.entrysf_b, @as(i32, br.entrysf_b));
+                try std.testing.expectEqual(row.imbalance_mg, br_warm.imbalance.mg);
+                try std.testing.expectEqual(row.imbalance_eg, br_warm.imbalance.eg);
+                try std.testing.expectEqual(row.entrysf_w, @as(i32, br_warm.entrysf_w));
+                try std.testing.expectEqual(row.entrysf_b, @as(i32, br_warm.entrysf_b));
             }
         }
     }

@@ -51,17 +51,23 @@ pub const ReferenceBreakdown = struct {
     endgame_scale_override: bool = false,
 };
 
-/// Evaluates the Ticket 1 slice (`MaterialInfo` + `psq` + polynomial `imbalance`
-/// + `phase` + pawnless `factor[2]`) with exact `sf_11` integer arithmetic.
-pub fn evaluateMaterialAndPsq(
+/// Evaluates Ticket 1+2 slices (`MaterialInfo`, `psq`, `imbalance`, `pawns`,
+/// `shelter`) with exact `sf_11` integer arithmetic using the supplied `PawnTable`.
+pub fn evaluateMaterialAndPawns(
+    table: *sf11_pawns.PawnTable,
     pos: *const position.Position,
     p: *const sf11_params.Values,
 ) ReferenceBreakdown {
     const mi = sf11_material.computeMaterialInfo(pos, p);
     const psq = sf11_material.computePsq(pos, p);
+    const pe = sf11_pawns.probe(table, pos, p);
+    const pwn = Tapered.minus(pe.pawnScore(.white), pe.pawnScore(.black));
+    const shl = Tapered.minus(pe.kingSafety(.white, pos, p), pe.kingSafety(.black, pos, p));
     return .{
         .psq = psq,
         .imbalance = .{ .mg = mi.imbalance, .eg = mi.imbalance },
+        .pawns = pwn,
+        .shelter = shl,
         .phase = mi.phase,
         .entrysf_w = mi.factor[0],
         .entrysf_b = mi.factor[1],
@@ -120,9 +126,8 @@ pub const Sf11 = struct {
         pos: *const position.Position,
         sink: *Sink,
     ) score.Score {
-        _ = sf11_pawns.probe(&evaluator_state.pawn_table, pos, self.params_ptr);
-        const br = evaluateMaterialAndPsq(pos, self.params_ptr);
-        const total = Tapered.plus(br.psq, br.imbalance);
+        const br = evaluateMaterialAndPawns(&evaluator_state.pawn_table, pos, self.params_ptr);
+        const total = Tapered.plus(Tapered.plus(br.psq, br.imbalance), br.pawns);
         const ph: i32 = br.phase;
         const v = @divTrunc(total.mg * ph + total.eg * (128 - ph), 128);
         const s = sf11_params.structure_defaults;
