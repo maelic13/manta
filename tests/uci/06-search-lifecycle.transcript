@@ -23,6 +23,10 @@
 ! allow-info begin
 > bestmove c2c4{{PONDER}}
 ! allow-info end
+< go wtime -100 btime -50 searchmoves c2c4
+! allow-info begin
+> bestmove c2c4{{PONDER}}
+! allow-info end
 < quit
 ! exit 0 within 1000ms
 

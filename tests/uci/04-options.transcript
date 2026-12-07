@@ -25,5 +25,17 @@
 > info string invalid setoption: Clear Hash does not take a value
 < setoption name Clear Hash
 ! silence 50ms
+< setoption name MultiPV value 0
+> info string invalid setoption: MultiPV is outside 1..256
+< setoption name MultiPV value 2
+! silence 50ms
+< setoption name MultiPV value 1
+! silence 50ms
+< setoption name UCI_ShowWDL value maybe
+> info string invalid setoption: UCI_ShowWDL requires true or false
+< setoption name UCI_ShowWDL value true
+! silence 50ms
+< setoption name UCI_ShowWDL value false
+! silence 50ms
 < quit
 ! exit 0 within 1000ms

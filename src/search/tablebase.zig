@@ -211,11 +211,12 @@ pub const max_probe_limit: u8 = 7;
 /// a chess claim: a deeper floor never changes which results are correct.
 pub const default_probe_depth: u16 = 1;
 
-/// One legal root move together with the rank the tables gave it. Higher is
-/// strictly better; equal ranks are equally good outcomes.
+/// One legal root move together with the rank and score the tables gave it.
+/// Higher rank is strictly better; equal ranks are equally good outcomes.
 pub const RankedRootMove = struct {
     move: chess.move.Move,
     rank: i32,
+    score: i32 = 0,
 };
 
 /// Keeps only the root moves that preserve the best available outcome.

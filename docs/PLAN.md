@@ -149,200 +149,33 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 
 | Leaf | Workflow state | Class | Current decision |
 |---|---|---|---|
-| A.6.1 | RESEARCH | I2 | Fix `Syzygy50MoveRule` root bug, clamp negative UCI clocks, add `MultiPV` and `UCI_ShowWDL` plumbing, and add 0-alloc per-node test (1T & 4T). |
-| A.6.2 | RESEARCH | V | Measure 5950X Phase A baselines (pooled NPS, 1T/4T pool vs SF16 HCE / Rarog / Basilisk / 4 classical targets, search & eval deficit meters before Phase B HCE structure and Phase C search rebuilds). |
-| A.6.3 | RESEARCH | M | Cut optional `1.3.0` consolidation release (or carry `1.3.0-dev` into Phase B) and run Phase A closing sweep. |
+| B.0 | RESEARCH | R3 | Awaiting maintainer approval to open Phase B: measure same-search HCE deficit vs `sf_11`/`sf_16`, audit `sf_11` (`9587eeeb`) tables/lazy-eval, design `PawnEntry` + schema v2, and specify 10k+ FEN parity suite. |
+| B.1.1 | RESEARCH | I2 | Blocked on `B.0`: port full `sf_11` HCE behind switch to exact integer parity across 10k+ positions. |
+| B.1.2 | RESEARCH | V | Blocked on `B.1.1`: independent `R2` review, output-scale check, wide SPRT gate, retire legacy `MAN-E19` (keep donor seeds unreleased until Phase D). |
+| B.2.1 | RESEARCH | R3 | Blocked on `B.1.2`: profile rebuilt eval and whole node vs Stockfish 16 HCE, Basilisk, and Rarog. |
+| B.2.2 | RESEARCH | I2 | Blocked on `B.2.1`: incremental material/PST, large pawn+material caches, single-pass blockers, early exit, targeted SIMD. |
+| B.2.3 | RESEARCH | V | Blocked on `B.2.2`: pooled and loaded-cohort NPS read and exact-parity gate. |
+| B.3 | RESEARCH | M | Blocked on `B.2.3`: freeze `sf_11` HCE structure and speed for Phase C and run Phase B closing sweep. |
 
 ### Current checkpoint
 
 | Item | Value |
 |---|---|
 | Released baseline | `1.2.2` (`v1.2.2`, `bench 13` = `40,577,257`, legacy `bench 6` = `355,879`) |
-| Development head | `c02b806` (`a5-board-movegen-see`; Zig `0.17.1`; `bench 13` = `16,195,477` / EBF `2.807`) |
-| Active phase | `Phase A` |
+| Development head | `13d4add` (`a6-uci-syzygy-baselines`; Zig `0.17.1`; `bench 13` = `16,195,477` / EBF `2.807`; 200-pos PGO NPS `1,875,320`) |
+| Active phase | `Phase B` |
 | Active experiment | `None` |
 | Long job | `None` |
-| Next release | `1.3.0` (optional Phase A consolidation) or `1.4.0` (optional Phase C search); `1.5.0` (Phase D own-fitted HCE); `1.6.0` (Phase F Classical #1); `2.0.0` (Phase G NNUE) |
+| Next release | `1.4.0` (optional Phase C search); `1.5.0` (Phase D own-fitted HCE); `1.6.0` (Phase F Classical #1); `2.0.0` (Phase G NNUE) |
 
 ### Holds and obligations
 
 - **Null calibration (`natural-v1`):** Waived by maintainer decision in `A.4.1` (`colosseum-cli 0.5.0` already null-calibrated on this 5950X host in Rarog).
 - **KBN-K mate conversion (issue #4):** Tracked defect; resolved in `D.3.2`.
-- **`Syzygy50MoveRule` root ignore bug:** Tracked defect in `src/engine/syzygy.zig`; resolved in `A.6.1`.
 
-## Phase A — Process, repository, build/tiers, instruments, board rework, and baselines
+## Phase A — Process, repository, build/tiers, instruments, board rework, and baselines — CLOSED 2026-12-07
 
-Implement the full development workflow, native Zig build/tier/universal
-infrastructure, measurement harnesses, fast board/movegen/SEE foundation, and
-5950X baselines in clean PR-sized chunks.
-
-- **A.1 Agent rules, document architecture, and repository workflow — `R2`, CLOSED 2026-12-04.**
-  Split rules under strict 18 KB budgets, establish forward-only document
-  ownership, configure `/local/` separation, and align GitHub PR/branch rules.
-    - **A.1.1 Single agent-agnostic `AGENTS.md`, modular `docs/rules/`, and `check_rules.py` — `I1`, CLOSED 2026-12-04.**
-      Core `AGENTS.md` (≤18,000 B, ≤200 lines, capability-class model table,
-      no `CLAUDE.md`/`.claude/`) plus 6 triggered modules (`research`, `engine`,
-      `measurement`, `gating`, `documents`, `evidence`) enforced in CI.
-    - **A.1.2 Migrate roadmap, ledger, `PROCESS.md`, `DESIGN.md`, and `HISTORY.md` into `docs/` — `M`, CLOSED 2026-12-04.**
-      Move `PLAN.md` to `docs/PLAN.md`, add `docs/PROCESS.md`, `docs/DESIGN.md`,
-      `docs/HISTORY.md` (with `1.x`–`6.5.x` number map), split `EXPERIMENTS.md`,
-      and retire/archive legacy `REQUIREMENTS.md`/`ARCHITECTURE.md` monoliths.
-    - **A.1.3 Set up `/local/`, `phase_sweep.py`, doc checkers, and GitHub PR/branch rules — `I1`, CLOSED 2026-12-04.**
-      Consolidate `.gitignore` around `/local/`, deploy `check_guide.py`,
-      `check_freeze.py`, `check_dispositions.py`, `check_citations.py`,
-      `check_arch.py`, `plan_leaf.py`, `phase_sweep.py`, add `.github/pull_request_template.md`,
-      wire checkers into CI, and retire legacy `policy_check.zig`.
-- **A.2 Build ergonomics, CPU tiers, LTO/PGO, CI, and Zig upgrade pipeline — `I2`, CLOSED 2026-12-04.**
-  Delivered single-command Zig builds across portable CPU tiers with 64-byte
-  alignment, deterministic bitcode LLVM PGO, static Linux musl CRT, and
-  upgraded 5-platform CI/release verification.
-    - **A.2.1 Clean stale v1 build flags, bump to `1.3.0-dev`, commit-based `id name` and startup banner — `I1`, CLOSED 2026-12-04.**
-      Stripped 20 stale v1 `-D` flags from `build.zig` (keeping `-Dtune`),
-      bumped version to `1.3.0-dev`, adopted `Manta dev-<yyyymmdd>-<8hex>`
-      (`-m-` when dirty) in `id name` (never tier/kinds), and moved tier/kinds
-      to the startup line.
-    - **A.2.2 Easy Zig build interface and portable CPU tiers (`base`, `sse42`, `avx2`, `pext`, `avx512`, `arm64`) — `I2`, CLOSED 2026-12-04.**
-      Replaced `-Dnative`/`-Dportable`/`-Dprofile` with `-Dtier` (default `auto`
-      picking host's best portable tier, never `-mcpu=native`), gated PEXT via
-      `tier_options` so `avx2` (`x86_64_v3` minus PEXT) emits zero `pext`/`pdep`
-      instructions while `pext`/`avx512` enable hardware PEXT, and verified ISA
-      boundaries and exact `bench 6` (`355,879`) across all x86-64 tiers.
-    - **A.2.3 LLVM LTO, pure-Zig PGO investigation, 64-byte alignment, and `code_compare.py` — `R2`, CLOSED 2026-12-04.**
-      Enabled explicit `-fllvm` single-ZCU unoptimized bitcode
-      (`--verbose-llvm-bc`, avoiding `-femit-llvm-bc` double-opt miscompile and
-      Zig `0.17.1`'s `windows-gnu` `-flto` + `-lc` linker defect), 64-byte
-      function alignment (`-mllvm -align-all-functions=6`) in `ReleaseFast`,
-      deterministic `-Dpgo=true` bitcode PGO (`tools/pgo_driver.py`, measured
-      `+17.49%` median `bench 13` NPS over aligned plain `pext`: `2,512,057` vs
-      `2,138,120` NPS across 3 interleaved cycles on non-idle host — decisive
-      adoption for releases and universal builds), and ported
-      `tools/diag/code_compare.py`.
-    - **A.2.4 Upgrade CI and tag-driven release workflow (5 platforms, `ci-ok`, `release-ok`, `documents`, `verify_isa`, unpack-verify) — `I1`, CLOSED 2026-12-04.**
-      Added `-Dstatic=true` (static musl CRT on Linux with zero `PT_INTERP`)
-      and pinned macOS `11.0` `minos` in `build.zig`/`artifact.zig`,
-      implemented `tools/diag/verify_isa.py` (all 5 x86-64 tiers + ARM64) and
-      `tools/ci/package_release.py` (`manta-X.Y.Z-<os>-<arch>.{zip,tar.gz}`
-      pack/unpack/bundle checks), upgraded `ci.yml` (`documents`, `quality`
-      with `-Dtune=true` + 5-tier `verify_isa`, 5-platform `native`,
-      `bench-agreement`, `ci-ok`) and `release.yml` (unpack-then-verify ISA,
-      static CRT/`minos`, `release_smoke`, `collect`, `publish`, `release-ok`).
-- **A.3 Universal x86-64 binary — `I2`, CLOSED 2026-12-04.**
-  Shipped one fast x86-64 release binary per OS carrying all four PGO tiers at
-  single-tier `pext` parity (`-0.37%` median / `-0.23% ± 1.23%` paired mean).
-    - **A.3.1 Multi-tier Zig universal build, symbol isolation, and baseline `universal/dispatch.zig` — `I2`, CLOSED 2026-12-04.**
-      Implemented baseline x86-64 CPUID/XGETBV dispatcher
-      (`universal/dispatch.zig` with AMD `0x15`/`0x17` slow-PEXT guard,
-      `MANTA_ISA` override/refusal, and `c_envp` forwarding), post-PGO
-      assembly isolation (`tools/universal_driver.py` redirecting tier code
-      into 64-byte-aligned `.mt_base`/`.mt_sse4`/`.mt_avx2`/`.mt_pext`
-      sections, renaming `main` to `manta_<tier>_main`, adding tier-local
-      vectorized `universal/tier_memops.c` for `memcpy`/`memset`/`memmove`,
-      rejecting unexpected globals/initializers/Fathom definitions), and
-      `-Dtier=universal` (`[-Dpgo=true]`, `[-Dstatic=true]`) in `build.zig`
-      and `artifact.zig`.
-    - **A.3.2 ISA contract verification, Intel SDE selection test in CI, and pooled-NPS parity gate — `V`, CLOSED 2026-12-04.**
-      Extended `tools/diag/verify_isa.py --tier universal` (per-section ISA
-      isolation, `cpuid`/`xgetbv`, 64-byte alignment, single Fathom), added
-      `tools/diag/check_universal.py` and wired Intel SDE `select` (`p4p`
-      through `adl` + `snb` forced-`pext` refusal) into `release.yml`, and
-      passed the idle-5950X 5-cycle pinned ABBA `bench 13` parity gate vs
-      single-tier `pext` PGO (`2,440,150` vs `2,449,134` median NPS, `-0.37%`
-      median / `-0.23% ± 1.23%` paired mean at exact `40,577,257` nodes after
-      moving `memcpy`/`memset`/`memmove` into each tier's `.mt_<tier>`).
-- **A.4 Measurement harnesses, SPSA, NPS pools, profiler, and diagnostic instruments — `I1`, CLOSED 2026-12-04.**
-  Stood up Colosseum `0.5.0`, Rule 7c SPSA, two-step pooled NPS, inline-attributing
-  user-mode profiling, `bench 13` fingerprint migration, and fixed-node/conversion
-  diagnostic meters in portable stdlib Python (adapted from Rarog and Basilisk).
-    - **A.4.1 Adopt pinned Colosseum CLI (`0.5.0`) in Python (`colosseum.py`) with shared guards and fastchess/weather-factory backup — `I1`, CLOSED 2026-12-04.**
-      Pinned `colosseum-cli 0.5.0` (`tools/colosseum/colosseum.pin.json` +
-      zero-adjudication TOML profiles), added `tools/harness_common.py`,
-      `tools/colosseum.py`, `tools/setup_tools.py`, and
-      `tools/diag/colosseum_recount.py`, verified live `--dry-run` + negative
-      option guard on Windows x64, and recorded maintainer waiver of the
-      30,000-game null calibration (already calibrated on this 5950X host in Rarog).
-    - **A.4.2 Rule 7c single-run SPSA pipeline and gradient-z checkpoint reader — `I1`, CLOSED 2026-12-04.**
-      Adapted `tools/spsa_config_to_colosseum.py`, `tools/spsa_read.py` (exact
-      ChaCha12 sign replay), pure-stdlib `tools/spsa_theta_audit.py`, and
-      `tools/spsa_convergence_model.py` from Rarog, and added zero-game
-      5-coordinate curvature sweep tooling (`tools/spsa_curvature_sweep.py`).
-    - **A.4.3 Two-step NPS reads (`bench 13` + 200-position game cohort) and inline-attributing profiler — `I1`, CLOSED 2026-12-04.**
-      Verified empirically that independent Zig `-Dpgo=true` builds produce
-      distinct `.profdata` and 5 differing instruction chunks (`code_compare.py`),
-      confirming multi-build PGO pooling is required; added `tools/nps_build_pool.py`,
-      `tools/nps_read.py`, `tools/nps_positions.py` + frozen 200-position
-      `tools/nps_positions_v1.jsonl`, and pure-Python user-mode RIP profiler
-      `tools/profile.py` + `tools/diag/profile_regions.py` + `profile_regions.json`
-      (verified live on Manta: 82.5% inline chains, 0.00% unresolved, `--no-inlines` refusal).
-    - **A.4.4 `bench 13` fingerprint migration, rate probes, WAC/STS/canary runner, and cross-engine meters — `I1`, CLOSED 2026-12-04.**
-      Migrated authoritative fingerprint from `bench 6` (`355,879`) to 40-position
-      `bench 13` (`40,577,257` nodes, EBF `2.832`) across `src/engine/bench.zig`,
-      `tests/bench_qualification.zig`, `tools/ci/release_{smoke,check}.py`,
-      `tools/diag/check_universal.py`, `tools/build_test.ps1`, and CI/release
-      workflows; added pure-stdlib `tools/diag/conversion_audit.py`,
-      `tools/diag/suite_runner.py` (native `colosseum-cli suite` + `canary_v1.epd`),
-      and `tools/diag/bench_meters.py`.
-- **A.5 Board, move generation, and SEE rework — `R3`, CLOSED 2026-12-06.**
-  Eliminate the `0.638` board/SEE deficit so board speed never bottlenecks
-  search or HCE.
-    - **A.5.1 Board/movegen/SEE audit and real-search replay benchmark vs Stockfish, Basilisk, Rarog, and Pawnocchio — `R3`, CLOSED 2026-12-05.**
-      Profiled `bench 13` (`26.91%` `src/chess/` self share), shipped
-      `cross-engine-board-v3` (`tools/board_micro.zig`, `board_micro_run.py`)
-      and live-wire-verified `bench 13` replay (`223.3M` records, `80.68 ns/node`
-      board cost: `SEE +29.50`, `gen +27.91`, `make/unmake 15.76`), refuted
-      eager pin/checksq caching (`38.8%` no-gen / `91.8%` unused `checking_squares`),
-      found the `Hce.see_values.king = 0` LVA-sort defect, and wrote
-      [a5_1_board_movegen_see_audit.md](../analysis/a5_1_board_movegen_see_audit.md)
-      with `READY_FOR_IMPLEMENTATION` handoffs for `A.5.2` and `A.5.3`.
-    - **A.5.2 Rebuild board state, lazy pin/check cache, Cuckoo repetition, and guarded PEXT vs PDEP — `I2`, CLOSED 2026-12-06.**
-      Rebuilt `PositionState` (`72 B`), dropped dead `minor_key`/`non_pawn_key`/`MoveDelta`
-      and eager repetition scan, added lazy `pinned`/`check_info` cache and
-      comptime `cuckoo.zig` (`upcomingRepetition`). Verified exact `bench 13`
-      (`40,577,257`), `223.3M`-record `bench13.trace --verify` PASS, idle
-      5950X replay `-21.0%` `none` / `-10.0%` `gen` (`-4.30 ns/node`),
-      `make_unmake` `17.20 -> 15.09 ns/op` (`-12.3%`, beating SF19/SF HCE/Basilisk
-      in 7-engine `cross-engine-board-v3`), and retained plain `u64` PEXT after
-      compressed `u16` PEXT+PDEP measured `+0.08%` (`NO_CHANGE`, `95% CI -0.59%..+0.75%`)
-      on the 200-position game cohort despite `-1.26%` on isolated trace replay.
-    - **A.5.3 Fast pin-aware SEE, ray-guarded `isLegal`, staged legal movegen, and `givesCheck` — `I2`, CLOSED 2026-12-06.**
-      Rewrote SEE (`src/chess/see.zig`: fixed `.king = 0` LVA sort defect and
-      unguarded ReleaseFast `std.debug.assert(isLegal)` call, imported 192
-      `tests/data/see_v1.tsv` fixtures passing for `king = 20000` and `king = 0`),
-      ray-guarded `isLegal` + zero-PEXT `isPseudoLegal`/`givesDirectCheck`,
-      branch-split staged movegen, and added full `givesCheck` (`checking = 657`,
-      `14,085/14,085` oracle match). Idle 5950X 7-engine `cross-engine-board-v3`:
-      `see_captures` `30.70 -> 10.25 ns/op` (`3.00×`, #1 pin-aware legal SEE,
-      beating Basilisk `10.47`, Pawnocchio `12.14`, Rarog `13.89`), `see_quiets`
-      `33.79 -> 15.17 ns/op` (`2.23×`, #1 overall), `table_move_test` `6.95 -> 4.43`
-      (`1.57×`, beating Basilisk `4.87`), `gives_check` `2.83 ns/op` (beating SF19
-      `3.44`, SF HCE `3.22`, Basilisk `6.56`, Rarog `8.01`). Idle 3-way
-      `bench13.trace` replay (`9af05ca -> A.5.2 -> A.5.3`): `see` marginal board
-      cost `28.81 -> 9.22 ns/node` (`3.12×`), total `all` board cost
-      `78.46 -> 57.53 ns/node` (`-20.93 ns/node`, `-26.7%`). Passed lint, fuzz,
-      all 19 Debug test roots + 27 UCI cases, and 200-pos depth-3 differential
-      perft vs Stockfish (`4,766,391` leaves); `bench 13 = 16,195,477` (EBF `2.807`)
-      awaits `A.5.4` Case-3 SPRT re-baseline.
-    - **A.5.4 Full correctness/fuzz/perft/41-SEE-fixture verification and pooled-NPS gate — `V`, CLOSED 2026-12-06.**
-      Passed `1,000`-position depth-3 differential perft vs Stockfish (`24,908,218`
-      leaves), `zig build fuzz`, `192/192` `tests/data/see_v1.tsv` fixtures,
-      Case-3 `[-5, 5]` SPRT ([MAN-B01](experiments/MAN-B01.md): `H1` after
-      `3,612` games, `+6.83 ± 7.76` Elo / `+9.97 ± 11.33` nElo, `LLR +2.98`, `0`
-      faults, PGN recount exact), and 4-build PGO `pext` pooled-NPS gate on the
-      frozen 200-position game cohort (`1,706,942 -> 1,757,058 NPS`, **`+2.94%`**,
-      `95% CI +2.64%..+3.23%`, `accepted by step 1`). Re-baselined `bench 13` to
-      `16,195,477` (EBF `2.807`) across `tests/bench_qualification.zig`,
-      `docs/rules/engine.md`, `docs/DESIGN.md`, `docs/PLAN.md`, and `README.md`.
-- **A.6 UCI protocol robustness, lifecycle hardening, and Phase A baselines — `I2`.**
-  Fix open protocol/tablebase bugs, add essential search/analysis options, and
-  record clean 5950X baselines.
-    - **A.6.1 Fix `Syzygy50MoveRule`, negative clock clamp, `MultiPV`, `UCI_ShowWDL` plumbing, and 0-alloc guard — `I2`.**
-      Wire configured rule-50 option in root probing, handle negative GUI clocks,
-      support `MultiPV` and `UCI_ShowWDL`, and enforce 0-alloc per-node CI test (1T & 4T).
-    - **A.6.2 Measure 5950X baselines (pooled NPS, 1T/4T pool vs SF16 HCE/Rarog/Basilisk/targets, deficit meters) — `V`.**
-      Establish exact pre-Phase-B/C ratings, speed, conversion, and equal-time
-      search/eval gaps against Stockfish 16 HCE, Rarog, and Basilisk.
-    - **A.6.3 Optional consolidation cut (`1.3.0`) and Phase A closing sweep — `M`.**
-      Cut `1.3.0` if warranted by Phase A board/build gains, then close Phase A
-      with `phase_sweep.py` and `docs/HISTORY.md` record.
+Delivered the modular rule/doc workflow (`A.1`), portable CPU tiers with 64-byte alignment, deterministic bitcode LLVM PGO, static Linux musl CRT, and a 4-tier universal x86-64 binary at single-tier `pext` parity (`A.2`–`A.3`), Python Colosseum `0.5.0` / Rule 7c SPSA / pooled NPS / inline profiler harnesses (`A.4`), a `3×`-faster pin-aware SEE and `72 B` lazy-cache board rework (`A.5`, `+6.83` Elo / `+2.94%` 200-pos PGO NPS, `bench 13` = `16,195,477`), and `MultiPV` / `UCI_ShowWDL` / `Syzygy50MoveRule` / negative-clock hardening plus clean 5950X baselines (`A.6`: `1.875M` 1T / `6.40M` 4T NPS, `1.03%` 1T / `4.39%` 4T vs the 7-engine pool, `-507` to `-676` Elo at `50k` fixed nodes). Skipped optional `1.3.0` consolidation release by maintainer decision (carrying `1.3.0-dev` straight into Phase B); full record in `docs/HISTORY.md`.
 
 ## Phase B — HCE structural rebuild and speed (donor seeds, zero Texel)
 

@@ -10,6 +10,8 @@ pub const Id = enum {
     syzygy_probe_depth,
     syzygy_probe_limit,
     syzygy_fifty_move_rule,
+    multi_pv,
+    uci_show_wdl,
 };
 
 pub const Kind = union(enum) {
@@ -38,6 +40,8 @@ pub const public = [_]Spec{
     .{ .id = .syzygy_probe_depth, .name = "SyzygyProbeDepth", .normalized_name = "syzygyprobedepth", .kind = .{ .spin = .{ .default = 1, .min = 1, .max = 100 } } },
     .{ .id = .syzygy_probe_limit, .name = "SyzygyProbeLimit", .normalized_name = "syzygyprobelimit", .kind = .{ .spin = .{ .default = 7, .min = 0, .max = 7 } } },
     .{ .id = .syzygy_fifty_move_rule, .name = "Syzygy50MoveRule", .normalized_name = "syzygy50moverule", .kind = .{ .check = true } },
+    .{ .id = .multi_pv, .name = "MultiPV", .normalized_name = "multipv", .kind = .{ .spin = .{ .default = 1, .min = 1, .max = 256 } } },
+    .{ .id = .uci_show_wdl, .name = "UCI_ShowWDL", .normalized_name = "uci_showwdl", .kind = .{ .check = false } },
 };
 
 pub fn find(normalized_name: []const u8) ?Spec {

@@ -128,10 +128,14 @@ programme and force a fresh evidence audit before building a third.
 ### Match conditions and harnesses
 - **Primary harness (`A.4.1`):** pinned Colosseum CLI (`0.5.0` initially;
   upgrade to `0.6.0` on demand once released) via portable Python
-  (`tools/colosseum.py` (planned) + TOML profiles), with `fastchess`
-  and `weather-factory` retained as backup cross-checks through
-  `tools/harness_common.py` (planned). Use `colosseum-cli suite`
-  for fixed-work EPD/FEN suites where applicable.
+  (`tools/colosseum.py` + TOML profiles, provisioned by `tools/setup_tools.py`),
+  with `fastchess` and `weather-factory` retained as backup cross-checks through
+  `tools/harness_common.py`. Use `tools/diag/suite_runner.py`
+  (`colosseum-cli suite` + `tools/diag/canary_v1.epd`) for fixed-work EPD/FEN
+  suites, `tools/diag/colosseum_recount.py` for independent PGN pentanomial
+  recounts, `tools/diag/conversion_audit.py` for endgame conversion audits, and
+  `tools/diag/bench_meters.py` for cross-engine `bench 13` / eval / search
+  meters.
 - **Zero adjudication (ADR-0071 / `natural-v1`):** games end only by the rules
   of chess (no resignation, draw-count, or move-cap adjudication).
 - **Shared contract:** `3+0.03`, `Hash=64`, `Threads=1` (explicit sibling-free
@@ -147,32 +151,39 @@ programme and force a fresh evidence audit before building a third.
 
 ### Rule 7c single-run SPSA (`A.4.2`)
 1. Run a zero-game 5-coordinate **curvature sweep** (`0.5x`, `0.75x`, `1x`,
-   `1.5x`, `2x`) with a measured noise floor first; all-flat/monotone skips SPSA.
-   Never mix search and HCE coordinates in one run.
-2. Run one continuous run (15 slots, 30 games/iter) to a registered ceiling
+   `1.5x`, `2x`) via `tools/spsa_curvature_sweep.py` with a measured noise floor
+   first; all-flat/monotone skips SPSA. Never mix search and HCE coordinates in
+   one run.
+2. Generate the Colosseum SPSA config via `tools/spsa_config_to_colosseum.py`
+   and run one continuous run (15 slots, 30 games/iter) to a registered ceiling
    (default 6,000 iters = 180k games), perturbation = 2 steps graded by rail
    room, `r_end = 0.00155`, no fixed fault limit blocking resume.
-3. Read checkpoints at 2,000 and every +1,000 iterations (`tools/spsa_read.py` (planned)
+3. Read checkpoints at 2,000 and every +1,000 iterations (`tools/spsa_read.py`
    on `0.5.0`, migrating to `colosseum-cli spsa read --json` + thin threshold
    check on demand once `0.6.0` is adopted) via exact sign-replay gradient-z
-   test (`z = sum(delta * D) / sqrt(sum(D^2))`); stop when `quiet`; audit
-   movers/rails (`tools/spsa_theta_audit.py` (planned)) before
-   baking.
+   test (`z = sum(delta * D) / sqrt(sum(D^2))`), check convergence with
+   `tools/spsa_convergence_model.py`, stop when `quiet`, and audit movers/rails
+   (`tools/spsa_theta_audit.py`) before baking.
 4. Gate theta vs seeds: 6,000 fixed games if tune gain read `>= +10` Elo with
    CI > 0, else `[0, 3]` SPRT.
 
-### Two-step NPS reads and Texel fits (`A.4.3`, Phase D)
-- **Two-step NPS (`tools/nps_read.py` (planned) on `0.5.0`, migrating to `colosseum-cli nps`
-  + `host-load` on demand once `0.6.0`+ ships durable `--positions-file`):**
-  interleaved cycles on an idle host (`<= 15%` CPU) with antivirus warmup,
-  measured on **both** `bench 13` (or 40-FEN EPD) and the frozen 200-position
-  game cohort: Step 1 = 2 cycles (`+-0.4%`, accept `>= +0.9%` / `NO_CHANGE <=
-  +0.1%`), Step 2 = 6 cycles (`+-0.3%`, accept `>= +0.5%` with CI > 0; reject
-  cycles `> 1%` from arm median). Verify whether Zig PGO builds are
-  deterministic single images before pooling 4 copies per arm.
-- **Texel refits (Phase D):** `k-phase` / admissible static objective verified
-  for float64 full rank; repeat registered changed-data refit cycles until the
-  first no-gain/failed cycle or attractor convergence.
+### Two-step NPS reads, profiling, board meters, and Texel fits (`A.4.3`, Phase D)
+- **Two-step pooled NPS (`tools/nps_build_pool.py` + `tools/nps_read.py` on
+  `0.5.0`, migrating to `colosseum-cli nps` + `host-load` on demand once
+  `0.6.0`+ ships durable `--positions-file`):** interleaved cycles over 4 clean
+  PGO builds per arm on an idle host (`<= 15%` CPU) with antivirus warmup,
+  measured on **both** `bench 13` and the frozen 200-position game cohort
+  (`tools/nps_positions_v1.jsonl`, built by `tools/nps_positions.py`): Step 1 =
+  2 cycles (`+-0.4%`, accept `>= +0.9%` / `NO_CHANGE <= +0.1%`), Step 2 = 6
+  cycles (`+-0.3%`, accept `>= +0.5%` with CI > 0; reject cycles `> 1%` from
+  arm median).
+- **Inline-attributing profiler and board micro/replay benchmarks:** profile
+  hot paths with `tools/profile.py` + `tools/diag/profile_regions.py`, and
+  measure board/movegen/SEE changes with `tools/diag/board_micro_run.py` and
+  `tools/diag/board_replay_run.py`.
+- **Texel refits (Phase D, `tools/texel/`):** `k-phase` / admissible static
+  objective verified for float64 full rank; repeat registered changed-data
+  refit cycles until the first no-gain/failed cycle or attractor convergence.
 
 ## 6. Mandatory latest-stable Zig upgrade procedure
 
@@ -188,7 +199,7 @@ release lands as an ad-hoc between-units PR:
    `.github/actions/setup-zig/action.yml`, and `tools/ci/install-zig.{ps1,sh}`
    (verified SHA-256s); pass `zig build lint`, `zig build check`, and
    `Debug`/`ReleaseSafe`/`ReleaseFast` tests at exact fingerprint.
-4. **Code Compare (`tools/diag/code_compare.py`, once added in `A.2.3`):**
+4. **Code Compare (`tools/diag/code_compare.py`):**
    compare normalized disassembly (stripping address shifts and data
    displacements, never raw binary bytes) across both plain and PGO builds; if
    normalized instructions match in both modes, skip timed NPS reads.

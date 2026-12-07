@@ -221,9 +221,12 @@ acknowledgement chatter.
 
 Supported search keywords are `wtime`, `btime`, `winc`, `binc`, `movestogo`,
 `movetime`, `depth`, `nodes`, `mate`, `infinite`, `ponder`, and `searchmoves`.
-All numeric text is decimal and parsed through an unsigned 64-bit intermediate.
-Signs, overflow, missing values, duplicate keywords, and unknown tokens reject
-the entire command.
+All numeric text is decimal and parsed through an unsigned 64-bit intermediate,
+except that negative decimal integers for game clocks and increments (`wtime`,
+`btime`, `winc`, `binc`) are clamped to `0` so lag or flag states from external
+interfaces do not reject `go`. Non-clock signs, malformed tokens, overflow,
+missing values, duplicate keywords, and unknown tokens reject the entire
+command.
 
 `searchmoves` consumes move tokens until the next recognized keyword or end of
 line. It must contain at least one unique legal root move. Duplicate moves are
@@ -378,6 +381,8 @@ is implemented. The initial product registry and canonical order are:
 | 7 | `option name SyzygyProbeDepth type spin default 1 min 1 max 100` | Syzygy tablebases |
 | 8 | `option name SyzygyProbeLimit type spin default 7 min 0 max 7` | Syzygy tablebases |
 | 9 | `option name Syzygy50MoveRule type check default true` | Syzygy tablebases |
+| 10 | `option name MultiPV type spin default 1 min 1 max 256` | Multi-PV analysis |
+| 11 | `option name UCI_ShowWDL type check default false` | WDL reporting |
 
 Spin values outside their advertised range are rejected rather than clamped.
 Check values are exactly `true` or `false`, case-insensitively. A button takes
@@ -406,7 +411,14 @@ default and the only setting correct for ordinary play, a cursed win and a
 blessed loss are drawn; disabling it reports the theoretical result instead
 and is an analysis setting.
 
-No variant, contempt, MultiPV, evaluator or network option is advertised until
+`MultiPV` selects how many distinct legal root lines (`1..256`, clamped to the
+active legal root move count) are ranked and published at each completed depth,
+ordered from highest to lowest score. When `MultiPV > 1`, root tablebase
+filtering is bypassed so suboptimal moves remain rankable. `UCI_ShowWDL`
+enables win/draw/loss permille output (`wdl <W> <D> <L>`, summing to `1000`)
+after the score on every search `info` line without altering search behavior.
+
+No variant, contempt, evaluator or network option is advertised until
 its owning phase explicitly accepts it. Step 5.4.5 tune binaries are the sole
 exception for tuning options: an explicit `-Dtune=true` build appends the six
 spin options registered in ADR-0060, while ordinary production builds retain
@@ -431,9 +443,12 @@ a lower or upper bound.
 Search lines carry their fields in this order:
 
 ```text
-info depth <D> seldepth <S> score <cp|mate> <V> [lowerbound|upperbound] nodes <N> nps <N> hashfull <PERMILLE> [tbhits <N>] time <MS> pv <moves>
+info depth <D> seldepth <S> multipv <K> score <cp|mate> <V> [lowerbound|upperbound] [wdl <W> <D> <L>] nodes <N> nps <N> hashfull <PERMILLE> [tbhits <N>] time <MS> pv <moves>
 ```
 
+`multipv` is 1-based (`1` for single-PV searches, `1..K` in score-descending
+order when `MultiPV > 1`). `wdl` appears only when `UCI_ShowWDL` is `true` and
+reports side-to-move win, draw, and loss permille summing to `1000`.
 `nodes` and `nps` count the work of every searching thread, so they grow with
 `Threads`; `hashfull` is table occupancy in permille, sampled rather than
 counted. `tbhits` appears only when tablebases contributed.
