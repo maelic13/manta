@@ -163,11 +163,11 @@ test "static evaluation scales by the fifty-move clock without claiming a draw" 
     var fresh_state: chess.position.PositionState = .{};
     var old_state: chess.position.PositionState = .{};
     const fresh_fen = if (hce.eval_rebuild)
-        "4k3/8/8/3P4/4K3/8/8/8 w - - 0 1"
+        "4k3/8/3K4/3P4/8/8/8/8 w - - 0 1"
     else
         "4k3/8/8/3P4/8/8/4K3/8 w - - 0 1";
     const old_fen = if (hce.eval_rebuild)
-        "4k3/8/8/3P4/4K3/8/8/8 w - - 99 80"
+        "4k3/8/3K4/3P4/8/8/8/8 w - - 99 80"
     else
         "4k3/8/8/3P4/8/8/4K3/8 w - - 99 80";
     const fresh = try chess.fen.parse(fresh_fen, &fresh_state);

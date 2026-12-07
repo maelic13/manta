@@ -473,3 +473,145 @@ test "sf11 Ticket 6 schema v2 FeatureRecorder exact played_hash == served_hash a
     // Over 95% of all free linear slots fire on our 12,181-row fixture
     try std.testing.expect(free_fired * 100 >= free_total * 95);
 }
+
+const AllocGuard = struct {
+    io: std.Io,
+    inner: std.mem.Allocator,
+    mutex: std.Io.Mutex = .init,
+    forbid: std.atomic.Value(bool) = .init(false),
+    total_allocs: std.atomic.Value(u64) = .init(0),
+    forbidden_allocs: std.atomic.Value(u64) = .init(0),
+
+    fn allocator(self: *AllocGuard) std.mem.Allocator {
+        return .{
+            .ptr = self,
+            .vtable = &.{
+                .alloc = alloc,
+                .resize = resize,
+                .remap = remap,
+                .free = free,
+            },
+        };
+    }
+
+    fn alloc(ctx: *anyopaque, len: usize, alignment: std.mem.Alignment, ret_addr: usize) ?[*]u8 {
+        const self: *AllocGuard = @ptrCast(@alignCast(ctx));
+        _ = self.total_allocs.fetchAdd(1, .monotonic);
+        if (self.forbid.load(.acquire)) {
+            _ = self.forbidden_allocs.fetchAdd(1, .monotonic);
+            return null;
+        }
+        self.mutex.lockUncancelable(self.io);
+        defer self.mutex.unlock(self.io);
+        return self.inner.rawAlloc(len, alignment, ret_addr);
+    }
+
+    fn resize(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) bool {
+        const self: *AllocGuard = @ptrCast(@alignCast(ctx));
+        if (new_len > memory.len) {
+            _ = self.total_allocs.fetchAdd(1, .monotonic);
+            if (self.forbid.load(.acquire)) {
+                _ = self.forbidden_allocs.fetchAdd(1, .monotonic);
+                return false;
+            }
+        }
+        self.mutex.lockUncancelable(self.io);
+        defer self.mutex.unlock(self.io);
+        return self.inner.rawResize(memory, alignment, new_len, ret_addr);
+    }
+
+    fn remap(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) ?[*]u8 {
+        const self: *AllocGuard = @ptrCast(@alignCast(ctx));
+        if (new_len > memory.len) {
+            _ = self.total_allocs.fetchAdd(1, .monotonic);
+            if (self.forbid.load(.acquire)) {
+                _ = self.forbidden_allocs.fetchAdd(1, .monotonic);
+                return null;
+            }
+        }
+        self.mutex.lockUncancelable(self.io);
+        defer self.mutex.unlock(self.io);
+        return self.inner.rawRemap(memory, alignment, new_len, ret_addr);
+    }
+
+    fn free(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, ret_addr: usize) void {
+        const self: *AllocGuard = @ptrCast(@alignCast(ctx));
+        self.mutex.lockUncancelable(self.io);
+        defer self.mutex.unlock(self.io);
+        self.inner.rawFree(memory, alignment, ret_addr);
+    }
+};
+
+fn runZeroAllocSearch(
+    guard: *AllocGuard,
+    controller: *manta.engine.runtime.Controller,
+    io: std.Io,
+    depth: u16,
+) !struct { allocs: u64, nodes: u64 } {
+    var cancel = std.atomic.Value(u64).init(0);
+    var ponderhit = std.atomic.Value(u64).init(0);
+    var ponderhit_ns = std.atomic.Value(u64).init(0);
+    var wake: std.Io.Semaphore = .{};
+    var legal = chess.position.MoveList.init();
+    chess.movegen.generate(.all, &controller.game.position, &legal);
+
+    const before = guard.total_allocs.load(.acquire);
+    _ = try manta.engine.runtime.start(
+        controller,
+        io,
+        &cancel,
+        &ponderhit,
+        &ponderhit_ns,
+        &wake,
+        .{ .normal = .{
+            .limits = .{ .depth = depth },
+            .root_moves = chess.position.MoveList.init(),
+            .legal_root_move_count = @intCast(legal.count),
+            .restricted = false,
+            .time_input = null,
+            .received_ns = 0,
+            .wdl_material = manta.score.wdlMaterial(&controller.game.position),
+        } },
+    );
+    guard.forbid.store(true, .release);
+    const active = &controller.active.?;
+    while (!active.done.isSet()) {
+        while (active.progress.take(io)) |_| {}
+        wake.waitUncancelable(io);
+    }
+    while (active.progress.take(io)) |_| {}
+    guard.forbid.store(false, .release);
+
+    const finished = manta.engine.runtime.finish(controller, io);
+    const after = guard.total_allocs.load(.acquire);
+    const result = finished.completion.normal;
+    try std.testing.expect(result.best_move != null);
+    try std.testing.expect(chess.movegen.isLegal(&controller.game.position, result.best_move.?));
+    return .{ .allocs = after - before, .nodes = result.nodes };
+}
+
+test "sf11 search hot path performs zero heap allocations per node at 1T and 4T" {
+    if (!manta.eval.hce.eval_rebuild) return;
+    const io = std.testing.io;
+    var guard = AllocGuard{ .io = io, .inner = std.testing.allocator };
+    var controller = try manta.engine.runtime.Controller.init(guard.allocator());
+    defer controller.deinit();
+    try controller.startWorker(io);
+
+    for ([_]u16{ 1, 4 }) |threads| {
+        try controller.resizeThreads(threads);
+        for ([_]u16{ 1, 3 }) |multi_pv| {
+            controller.multi_pv = multi_pv;
+            controller.hash.table.clear();
+            controller.clearSearchState();
+            const shallow = try runZeroAllocSearch(&guard, &controller, io, 2);
+            controller.hash.table.clear();
+            controller.clearSearchState();
+            const deep = try runZeroAllocSearch(&guard, &controller, io, 5);
+
+            try std.testing.expectEqual(@as(u64, 0), guard.forbidden_allocs.load(.acquire));
+            try std.testing.expectEqual(shallow.allocs, deep.allocs);
+            try std.testing.expect(deep.nodes > shallow.nodes);
+        }
+    }
+}

@@ -265,14 +265,15 @@ test "castling and en-passant rights alter static evidence only through the trap
         try std.testing.expectEqual(evaluate(&left), evaluate(&right));
     }
 
-    // The one consumer on MAN-E19 (and non-KXK shelter/trapped-rook on sf_11):
-    // a white rook on h1 shut in behind its own pawns on the king's side.
+    // The one consumer on MAN-E19 (and middlegame castling shelter on sf_11):
+    // castling rights improve white's position (trapped rook on MAN-E19,
+    // kingside shelter on sf_11 with phase > 0).
     const boxed_with = if (hce.eval_rebuild)
-        "4k2r/5ppp/8/8/8/8/5PPP/4K2R w K - 0 1"
+        "r2qk2r/5ppp/8/8/8/8/5PPP/R2QK2R w K - 0 1"
     else
         "4k3/8/8/8/8/8/5PPP/4K2R w K - 0 1";
     const boxed_without = if (hce.eval_rebuild)
-        "4k2r/5ppp/8/8/8/8/5PPP/4K2R w - - 0 1"
+        "r2qk2r/5ppp/8/8/8/8/5PPP/R2QK2R w - - 0 1"
     else
         "4k3/8/8/8/8/8/5PPP/4K2R w - - 0 1";
     var with_root: chess.position.PositionState = .{};
