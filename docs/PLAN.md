@@ -149,9 +149,8 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 
 | Leaf | Workflow state | Class | Current decision |
 |---|---|---|---|
-| B.0 | RESEARCH | R3 | Awaiting maintainer approval to open Phase B: measure same-search HCE deficit vs `sf_11`/`sf_16`, audit `sf_11` (`9587eeeb`) tables/lazy-eval, design `PawnEntry` + schema v2, and specify 10k+ FEN parity suite. |
-| B.1.1 | RESEARCH | I2 | Blocked on `B.0`: port full `sf_11` HCE behind switch to exact integer parity across 10k+ positions. |
-| B.1.2 | RESEARCH | V | Blocked on `B.1.1`: independent `R2` review, output-scale check, wide SPRT gate, retire legacy `MAN-E19` (keep donor seeds unreleased until Phase D). |
+| B.1.1 | READY_FOR_IMPLEMENTATION | I2 | Handoff frozen ([b0_sf11_hce_research.md](../analysis/b0_sf11_hce_research.md) §12): port full `sf_11` (`9587eeeb`) HCE behind `-Deval-rebuild` (`S=512`, 3-lane `128 B` `PawnEntry`, schema v2) to exact 38-field integer parity across 12k+ FENs. |
+| B.1.2 | RESEARCH | V | Blocked on `B.1.1`: independent `R2` review, output-scale check, dual-sized `[0,10]` wide SPRT (`5,000`-pair cap) + `50k` equal-node read, retire legacy `MAN-E19` (keep donor seeds unreleased until Phase D). |
 | B.2.1 | RESEARCH | R3 | Blocked on `B.1.2`: profile rebuilt eval and whole node vs Stockfish 16 HCE, Basilisk, and Rarog. |
 | B.2.2 | RESEARCH | I2 | Blocked on `B.2.1`: incremental material/PST, large pawn+material caches, single-pass blockers, early exit, targeted SIMD. |
 | B.2.3 | RESEARCH | V | Blocked on `B.2.2`: pooled and loaded-cohort NPS read and exact-parity gate. |
@@ -162,7 +161,7 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 | Item | Value |
 |---|---|
 | Released baseline | `1.2.2` (`v1.2.2`, `bench 13` = `40,577,257`, legacy `bench 6` = `355,879`) |
-| Development head | `13d4add` (`a6-uci-syzygy-baselines`; Zig `0.17.1`; `bench 13` = `16,195,477` / EBF `2.807`; 200-pos PGO NPS `1,875,320`) |
+| Development head | `8ed0325` (`b0-sf11-hce-research`; Zig `0.17.1`; `bench 13` = `16,195,477` / EBF `2.807`; 200-pos PGO NPS `1,875,320`) |
 | Active phase | `Phase B` |
 | Active experiment | `None` |
 | Long job | `None` |
@@ -183,12 +182,15 @@ Rebuild Manta's classical evaluator structure whole in `sf_11` (`9587eeeb`) form
 at exact parity with donor seed weights (zero Texel fitting yet) and eliminate
 evaluation throughput bottlenecks before Phase C fits the search.
 
-- **B.0 HCE structural rebuild investigation and `sf_11` (`9587eeeb`) parity handoff — `R3`.**
-  Measure same-search HCE deficit vs `sf_11` and `sf_16`, audit `sf_11` tables
-  and lazy-eval contract, design `PawnEntry` (keyed by pawn hash, king square,
-  and castling rights) and feature-vector schema v2 so Phase D's relational HCE
-  terms plug in cleanly without cache redesign, and specify the 10k+ FEN parity
-  suite.
+- **B.0 HCE structural rebuild investigation and `sf_11` (`9587eeeb`) parity handoff — `R3`, CLOSED 2026-12-07.**
+  Audited `sf_11` (`9587eeeb`) vs `sf_16` (`6a8767a0`) and `MAN-E19` on `23,811`
+  quiet `MAN-B01` positions and the `200`-pos cohort (`-176.34e-4` nats all-band
+  `k-phase` deficit vs `sf_11`; `sf_16` statistically level at `-4.98e-4`,
+  `r = 0.9929`), fixed output-scale gauge `S = 512/1024`, designed the 3-lane
+  `128 B` `PawnEntry`, `MaterialInfo` (`phase_bucket`/`queens_mask`), and
+  feature-vector schema v2 for Phase D's relational HCE terms, and froze the
+  12k+ FEN 38-field parity handoff for `B.1.1`–`B.1.2` in
+  [b0_sf11_hce_research.md](../analysis/b0_sf11_hce_research.md).
 - **B.1 Whole HCE rebuild in `sf_11` (`9587eeeb`) form at exact integer parity — `I2`.**
   Port the complete donor classical evaluation as one dependency-complete unit
   using donor seeds so Search can tune directly on Stockfish's classical scale.
@@ -328,29 +330,35 @@ calibration.
     - **D.4.2 Relational HCE forms: design, classical boundary, and zero-game screen — `R3`.**
       Design and register interpretable relational families: (1) material-sloped
       tempo beside flat tempo, (2) own and own-vs-enemy pawn-to-pawn pairs by
-      file distance and both ranks (`PawnEntry.score`), (3) king-to-pawn
-      file/rank offsets and king-wing pawn pairs (`PawnEntry.king_safety`),
-      (4) queen-on/off split mobility tables, (5) king-wing piece placement, and
-      (6) material-regime PST corrections (queens on/off, piece count). Strict
-      classical boundary: human-named chess relations only (no king-square or
-      king-zone PSTs, no network-derived indices/groupings, no external
-      evaluation labels — own unadjudicated game results only, with
-      validation-selected L2 zero prior, minimum cell counts, game-bootstrap
-      held-out screen, and per-family NPS cost priced before code). Closes
-      `NO_CHANGE` (dropping `D.4.3`–`D.4.4`) if no family clears the screen.
+      file distance and both ranks (`PawnEntry.scores`, Lane A), (3) own- and
+      enemy-king-to-pawn file/rank offsets and king-wing pawn pairs
+      (`PawnEntry.king_safety` Lane B + `both_kings_sq`/`king_pawn_rel` Lane C),
+      (4) queen-on/off split mobility tables (`MaterialInfo.queens_mask`),
+      (5) king-wing piece placement, and (6) material-regime / multi-stage PST
+      corrections (queens on/off, `phase_bucket 0..7`). Strict classical
+      boundary: human-named chess relations only (no king-square or king-zone
+      PSTs, no network-derived indices/groupings, no external evaluation labels
+      — own unadjudicated game results only, with validation-selected L2 zero
+      prior, minimum cell counts, `start_id`-clustered bootstrap against an
+      unchanged-form refit on the same pooled corpus, explicit whole- vs
+      partial-surface scope, dual-sized `H1`/`H0` gate cap, and per-family NPS
+      cost priced before code). Closes `NO_CHANGE` (dropping `D.4.3`–`D.4.4`) if
+      no family clears the screen.
     - **D.4.3 Relational HCE forms: implement admitted families behind switch — `I2`.**
       Build admitted families on feature-vector schema v2 behind one build
-      switch with exact `bench 13` OFF parity and tested `PawnEntry` cache
-      validity (`pawns`, `king_sq`, `castling_rights`).
+      switch with exact `bench 13` OFF parity and tested 3-lane `PawnEntry`
+      cache validity (`pawn_key`, `king_sq[us]+castling[us]`, `both_kings_sq`).
     - **D.4.4 Relational HCE forms: fit, NPS cost check, and gate — `V`.**
-      Fit admitted families jointly with the full surface on the combined `D.2`
-      and `D.4.1` own-game corpora, price NPS cost before games, and gate
-      against `D.4.1`'s head (`3+0.03`, `10+0.1`, and Syzygy endgame audit);
-      keep switch off on H0.
+      Fit admitted families per `D.4.2`'s surface contract on the combined `D.2`
+      and `D.4.1` own-game corpora, run the pre-game phase/ending-class paired
+      loss check and price NPS cost before games, and gate against `D.4.1`'s
+      head (`3+0.03`, `10+0.1`, and game-unit permutation `p < 0.05` Syzygy
+      endgame audit plus rare-family triggers); keep switch off on H0.
     - **D.4.5 Further own-data refit cycles to convergence — `V`.**
-      Continue registered datagen -> `k-phase` refit -> gate cycles from the
-      accepted head while H1 passes, stopping at the first no-gain/failed cycle
-      or convergence to the same attractor.
+      Continue registered datagen (with disjoint opening books whenever
+      extending corpora) -> `k-phase` refit -> gate cycles from the accepted
+      head while H1 passes, stopping at the first no-gain/failed cycle or
+      convergence to the same attractor.
 - **D.5 Nonlinear HCE SPSA and Stockfish-form WDL/score calibration — `R2`.**
   Optimize nonlinear structure constants on the final `D.4` HCE surface and
   align UCI score reporting.
