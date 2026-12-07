@@ -11,11 +11,13 @@ const hce_params = @import("hce_params.zig");
 const sf11_material = @import("sf11_material.zig");
 const sf11_params = @import("sf11_params.zig");
 const sf11_pawns = @import("sf11_pawns.zig");
+const sf11_terms = @import("sf11_terms.zig");
 const trace = @import("trace.zig");
 
 pub const params = sf11_params;
 pub const material = sf11_material;
 pub const pawns = sf11_pawns;
+pub const terms = sf11_terms;
 
 pub const Tapered = sf11_params.Tapered;
 pub const TraceValue = trace.EvalTraceValue;
@@ -51,9 +53,10 @@ pub const ReferenceBreakdown = struct {
     endgame_scale_override: bool = false,
 };
 
-/// Evaluates Ticket 1+2 slices (`MaterialInfo`, `psq`, `imbalance`, `pawns`,
-/// `shelter`) with exact `sf_11` integer arithmetic using the supplied `PawnTable`.
-pub fn evaluateMaterialAndPawns(
+/// Evaluates Ticket 1+2+3 slices (`MaterialInfo`, `psq`, `imbalance`, `pawns`,
+/// `shelter`, `knights`, `bishops`, `rooks`, `queens`, `mobility`) with exact
+/// `sf_11` integer arithmetic using the supplied `PawnTable`.
+pub fn evaluateUpToPieces(
     table: *sf11_pawns.PawnTable,
     pos: *const position.Position,
     p: *const sf11_params.Values,
@@ -63,11 +66,24 @@ pub fn evaluateMaterialAndPawns(
     const pe = sf11_pawns.probe(table, pos, p);
     const pwn = Tapered.minus(pe.pawnScore(.white), pe.pawnScore(.black));
     const shl = Tapered.minus(pe.kingSafety(.white, pos, p), pe.kingSafety(.black, pos, p));
+
+    var ctx = sf11_terms.EvalContext.init(pos, pe, p);
+    const kn = Tapered.minus(ctx.piecesSide(.white, .knight), ctx.piecesSide(.black, .knight));
+    const bi = Tapered.minus(ctx.piecesSide(.white, .bishop), ctx.piecesSide(.black, .bishop));
+    const ro = Tapered.minus(ctx.piecesSide(.white, .rook), ctx.piecesSide(.black, .rook));
+    const qu = Tapered.minus(ctx.piecesSide(.white, .queen), ctx.piecesSide(.black, .queen));
+    const mob = Tapered.minus(ctx.mobility[0], ctx.mobility[1]);
+
     return .{
         .psq = psq,
         .imbalance = .{ .mg = mi.imbalance, .eg = mi.imbalance },
         .pawns = pwn,
         .shelter = shl,
+        .knights = kn,
+        .bishops = bi,
+        .rooks = ro,
+        .queens = qu,
+        .mobility = mob,
         .phase = mi.phase,
         .entrysf_w = mi.factor[0],
         .entrysf_b = mi.factor[1],
@@ -126,8 +142,13 @@ pub const Sf11 = struct {
         pos: *const position.Position,
         sink: *Sink,
     ) score.Score {
-        const br = evaluateMaterialAndPawns(&evaluator_state.pawn_table, pos, self.params_ptr);
-        const total = Tapered.plus(Tapered.plus(br.psq, br.imbalance), br.pawns);
+        const br = evaluateUpToPieces(&evaluator_state.pawn_table, pos, self.params_ptr);
+        var total = Tapered.plus(Tapered.plus(br.psq, br.imbalance), br.pawns);
+        total.add(br.knights);
+        total.add(br.bishops);
+        total.add(br.rooks);
+        total.add(br.queens);
+        total.add(br.mobility);
         const ph: i32 = br.phase;
         const v = @divTrunc(total.mg * ph + total.eg * (128 - ph), 128);
         const s = sf11_params.structure_defaults;
