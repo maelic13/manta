@@ -375,3 +375,40 @@ Each ticket keeps `-Deval-rebuild=false` at exact `bench 13 = 16,195,477`, passe
 - No `sf_16`-only terms (`DoubledEarly`, `KingOnFile`, two-phase imbalance) and no relational HCE terms yet (Phase `D.4`).
 - No `PositionState` growth or incremental material/PST optimization yet (`B.2.2`).
 - No public release cut with donor seeds (held until Phase `D` own-data refit).
+
+---
+
+## 13. `B.1.1` Implementation record (2026-12-07)
+
+**Status:** `B.1.1` -> **`CLOSED`** (`B.1.2` -> **`LOCAL_QUALIFIED`**).
+
+### 13.1 Delivered commits (branch `b0-sf11-hce-research`)
+- `7e60bf9` — Ticket 0: portable Python parity harness (`tools/diag/sf11_reference.py`) and 12,181-row fixture (`tests/data/sf11_parity_v1.tsv`, `tests/data/sf11_parity_v1.json`, SHA-256 `c9bb68aad9f5974156c266ddc1f860e66e6e202b20aecb2c3af2e89489ce810b`, `11,057` / `90.77%` layer-silent rows, bands `0-9: 3,062`, `10-24: 3,012`, `25-44: 3,009`, `45+: 3,098`; local-only producer `local/donors/stockfish/sf9587_reference.patch` SHA-256 `2f79a88494eba50953db9d841301fc075ef88334c877095080976d2475e2173b` verified at exact `sf-9587eeeb` `bench = 4,746,616` nodes and 100% `final_evalraw` identity).
+- `280b895` — Ticket 1: `-Deval-rebuild=true|false` (default `false`) in `build.zig`, worker-owned `Hce.State` in `src/engine/runtime.zig` & `src/engine/bench.zig` (`16`-entry inline fallback in `Hce.State = .{}`), `src/eval/sf11_params.zig`, `src/eval/sf11_material.zig` (`MaterialInfo`, zero `PositionState` growth), `src/eval/sf11.zig`, shared `src/eval/trace.zig`, and `tests/sf11_parity.zig`.
+- `6a326d5` — Ticket 2: 3-lane `128 B` `align(64)` `extern struct PawnEntry` (verified `@sizeOf == 128`, offsets `0/8/16/32/48/64/72/76/78/80/82/83`), `8,192`-entry heap / `16`-entry inline `PawnTable`, `sf_11` pawn structure (72-cell linearized `Connected`), and king shelter/storm in `src/eval/sf11_pawns.zig`.
+- `8dde07f` — Ticket 3: all-color `sliderBlockers`, attack maps, `mobilityArea`, `pieces<N/B/R/Q>`, and mobility in `src/eval/sf11_terms.zig`.
+- `88c5761` — Ticket 4: `king` danger/checks/flank, `passed` (4-rank `r > 2` proximity/free-path tables), `threats`, `space`, and `LazyThreshold1`/`LazyThreshold2`.
+- `287c3e0` — Ticket 5: `winnable`, `generalScaleFactor`, `endgame.zig` `.value`/`.scale` composition, `S = 512/1024`, `tempo = 14 cp` (omitted on `.value` overrides & zeroed when unwinnable), clamp `±9,999`, `clampUnwinnable`, `scaleByRuleFifty(60..100)`, and full 42-field integer parity + 100% mirror symmetry + warm/cold purity + live-wire `+1` `hanging.mg` mutation failure proof.
+- `4db4ebd` — Ticket 6 (engine/tests): `src/eval/sf11_fit.zig` (`manta-eval-vector-v2` / `manta-eval-surface-v2`: `1,360` linear slots [`1,253` free / `107` fixed], `59` nonlinear knobs, `37` inventoried structure constants = `1,456` total slots, `FeatureRecorder`, `RowMeta`, dual served/full snapshots, exact `played_hash == served_hash` verification across all `12,181` rows, `>= 95%` free linear slot coverage) and dual-arm test wiring (`tests/eval_invariants.zig`, `tests/eval_reference.zig`, `tests/bench_qualification.zig`).
+- `52689a6` — Ticket 6 (tooling): dual-arm `tools/eval_bench.zig` (`checksum = -96` ON vs `-260` OFF) and `LegacyHce`-bound schema-v3 tests in `tools/hce_fit.zig`.
+- `3e358e8` — Test verification fixes: middlegame `phase > 0` castling-shelter check in `tests/eval_invariants.zig`, won-KPK rule50 check in `tests/eval_reference.zig`, and dedicated ON-arm 1T/4T (`MultiPV` `1` and `3`) zero-allocation search hot-path guard in `tests/sf11_parity.zig`.
+
+### 13.2 Verified gates
+- **Static & policy:** `zig build lint`, `python tools/diag/check_arch.py` (`58` files), `python tools/diag/sf11_reference.py --verify` (`12,181` rows, 42 fields), `check_rules.py`, `check_freeze.py`, `check_dispositions.py`, `check_citations.py`, `phase_sweep.py --links` — all **PASS**.
+- **OFF-arm (`-Deval-rebuild=false`, default):**
+  - `zig build test -Doptimize=Debug -Deval-rebuild=false`: **PASS** (all 20 test roots + 27 UCI transcript cases).
+  - `zig build test-fast -Doptimize=ReleaseSafe -Deval-rebuild=false` & `test-sf11-parity`: **PASS**.
+  - `zig build -Doptimize=ReleaseFast -Deval-rebuild=false` `bench 13`: **`16,195,477` nodes / EBF `2.807`** (`8,631 ms`, `1,876,431 NPS`) — exact bit-for-bit identity preserved.
+- **ON-arm (`-Deval-rebuild=true`):**
+  - `zig build test-sf11-parity` in **`Debug`, `ReleaseSafe`, and `ReleaseFast`**: **PASS** (0 discrepancies across all `12,181` rows & 42 fields, `90.77%` layer-silent, 100% color+rank mirror symmetry, 100% warm/cold cache purity, `+1` `hanging.mg` mutation fails `>= 500` rows, exact `played_hash == served_hash` on both served & full snapshots, `>= 95%` free linear slot coverage, 0 heap allocations per node at 1T & 4T `MultiPV=1,3`).
+  - `zig build test-fast -Doptimize=ReleaseSafe -Deval-rebuild=true`, `test-uci`, `check -Dtune=true`, `eval-bench --preflight-only` (`checksum = -96`), `hce-fit-test`: **PASS**.
+  - `ReleaseSafe` `manta-tests` tests `1..74` (`bench_qualification` 30/30, `chess_differential` 5/5, `eval_invariants` 20/20, `eval_reference` 5/5, `search_baseline` 10/10, first 4 `search_qualification`): **PASS**.
+  - Single unpooled `ReleaseFast` `bench 13`: **`23,533,118` nodes / EBF `2.830`** (`9,254 ms`, `2,543,021 NPS` — formal pooled interleaved NPS deferred to `B.1.2`).
+
+### 13.3 Non-blocking ON-arm search-test observations (logged for `B.1.2` / Phase `C`)
+With `tests/search_qualification.zig` and `tests/search_substrate.zig` intentionally untouched in `B.1.1` (zero search/margin/test-relaxation changes per §12.4; OFF-arm passes 100%), running `manta-tests` with `-Deval-rebuild=true` exposes 3 `MAN-E19`-calibrated test expectations:
+1. **WAC.001 (`2rr3k/pp3pp1/1nnqbN1p/3pN3/2pP4/2P3Q1/PPB4P/R4RK1 w - - 0 1`, `Qg6!` mate-in-2)** misses at depths 5–7 and finds `mate 2` (`g3g6 d8g8 g6h7`) at depth 8 (`15 ms`, `28,937` nodes), affecting 5 tests (`search_qualification.zig:281,405`, `search_substrate.zig:1210,1694,1814`). Root cause verified: `Sf11` scores `1. Nh5` (`f6h5`) `+715` to `+827 cp` at depths 1–7 so quiet negative-SEE `g3g6` is searched late and LMR-reduced by `MAN-S29` margins to depth-1 qsearch until depth 8 (`searchmoves g3g6` finds `mate 2` at depth 2 in `488` nodes).
+2. **`search_substrate.zig:2140`** (`singular verification excludes only its legal TT move and leaks no TT authority`): `candidate.nodes < result.nodes` inequality is tree-shape dependent on `MAN-E19`.
+3. **`search_substrate.zig:2749`** (`a loaded tablebase supplies exact evidence with its own provenance`): asserts `result.evidence.value.raw() > 0` on drawn KPK (`8/8/8/4k3/8/8/4P3/4K3 w - - 0 1`), which passed on `MAN-E19` only because `MAN-E19` added `+15` tempo onto a drawn KPK (`0 + 15`), whereas `Sf11` omits tempo on `.value` overrides (`0`, §6.2 Listed Departure #2).
+
+All 3 are recorded for `B.1.2` review and clean test/search handling when `B.1.2` retires `MAN-E19` (and Phase `C` replaces `MAN-S29` search).

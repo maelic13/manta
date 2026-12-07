@@ -149,8 +149,7 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 
 | Leaf | Workflow state | Class | Current decision |
 |---|---|---|---|
-| B.1.1 | READY_FOR_IMPLEMENTATION | I2 | Handoff frozen ([b0_sf11_hce_research.md](../analysis/b0_sf11_hce_research.md) §12): port full `sf_11` (`9587eeeb`) HCE behind `-Deval-rebuild` (`S=512`, 3-lane `128 B` `PawnEntry`, schema v2) to exact 38-field integer parity across 12k+ FENs. |
-| B.1.2 | RESEARCH | V | Blocked on `B.1.1`: independent `R2` review, output-scale check, dual-sized `[0,10]` wide SPRT (`5,000`-pair cap) + `50k` equal-node read, retire legacy `MAN-E19` (keep donor seeds unreleased until Phase D). |
+| B.1.2 | LOCAL_QUALIFIED | V | `B.1.1` closed (`12,181`-row 42-field zero-discrepancy parity, schema v2, 1T/4T zero-alloc guard; [b0_sf11_hce_research.md](../analysis/b0_sf11_hce_research.md) §13). Next: independent `R2` review, output-scale/NPS check, register `MAN-E22` wide `[0,10]` SPRT (`5,000`-pair cap) + `50k` equal-node read, and retire legacy `MAN-E19`. |
 | B.2.1 | RESEARCH | R3 | Blocked on `B.1.2`: profile rebuilt eval and whole node vs Stockfish 16 HCE, Basilisk, and Rarog. |
 | B.2.2 | RESEARCH | I2 | Blocked on `B.2.1`: incremental material/PST, large pawn+material caches, single-pass blockers, early exit, targeted SIMD. |
 | B.2.3 | RESEARCH | V | Blocked on `B.2.2`: pooled and loaded-cohort NPS read and exact-parity gate. |
@@ -161,7 +160,7 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 | Item | Value |
 |---|---|
 | Released baseline | `1.2.2` (`v1.2.2`, `bench 13` = `40,577,257`, legacy `bench 6` = `355,879`) |
-| Development head | `8ed0325` (`b0-sf11-hce-research`; Zig `0.17.1`; `bench 13` = `16,195,477` / EBF `2.807`; 200-pos PGO NPS `1,875,320`) |
+| Development head | `3e358e8` (`b0-sf11-hce-research`; Zig `0.17.1`; default `-Deval-rebuild=false` `bench 13` = `16,195,477` / EBF `2.807`; ON-arm candidate `23,533,118` / EBF `2.830`) |
 | Active phase | `Phase B` |
 | Active experiment | `None` |
 | Long job | `None` |
@@ -194,9 +193,16 @@ evaluation throughput bottlenecks before Phase C fits the search.
 - **B.1 Whole HCE rebuild in `sf_11` (`9587eeeb`) form at exact integer parity — `I2`.**
   Port the complete donor classical evaluation as one dependency-complete unit
   using donor seeds so Search can tune directly on Stockfish's classical scale.
-    - **B.1.1 Port full `sf_11` HCE behind switch to exact integer parity across 10k+ positions — `I2`.**
-      Match every donor family term and trace field to zero discrepancy against
-      `9587eeeb` while keeping Manta's endgame safety guards.
+    - **B.1.1 Port full `sf_11` HCE behind switch to exact integer parity across 10k+ positions — `I2`, CLOSED 2026-12-07.**
+      Ported full `sf_11` (`9587eeeb`) classical HCE behind `-Deval-rebuild`
+      (`S=512/1024`, worker-owned 3-lane `128 B` `8,192`-entry `PawnTable`,
+      zero `PositionState` growth, `manta-eval-vector-v2` / `surface-v2`
+      `1,456`-slot `FeatureRecorder`), passing exact 42-field integer parity
+      across all `12,181` rows of `tests/data/sf11_parity_v1.tsv` (`90.77%`
+      layer-silent, 100% mirror symmetry & cache purity, `+1` seed-mutation
+      proof, `played_hash == served_hash`, 1T/4T zero-allocation guard) while
+      preserving bit-for-bit `-Deval-rebuild=false` `bench 13 = 16,195,477`
+      ([b0_sf11_hce_research.md](../analysis/b0_sf11_hce_research.md) §13).
     - **B.1.2 Independent review, output-scale check, and seed-value gate — `V`.**
       `R2` review, check output-scale shift vs `MAN-E19`, gate wide SPRT, retire
       legacy `MAN-E19`, and keep donor seeds unreleased/disclosed until Phase D

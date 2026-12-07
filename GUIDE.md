@@ -1,7 +1,7 @@
 # Manta development guide
 
 <!-- board: generated from docs/PLAN.md by `python tools/diag/guide_board.py`; edit docs/PLAN.md, never this block -->
-**Now: B.1.1** (`I2`): Port full `sf_11` HCE behind switch to exact integer parity across 10k+ positions.
+**Now: B.1.2** (`V`): Independent review, output-scale check, and seed-value gate.
 
 ## Phase A — Process, repository, build/tiers, instruments, board rework, and baselines — CLOSED 2026-12-07
 
@@ -11,8 +11,8 @@ Delivered the modular rule/doc workflow (`A.1`), portable CPU tiers with 64-byte
 
 - [x] **B.0** HCE structural rebuild investigation and `sf_11` (`9587eeeb`) parity handoff — CLOSED 2026-12-07
 - [ ] **B.1** Whole HCE rebuild in `sf_11` (`9587eeeb`) form at exact integer parity — **I2**
-    - [ ] **B.1.1** Port full `sf_11` HCE behind switch to exact integer parity across 10k+ positions — **READY_FOR_IMPLEMENTATION / I2**
-    - [ ] **B.1.2** Independent review, output-scale check, and seed-value gate — **RESEARCH / V**
+    - [x] **B.1.1** Port full `sf_11` HCE behind switch to exact integer parity across 10k+ positions — CLOSED 2026-12-07
+    - [ ] **B.1.2** Independent review, output-scale check, and seed-value gate — **LOCAL_QUALIFIED / V**
 - [ ] **B.2** Evaluation throughput and Zig/SIMD speed pass — **R3**
     - [ ] **B.2.1** Profile rebuilt eval and whole node vs Stockfish 16 HCE, Basilisk, and Rarog — **RESEARCH / R3**
     - [ ] **B.2.2** Incremental material/PST, large pawn+material caches, single-pass blockers, early exit, targeted SIMD — **RESEARCH / I2**
