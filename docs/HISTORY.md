@@ -169,4 +169,4 @@ monoliths are preserved at `git show 986b658:REQUIREMENTS.md` and
 
 | Phase | Close Date | Sweep Commit | Parent SHA (`git show <parent>:<path>`) |
 |---|---|---|---|
-| — | — | — | *(Populated when `Phase A` closes in `A.6.3`)* |
+| `Phase A` | `2026-12-07` | `162a638` | `db4427a` |
