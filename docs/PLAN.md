@@ -149,7 +149,7 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 
 | Leaf | Workflow state | Class | Current decision |
 |---|---|---|---|
-| A.6.2 | RESEARCH | V | Measure 5950X Phase A baselines (pooled NPS, 1T/4T pool vs SF16 HCE / Rarog / Basilisk / 4 classical targets, search & eval deficit meters before Phase B HCE structure and Phase C search rebuilds). |
+| A.6.2 | GAME_GATE | V | Measure 5950X Phase A baselines (pooled NPS, 1T/4T pool vs SF16 HCE / Rarog / Basilisk / 4 classical targets, search & eval deficit meters before Phase B HCE structure and Phase C search rebuilds). Local meters done; `MAN-A01`–`MAN-A03` registered and dry-run verified for maintainer 5950X launch. |
 | A.6.3 | RESEARCH | M | Cut optional `1.3.0` consolidation release (or carry `1.3.0-dev` into Phase B) and run Phase A closing sweep. |
 
 ### Current checkpoint
@@ -157,10 +157,10 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 | Item | Value |
 |---|---|
 | Released baseline | `1.2.2` (`v1.2.2`, `bench 13` = `40,577,257`, legacy `bench 6` = `355,879`) |
-| Development head | `c4b525b` (`a6-uci-syzygy-baselines`; Zig `0.17.1`; `bench 13` = `16,195,477` / EBF `2.807`) |
+| Development head | `8da3744` (`a6-uci-syzygy-baselines`; Zig `0.17.1`; `bench 13` = `16,195,477` / EBF `2.807`) |
 | Active phase | `Phase A` |
-| Active experiment | `None` |
-| Long job | `None` |
+| Active experiment | `MAN-A01`, `MAN-A02`, `MAN-A03` (registered `open`, awaiting maintainer 5950X baseline runs) |
+| Long job | `Maintainer-ready: MAN-A01 (1T gauntlet + pooled NPS), MAN-A02 (4T sibling-free gauntlet), MAN-A03 (50k fixed-node deficit)` |
 | Next release | `1.3.0` (optional Phase A consolidation) or `1.4.0` (optional Phase C search); `1.5.0` (Phase D own-fitted HCE); `1.6.0` (Phase F Classical #1); `2.0.0` (Phase G NNUE) |
 
 ### Holds and obligations

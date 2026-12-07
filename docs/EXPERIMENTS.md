@@ -22,6 +22,9 @@ Full v1 (`0`–`6.5`) run prose is preserved in Git at `git show 986b658:EXPERIM
 | ID | Leaf | Summary | Disposition |
 |---|---|---|---|
 | [MAN-B01](experiments/MAN-B01.md) | `A.5.4` | `A.5` board/movegen/SEE rework + `.king = 0` LVA repair (`[-5, 5]` Case-3 SPRT vs `9af05ca`) | accepted — H1 after 3,612g (`+6.83 ± 7.76` Elo / `+9.97 ± 11.33` nElo, `LLR +2.98`, `0` faults; 200-pos PGO NPS `+2.94%`) |
+| [MAN-A01](experiments/MAN-A01.md) | `A.6.2` | `A.6.2` 1T 7-engine baseline rating pool (`3+0.03`, `2,800`g) + conversion audit + pooled PGO NPS | open — registered and dry-run verified; awaiting maintainer 5950X run |
+| [MAN-A02](experiments/MAN-A02.md) | `A.6.2` | `A.6.2` 4T sibling-free 7-engine baseline rating pool (`3+0.03`, `1,400`g) + conversion audit | open — registered and dry-run verified; awaiting maintainer 5950X run |
+| [MAN-A03](experiments/MAN-A03.md) | `A.6.2` | `A.6.2` fixed-node (`50k`) search/eval deficit decomposition vs SF16 HCE / Rarog 2.8.0 / Basilisk 1.11.0 (`1,200`g) | open — registered and dry-run verified; awaiting maintainer 5950X run |
 
 ## 3. Manta 1 production baseline (`v1.2.2`, `986b658`)
 
