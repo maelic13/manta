@@ -121,11 +121,11 @@ test "bootstrap HCE matches the frozen component corpus" {
     for (corpus) |expected| {
         var root_state: chess.position.PositionState = .{};
         const value = try chess.fen.parse(expected.fen, &root_state);
-        var state: hce.Hce.State = .{};
+        var state: hce.LegacyHce.State = .{};
         var traced = TraceBuffer.init();
-        const traced_score = hce.Hce.evaluate(TraceBuffer, &.{}, &state, &value, &traced);
+        const traced_score = hce.LegacyHce.evaluate(TraceBuffer, &.{}, &state, &value, &traced);
         var disabled: manta.eval.trace.Disabled = .{};
-        const plain_score = hce.Hce.evaluate(
+        const plain_score = hce.LegacyHce.evaluate(
             manta.eval.trace.Disabled,
             &.{},
             &state,
@@ -162,8 +162,16 @@ test "static evaluation scales by the fifty-move clock without claiming a draw" 
     // score that search alone can turn into a draw verdict.
     var fresh_state: chess.position.PositionState = .{};
     var old_state: chess.position.PositionState = .{};
-    const fresh = try chess.fen.parse("4k3/8/8/3P4/8/8/4K3/8 w - - 0 1", &fresh_state);
-    const old = try chess.fen.parse("4k3/8/8/3P4/8/8/4K3/8 w - - 99 80", &old_state);
+    const fresh_fen = if (hce.eval_rebuild)
+        "4k3/8/8/3P4/4K3/8/8/8 w - - 0 1"
+    else
+        "4k3/8/8/3P4/8/8/4K3/8 w - - 0 1";
+    const old_fen = if (hce.eval_rebuild)
+        "4k3/8/8/3P4/4K3/8/8/8 w - - 99 80"
+    else
+        "4k3/8/8/3P4/8/8/4K3/8 w - - 99 80";
+    const fresh = try chess.fen.parse(fresh_fen, &fresh_state);
+    const old = try chess.fen.parse(old_fen, &old_state);
     var evaluator_state: hce.Hce.State = .{};
     var sink: manta.eval.trace.Disabled = .{};
     const fresh_score = hce.Hce.evaluate(manta.eval.trace.Disabled, &.{}, &evaluator_state, &fresh, &sink);

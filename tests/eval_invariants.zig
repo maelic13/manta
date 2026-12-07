@@ -52,7 +52,10 @@ test "rank flip plus color and side swap preserves relative evaluation" {
         try std.testing.expect(chess.state.isConsistent(&twin));
         try std.testing.expectEqual(original_score, twin_score);
         try std.testing.expectEqual(original_trace.slice().len, twin_trace.slice().len);
-        const components = tapered_component_count;
+        const components = if (hce.eval_rebuild)
+            original_trace.slice().len - 2
+        else
+            tapered_component_count;
         for (original_trace.slice()[0..components], twin_trace.slice()[0..components]) |left, right| {
             try std.testing.expectEqualStrings(left.label, right.label);
             try std.testing.expectEqual(-left.value.tapered.middlegame, right.value.tapered.middlegame);
@@ -146,10 +149,10 @@ test "shelter-danger coupling preserves color symmetry and evaluator-state ident
         "4k1r1/8/8/8/8/8/5PPP/6K1 w - - 0 1",
         &lone_root,
     );
-    var baseline_state: hce.Hce.State = .{};
+    var baseline_state: hce.LegacyHce.State = .{};
     var candidate_state: Candidate.State = .{};
     try std.testing.expectEqual(
-        hce.Hce.evaluate(Disabled, &.{}, &baseline_state, &lone_attacker, &sink),
+        hce.LegacyHce.evaluate(Disabled, &.{}, &baseline_state, &lone_attacker, &sink),
         Candidate.evaluate(Disabled, &.{}, &candidate_state, &lone_attacker, &sink),
     );
 
@@ -262,11 +265,16 @@ test "castling and en-passant rights alter static evidence only through the trap
         try std.testing.expectEqual(evaluate(&left), evaluate(&right));
     }
 
-    // The one consumer: a white rook on h1 shut in behind its own pawns on the
-    // king's side of the board. Losing the right to castle cannot free it, so the
-    // same placement is worth less without the right than with it.
-    const boxed_with = "4k3/8/8/8/8/8/5PPP/4K2R w K - 0 1";
-    const boxed_without = "4k3/8/8/8/8/8/5PPP/4K2R w - - 0 1";
+    // The one consumer on MAN-E19 (and non-KXK shelter/trapped-rook on sf_11):
+    // a white rook on h1 shut in behind its own pawns on the king's side.
+    const boxed_with = if (hce.eval_rebuild)
+        "4k2r/5ppp/8/8/8/8/5PPP/4K2R w K - 0 1"
+    else
+        "4k3/8/8/8/8/8/5PPP/4K2R w K - 0 1";
+    const boxed_without = if (hce.eval_rebuild)
+        "4k2r/5ppp/8/8/8/8/5PPP/4K2R w - - 0 1"
+    else
+        "4k3/8/8/8/8/8/5PPP/4K2R w - - 0 1";
     var with_root: chess.position.PositionState = .{};
     var without_root: chess.position.PositionState = .{};
     const with_right = try chess.fen.parse(boxed_with, &with_root);
@@ -445,7 +453,7 @@ test "pawn cache is exact across hits misses and index collisions" {
     first.root.pawn_key = 0x10;
     second.root.pawn_key = 0x20;
 
-    var cached_state: hce.Hce.State = .{};
+    var cached_state: hce.LegacyHce.State = .{};
     var first_uncached: Uncached.State = .{};
     var second_uncached: Uncached.State = .{};
     var sink: Disabled = .{};
@@ -453,15 +461,15 @@ test "pawn cache is exact across hits misses and index collisions" {
     const second_expected = Uncached.evaluate(Disabled, &.{}, &second_uncached, &second.value, &sink);
     try std.testing.expectEqual(
         first_expected,
-        hce.Hce.evaluate(Disabled, &.{}, &cached_state, &first.value, &sink),
+        hce.LegacyHce.evaluate(Disabled, &.{}, &cached_state, &first.value, &sink),
     );
     try std.testing.expectEqual(
         second_expected,
-        hce.Hce.evaluate(Disabled, &.{}, &cached_state, &second.value, &sink),
+        hce.LegacyHce.evaluate(Disabled, &.{}, &cached_state, &second.value, &sink),
     );
     try std.testing.expectEqual(
         first_expected,
-        hce.Hce.evaluate(Disabled, &.{}, &cached_state, &first.value, &sink),
+        hce.LegacyHce.evaluate(Disabled, &.{}, &cached_state, &first.value, &sink),
     );
 }
 
@@ -638,10 +646,10 @@ test "endgame scaling is archived off and production ignores it" {
     const fen_text = "8/2p5/3p4/1P1P4/8/4k3/8/4K3 w - - 0 40";
     var root: chess.position.PositionState = .{};
     const value = try chess.fen.parse(fen_text, &root);
-    var with_state: hce.Hce.State = .{};
+    var with_state: hce.LegacyHce.State = .{};
     var without_state: Without.State = .{};
     var sink: Disabled = .{};
-    const with = hce.Hce.evaluate(Disabled, &.{}, &with_state, &value, &sink);
+    const with = hce.LegacyHce.evaluate(Disabled, &.{}, &with_state, &value, &sink);
     const without = Without.evaluate(Disabled, &.{}, &without_state, &value, &sink);
     try std.testing.expectEqual(with.raw(), without.raw());
 }

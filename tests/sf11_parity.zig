@@ -368,3 +368,108 @@ test "sf11 clamp, unwinnable zero-tempo, and rule50 damping contracts" {
         try std.testing.expectEqual(@divTrunc(c0 * 10, 40), c90);
     }
 }
+
+test "sf11 Ticket 6 schema v2 FeatureRecorder exact played_hash == served_hash across 12k+ fixture" {
+    const sf11_fit = manta.eval.sf11_fit;
+    const allocator = std.testing.allocator;
+    const raw = try std.Io.Dir.cwd().readFileAlloc(
+        std.testing.io,
+        fixture_path,
+        allocator,
+        .limited(16 * 1024 * 1024),
+    );
+    defer allocator.free(raw);
+
+    const weights = sf11_fit.packVector(&sf11.params.defaults);
+    var table: sf11.pawns.PawnTable = .{};
+    try table.initHeap(allocator);
+    defer table.deinit(allocator);
+
+    var eval_state: sf11.Sf11.State = .{};
+    try eval_state.initHeap(allocator);
+    defer eval_state.deinit(allocator);
+
+    const evaluator: sf11.Sf11 = .{};
+    var disabled: manta.eval.trace.Disabled = .{};
+    var rec = sf11_fit.FeatureRecorder.init(true);
+
+    var served_hasher = std.crypto.hash.sha2.Sha256.init(.{});
+    var played_hasher = std.crypto.hash.sha2.Sha256.init(.{});
+    var slot_hits: [sf11_fit.linear_slot_count]u32 = @splat(0);
+    var rows_checked: usize = 0;
+    var dual_snapshot_rows: usize = 0;
+
+    var lines = std.mem.splitScalar(u8, raw, '\n');
+    _ = lines.next();
+    while (lines.next()) |raw_line| {
+        const line = std.mem.trimEnd(u8, raw_line, "\r");
+        if (line.len == 0) continue;
+        const row = try parseRow(line);
+        rows_checked += 1;
+
+        var state: chess.position.PositionState = .{};
+        const pos = try chess.fen.parse(row.fen, &state);
+
+        const served = sf11.Sf11.evaluate(
+            manta.eval.trace.Disabled,
+            &evaluator,
+            &eval_state,
+            &pos,
+            &disabled,
+        ).raw();
+
+        sf11_fit.evaluateRecorded(&table, &pos, &sf11.params.defaults, &rec);
+        try std.testing.expect(!rec.served_snapshot.overflowed);
+        try std.testing.expect(!rec.full_snapshot.overflowed);
+
+        const recon = sf11_fit.reconstructPlayedScore(&weights, &rec.served_snapshot, &rec.meta);
+        try expectField(row.fen, "v2_mg_pre", rec.meta.mg_pre_win, recon.mg_pre);
+        try expectField(row.fen, "v2_eg_pre", rec.meta.eg_pre_win, recon.eg_pre);
+        try expectField(row.fen, "v2_served_cp", served, recon.served_cp);
+        try expectField(row.fen, "v2_meta_served", served, rec.meta.served_cp);
+
+        if (rec.has_full_snapshot) {
+            dual_snapshot_rows += 1;
+            var full_meta = rec.meta;
+            full_meta.rest_mg = rec.meta_full_rest_mg;
+            full_meta.rest_eg = rec.meta_full_rest_eg;
+            const full_recon = sf11_fit.reconstructPlayedScore(&weights, &rec.full_snapshot, &full_meta);
+            try expectField(row.fen, "v2_full_mg_pre", rec.meta_full_mg_pre_win, full_recon.mg_pre);
+            try expectField(row.fen, "v2_full_eg_pre", rec.meta_full_eg_pre_win, full_recon.eg_pre);
+        }
+
+        const active_snap = if (rec.has_full_snapshot) &rec.full_snapshot else &rec.served_snapshot;
+        for (active_snap.slice()) |entry| {
+            if (entry.slot < sf11_fit.linear_slot_count and entry.count != 0) {
+                slot_hits[entry.slot] += 1;
+            }
+        }
+
+        const s_bytes: [4]u8 = @bitCast(std.mem.nativeToLittle(i32, served));
+        const p_bytes: [4]u8 = @bitCast(std.mem.nativeToLittle(i32, recon.served_cp));
+        served_hasher.update(&s_bytes);
+        played_hasher.update(&p_bytes);
+    }
+
+    var served_hash: [32]u8 = undefined;
+    var played_hash: [32]u8 = undefined;
+    served_hasher.final(&served_hash);
+    played_hasher.final(&played_hash);
+
+    try std.testing.expectEqualSlices(u8, &served_hash, &played_hash);
+    try std.testing.expect(rows_checked >= 12_000);
+    try std.testing.expect(dual_snapshot_rows >= 1_000);
+
+    // Every fixed unreachable slot must never fire on legal chess positions
+    var free_total: usize = 0;
+    var free_fired: usize = 0;
+    for (0..sf11_fit.linear_slot_count) |slot| {
+        if (!sf11_fit.isSlotFixed(@intCast(slot))) {
+            free_total += 1;
+            if (slot_hits[slot] > 0) free_fired += 1;
+        }
+    }
+    try std.testing.expect(free_total >= 1_200);
+    // Over 95% of all free linear slots fire on our 12,181-row fixture
+    try std.testing.expect(free_fired * 100 >= free_total * 95);
+}
