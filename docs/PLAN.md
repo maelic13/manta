@@ -149,7 +149,6 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 
 | Leaf | Workflow state | Class | Current decision |
 |---|---|---|---|
-| A.6.2 | GAME_GATE | V | Measure 5950X Phase A baselines (pooled NPS, 1T/4T pool vs SF16 HCE / Rarog / Basilisk / 4 classical targets, search & eval deficit meters before Phase B HCE structure and Phase C search rebuilds). Local meters done; `MAN-A01`–`MAN-A03` registered and dry-run verified for maintainer 5950X launch. |
 | A.6.3 | RESEARCH | M | Cut optional `1.3.0` consolidation release (or carry `1.3.0-dev` into Phase B) and run Phase A closing sweep. |
 
 ### Current checkpoint
@@ -157,10 +156,10 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 | Item | Value |
 |---|---|
 | Released baseline | `1.2.2` (`v1.2.2`, `bench 13` = `40,577,257`, legacy `bench 6` = `355,879`) |
-| Development head | `8da3744` (`a6-uci-syzygy-baselines`; Zig `0.17.1`; `bench 13` = `16,195,477` / EBF `2.807`) |
+| Development head | `385f8bf` (`a6-uci-syzygy-baselines`; Zig `0.17.1`; `bench 13` = `16,195,477` / EBF `2.807`; 200-pos PGO NPS `1,875,320`) |
 | Active phase | `Phase A` |
-| Active experiment | `MAN-A01`, `MAN-A02`, `MAN-A03` (registered `open`, awaiting maintainer 5950X baseline runs) |
-| Long job | `Maintainer-ready: MAN-A01 (1T gauntlet + pooled NPS), MAN-A02 (4T sibling-free gauntlet), MAN-A03 (50k fixed-node deficit)` |
+| Active experiment | `None` |
+| Long job | `None` |
 | Next release | `1.3.0` (optional Phase A consolidation) or `1.4.0` (optional Phase C search); `1.5.0` (Phase D own-fitted HCE); `1.6.0` (Phase F Classical #1); `2.0.0` (Phase G NNUE) |
 
 ### Holds and obligations
@@ -345,9 +344,28 @@ infrastructure, measurement harnesses, fast board/movegen/SEE foundation, and
       and UCI transcript coverage. Qualified across `Debug`, `ReleaseSafe`, and
       `ReleaseFast` (including local Syzygy 3-4-5-6 tables) at exact `bench 13` =
       `16,195,477` (EBF `2.807`).
-    - **A.6.2 Measure 5950X baselines (pooled NPS, 1T/4T pool vs SF16 HCE/Rarog/Basilisk/targets, deficit meters) — `V`.**
-      Establish exact pre-Phase-B/C ratings, speed, conversion, and equal-time
-      search/eval gaps against Stockfish 16 HCE, Rarog, and Basilisk.
+    - **A.6.2 Measure 5950X baselines (pooled NPS, 1T/4T pool vs SF16 HCE/Rarog/Basilisk/targets, deficit meters) — `V` — CLOSED 2026-12-07.**
+      Recorded clean 5950X pre-Phase-B/C anchors across `MAN-A01`, `MAN-A02`,
+      and `MAN-A03` (`5,400` zero-adjudication games, `0` Manta faults, `0` time
+      losses): 4-build pooled PGO `pext` NPS `1,875,320` on the 200-position
+      game cohort (`+2.79%`, `95% CI +2.39%..+3.19%` vs pre-`A.5` `9af05ca`, `0`
+      disturbed cycles) and `2,075,723` on `bench 13` (`2.01×` faster
+      time-to-depth); HCE `5.128M eval/s`; `canary_v1` `15/16` (`93.8%`).
+      1T 7-engine pool (`MAN-A01`, `3+0.03`, `1.59M` NPS, `11.14` non-mate
+      depth): `1.03%` clean (`6-45-2720`, `2/8` conversion throws; `Rybka-4.1`
+      had `29` setup timeouts at 14 slots, `3.1%` / `-598` Elo over `371` clean
+      games; `-619` vs `Fritz-16`, `-822` vs `Houdini-3`, `-1040` vs
+      `Critter-1.6a`/`Rarog-2.8.0`, `-1161` vs `Basilisk-1.11.0`, `0-0-400` vs
+      `SF16-HCE`). Sibling-free 4T 7-engine pool (`MAN-A02`, `3+0.03`, `6.40M`
+      NPS = `4.03×` 1T, `12.49` depth, `0` faults): `4.39%` (`23-77-1300`,
+      `5.69%` vs 4 classical targets, `7/30 = 23.3%` conversion throws; `-463`
+      vs `Rybka-4.1`/`Fritz-16`, `-470` vs `Basilisk-1.11.0`, `-494` vs
+      `Critter-1.6a`, `-541` vs `Houdini-3`, `-798` vs `SF16-HCE`, `-849` vs
+      `Rarog-2.8.0`). Fixed-node `50k` deficit (`MAN-A03`, `0` faults, PGN
+      recounts exact): `-676` Elo / `-4.72` plies vs `SF16-HCE`, `-646` / `-2.67`
+      plies vs `Rarog-2.8.0`, and `-507` / `-3.39` plies vs `Basilisk-1.11.0`
+      (confirming per-node search tree + HCE accounts for `> 80%` of the Stage 1
+      gap).
     - **A.6.3 Optional consolidation cut (`1.3.0`) and Phase A closing sweep — `M`.**
       Cut `1.3.0` if warranted by Phase A board/build gains, then close Phase A
       with `phase_sweep.py` and `docs/HISTORY.md` record.

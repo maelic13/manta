@@ -39,12 +39,22 @@
   - Limit / resources: `50,000` nodes/move, `20 ms` margin, `Hash=64`, `Threads=1`, concurrency `14`, physical core placement (`placement = "auto"`, `headroom-cores = 1`), `engine-processes = "per-slot"`, zero adjudication (`ADR-0071` / `natural-v1`), `<= 0.5%` fault ceiling, PGN pentanomial recount.
   - Expected / worst-case wall time: ~8–12 min total across all three matches (`1,200` games at 14 slots); storage `< 15 MiB`; resume directories `local/tools/results/man-a03-nodes-{sf16,rarog,basilisk}`.
 - Result:
-  - Diagnostics: Pending maintainer 5950X run.
-  - Games/verdict: Pending maintainer 5950X run.
-- Disposition: open
+  - Diagnostics (`50,000` nodes/move, `Hash=64`, `Threads=1`, 14 slots, `0` faults, `0` time losses, all 3 PGN pentanomial recounts `agrees: True`):
+    - vs `SF16-HCE` (`400`g, `68 s`): Manta `9.35` non-mate mean depth (`46,646` n/m, `1.58M` NPS) vs `SF16-HCE` `14.07` depth (`48,522` n/m, `2.83M` NPS) -> **`-4.72` plies at equal nodes**.
+    - vs `Rarog-2.8.0` (`400`g, `78 s`): Manta `9.44` non-mate mean depth (`46,855` n/m, `1.60M` NPS) vs `Rarog-2.8.0` `12.11` depth (`33,305` n/m, `1.52M` NPS) -> **`-2.67` plies despite Rarog searching `29%` fewer nodes** (`33.3k` vs `46.9k` due to iteration-end node stop).
+    - vs `Basilisk-1.11.0` (`400`g, `80 s`): Manta `9.52` non-mate mean depth (`46,933` n/m, `1.59M` NPS) vs `Basilisk-1.11.0` `12.91` depth (`33,323` n/m, `1.52M` NPS) -> **`-3.39` plies despite Basilisk searching `29%` fewer nodes** (`33.3k` vs `46.9k`).
+  - Games/verdict (all `completed`, `0` faults, `0` time losses, exact PGN recount `agrees: True`):
+    - vs `SF16-HCE`: `4-8-388` (`2.0%`), Ptnml `[189, 8, 2, 0, 1]`, **`-676.1 ± 120.4` Elo** (`-1203.6 ± 34.0` nElo)
+    - vs `Rarog-2.8.0`: `2-15-383` (`2.4%`), Ptnml `[183, 15, 2, 0, 0]`, **`-645.6 ± 84.5` Elo** (`-1437.6 ± 34.0` nElo)
+    - vs `Basilisk-1.11.0`: `11-19-370` (`5.1%`), Ptnml `[171, 19, 9, 0, 1]`, **`-507.0 ± 69.3` Elo** (`-788.3 ± 34.0` nElo)
+- Disposition: observation
 - **PREDICTION CALIBRATION (append after exposure):**
-  - Pending maintainer 5950X run.
-- Postmortem: Pending.
-- Conditional lesson: Pending.
-- Retry trigger or `closed`: Pending.
-- Artifacts / commits: `c4b525b`, `8da3744`; `local/tools/results/a62-engines/manta-a62-pext-pgo.{exe,json}`.
+  - Original prediction (do not rewrite): Expected `-1.5..-3.0` plies depth gap at `50k` nodes, `-390..-280` Elo vs `SF16-HCE`, `-330..-210` vs `Rarog 2.8.0`, `-310..-190` vs `Basilisk 1.11.0`, and speed accounting for `~20–40` Elo (`< 50` Elo) of the equal-time gap.
+  - Observed result; sign and magnitude reasonable?: **Sign and qualitative decomposition strongly confirmed, but absolute per-node deficit magnitudes were ~2× larger than predicted:** `-507` Elo vs `Basilisk`, `-646` vs `Rarog`, `-676` vs `SF16-HCE`, with depth gaps of `-2.67` to `-4.72` plies even when Rarog and Basilisk stopped ~`29%` below the `50k` budget! Because Rarog and Basilisk used `33.3k` nodes/move in `MAN-A03` (vs `144k`/`175k` in `MAN-A01`), the equal-node-to-equal-time gap also includes both NPS (`1.59M` vs `2.02M–2.74M`, `~+40–100` Elo) and Rarog/Basilisk's deeper search scaling at `3+0.03`.
+  - Proposed causal mechanism supported?: Strongly yes — even at equal (or disadvantageous-to-opponent) node budgets, Manta trails by **`-507` to `-676` Elo** and **`-2.7` to `-4.7` plies**, proving that **search-tree efficiency (`Phase C`) and HCE quality (`Phase B` + `Phase D`) are the dominant ~80%+ share of the Stage 1 gap**.
+  - Missed interaction or instrument failure?: No instrument failure (`0` faults, PGN recounts exact). As anticipated in the failure-mode note, Rarog and Basilisk check node limits between iterations/root moves (`33.3k` mean nodes/move vs Manta's `46.9k`), meaning Manta's true equal-actual-nodes deficit against Rarog and Basilisk is even slightly larger than `-646`/`-507` Elo.
+  - Confidence over/under-calibrated?: Correctly predicted per-node search+eval dominance (`> 85%` of gap), but under-estimated the true magnitude (`-507..-676` vs `-190..-390` predicted).
+- Postmortem: Clean, decisive diagnostic baseline. Combined with `MAN-A01`/`MAN-A02`, we now have exact pre-Phase-B/C anchors for both equal-time (`1T`/`4T`) and equal-node (`50k`) strength, depth, NPS, and conversion across all three HCE peers and all four classical Stage 1 targets.
+- Conditional lesson: Always report actual mean nodes/move alongside fixed-node Elo because engines differ on mid-search vs iteration-boundary node checks (`46.9k` Manta vs `33.3k` Rarog/Basilisk).
+- Retry trigger or `closed`: closed
+- Artifacts / commits: `c4b525b`, `8da3744`, `385f8bf`; `local/tools/results/man-a03-nodes-{sf16,rarog,basilisk}/{results.txt,run-record.json,games.pgn}`.

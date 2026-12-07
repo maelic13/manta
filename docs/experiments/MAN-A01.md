@@ -70,12 +70,27 @@
     - `Fritz-16`: `264F2EEDE4C737F938C726E3C91E5CE07460E998110CF197ABFC463DFA4622AE`
   - Expected / worst-case wall time: ~30 min (`2,800` games at ~5,500 g/h on 14 slots) + ~8 min for 4-build pool & two-step NPS reads; storage `< 25 MiB`; resume directory `local/tools/results/man-a01-1t-gauntlet`.
 - Result:
-  - Diagnostics: Pending maintainer 5950X run.
-  - Games/verdict: Pending maintainer 5950X run.
-- Disposition: open
+  - Diagnostics:
+    - `a62-nps-games` (4-build PGO `pext` pool `385f8bf` vs pre-`A.5` `9af05ca`, frozen 200-position game cohort `tools/nps_positions_v1.jsonl`, `go nodes 186000`, `Hash=64`, idle `1.1–1.6%`, `0` disturbed cycles): base `1,824,393` NPS (`1,826,970`, `1,823,410`, `1,822,908`, `1,824,284`) vs cand `1,875,320` NPS (`1,872,738`, `1,883,192`, `1,875,168`, `1,870,182`) -> **`+2.79%`** (`95% CI +2.39% .. +3.19%`, `df = 6`, `accepted by step 1`; confirms `A.6.1` added zero hot-path overhead vs `MAN-B01`'s `+2.94%`).
+    - `a62-nps-bench13` (4-build PGO `pext` pool, idle `1.4–2.3%`, `0` disturbed cycles): base `2,581,904` NPS (`40,577,257` nodes, `~15.72 s`) vs cand `2,075,723` NPS (`16,195,477` nodes, `~7.80 s`, **`2.01×` faster time-to-depth**; `-19.60%` per-node `bench 13` NPS reflects the `2.51×` smaller tree after fixing `.king = 0` SEE rather than slower execution).
+    - In-game 1T telemetry (`3+0.03`, `146,516` Manta moves, 100% annotated): Manta `1.59M` implied NPS, `11.14` non-mate mean depth (`10.69` overall, `122,382` nodes/move, `76.8 ms/move`) vs `SF16-HCE` `2.74M` NPS / `16.70` depth (`+5.56` plies), `Basilisk-1.11.0` `2.30M` NPS / `16.31` depth (`+5.17` plies), `Rarog-2.8.0` `2.02M` NPS / `14.28` depth (`+3.14` plies), `Fritz-16` `1.44M` NPS / `14.91` depth, `Critter-1.6a` `3.57M` NPS / `11.79` depth, `Houdini-3` `4.28M` NPS / `11.55` depth, `Rybka-4.1` `0.24M` NPS / `9.57` depth.
+    - 1T conversion audit (`conversion_audit.py --engine Manta-a62`, `2,800` games): `2` thrown away (both endgame draws after holding `>= +3` pawns for `>= 12` plies) alongside `6` checkmate wins (`2/8 = 25.0%` throw rate on tiny `N = 8` winning sample); `9` draws saved and `2` wins recovered from deficit.
+  - Games/verdict: `2,800` games played (`0` Manta faults, `0` time losses across all 8 engines; `Rybka-4.1` suffered `29` `EngineCrash (timeout) during setup` faults on 14-slot concurrency, exceeding Colosseum's `28`-fault ceiling by `1` so `run_status = invalid` on that opponent's setup timeouts; all `2,771` non-fault games terminated cleanly by the rules of chess: `6-45-2720`, **`1.03%`**):
+    - vs `SF16-HCE`: `0-0-400` (`0.0%`, unbounded)
+    - vs `Basilisk-1.11.0`: `0-1-399` (`0.1%`, `-1161.0` Elo `[unbounded, -972.2]`)
+    - vs `Rarog-2.8.0`: `0-2-398` (`0.2%`, `-1040.4` Elo `[unbounded, -889.0]`)
+    - vs `Critter-1.6a`: `0-2-398` (`0.2%`, `-1040.4` Elo `[unbounded, -889.0]`)
+    - vs `Houdini-3`: `2-3-395` (`0.9%`, `-821.7` Elo `[-1269.5, -706.6]`)
+    - vs `Fritz-16`: `0-22-378` (`2.8%`, `-619.4` Elo `[-712.0, -558.2]`)
+    - vs `Rybka-4.1`: `4-15-352` of `371` clean fault-free games (`3.1%`, `-598.0` Elo `[-708.7, -529.3]`; `33-15-352` raw including `29` Rybka setup timeouts)
+- Disposition: observation
 - **PREDICTION CALIBRATION (append after exposure):**
-  - Pending maintainer 5950X run.
-- Postmortem: Pending.
-- Conditional lesson: Pending.
-- Retry trigger or `closed`: Pending.
-- Artifacts / commits: `c4b525b`, `8da3744`; `local/tools/results/a62-engines/manta-a62-pext-pgo.{exe,json}`; `local/tools/results/a62-meters/`.
+  - Original prediction (do not rewrite): Expected 200-pos pooled PGO NPS `~1.75–1.77M` (`+2.5%..+3.5%`), `bench 13` `~1.96–2.04M`, depth gap `-2.5..-4.5` plies, conversion throws `6%–15%`, and Elo gaps `-420..-320` (SF16-HCE), `-360..-240` (Rarog/Basilisk), `-320..-200` (Houdini/Fritz), `-260..-140` (Critter/Rybka), pooled `10%–22%`.
+  - Observed result; sign and magnitude reasonable?: Pooled PGO NPS delta (`+2.79%`, `1.875M` on cooler host) and `bench 13` (`2.076M`) matched closely. **Elo predictions were severely over-optimistic:** actual 1T deficits were `-600` to `-1160+` Elo (`1.03%` clean score vs `10%–22%` predicted), and depth gaps vs `SF16-HCE` (`-5.56` plies) and `Basilisk-1.11.0` (`-5.17` plies) were larger than predicted (`-2.5..-4.5`). Conversion throws were `25%` (`2/8`) on a tiny winning sample.
+  - Proposed causal mechanism supported?: Yes as a baseline: Manta's `MAN-E19` HCE + `MAN-S36` (`EBF 2.807`) + `1.59M` in-game NPS are much further behind 2026 `Rarog 2.8.0`/`Basilisk 1.11.0`/`SF16-HCE` and even 2011–2017 classical targets under zero-adjudication `UHO_Lichess_4852_v1.epd` than v1 extrapolations suggested.
+  - Missed interaction or instrument failure?: `Rybka-4.1` had `29` setup timeouts at 14-slot concurrency (`29 > 28` cap -> Colosseum `invalid`, though `Manta-a62` and all other 6 engines had `0` faults and `371` clean Rybka games completed). Also, `conversion_audit.py` matches PGN `[White]`/`[Black]` labels (`Manta-a62`), not UCI `id name`.
+  - Confidence over/under-calibrated?: **Severely over-optimistic on absolute 1T Elo** (extrapolating from `v1.1.0` against older Rarog `2.4.0`/Basilisk `1.10.0` under-estimated both modern `2.8.0`/`1.11.0` strength and the sharper zero-adjudication UHO opening pool by ~400–600 Elo).
+- Postmortem: Manta's engine itself ran with 0 faults and 0 time losses across 2,800 games, confirming `A.6.1` robustness and `+2.79%` pooled game-cohort PGO NPS. The honest pre-Phase-B/C 1T baseline is `~-600` Elo behind `Rybka 4.1`/`Fritz 16`, `~-820..-1040` behind `Houdini 3`/`Critter 1.6a`/`Rarog 2.8.0`, and `~-1160+` behind `Basilisk 1.11.0`/`SF16-HCE`.
+- Conditional lesson: Never extrapolate current ratings from older cross-version pools; measure directly on `UHO_Lichess_4852_v1.epd` under zero adjudication. Run legacy `Rybka-4.1` at lower concurrency in 1T gauntlets to avoid 14-process setup timeouts, and pass Colosseum `--label` (not `id name`) to `conversion_audit.py`.
+- Retry trigger or `closed`: closed
+- Artifacts / commits: `c4b525b`, `8da3744`, `385f8bf`; `local/tools/pools/a62-pext-pgo/`, `local/tools/results/a62-nps-{bench13,games}/`, `local/tools/results/man-a01-1t-gauntlet/{results.txt,run-record.json,games.pgn,conversion.json}`, `local/tools/results/a62-meters/`.

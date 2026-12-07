@@ -57,12 +57,25 @@
   - TC / resources: `3+0.03`, `20 ms` margin, `Hash=64`, `Threads=4` (`Max CPUs=4` for Rybka 4.1 / Fritz 16), concurrency `3`, explicit sibling-free physical cores `[(2,4,6,8), (16,18,20,22), (24,26,28,30)]`, `engine-processes = "per-slot"`, zero adjudication (`ADR-0071` / `natural-v1`), `<= 0.5%` fault ceiling.
   - Expected / worst-case wall time: ~65–80 min (`1,400` games at ~1,100–1,300 g/h on 3 slots); storage `< 15 MiB`; resume directory `local/tools/results/man-a02-4t-gauntlet`.
 - Result:
-  - Diagnostics: Pending maintainer 5950X run.
-  - Games/verdict: Pending maintainer 5950X run.
-- Disposition: open
+  - Diagnostics:
+    - In-game 4T telemetry (`3+0.03`, 3 single-CCD sibling-free slots `[(2,4,6,8), (16,18,20,22), (24,26,28,30)]`, `81,638` Manta moves, 100% annotated): Manta **`6.40M` implied NPS (`4.03×` 1T implied NPS!)**, `12.49` non-mate mean depth (`+1.35` plies over 1T `11.14`, `469,202` nodes/move, `73.3 ms/move`) vs `SF16-HCE` `11.81M` NPS / `18.07` depth (`+5.58` plies), `Basilisk-1.11.0` `9.79M` NPS / `18.99` depth (`+6.50` plies), `Rarog-2.8.0` `8.48M` NPS / `14.14` depth (`+1.65` plies), `Houdini-3` `14.52M` NPS / `13.39` depth, `Critter-1.6a` `11.94M` NPS / `12.89` depth, `Fritz-16` `6.13M` NPS / `15.18` depth, `Rybka-4.1` `0.69M` NPS / `9.80` depth.
+    - 4T conversion audit (`conversion_audit.py --engine Manta-a62`, `1,400` games): **`7` thrown away** (`4` endgame draws + `3` losses after holding `>= +3` pawns for `>= 12` plies) alongside `23` checkmate wins (`7/30 = 23.3%` throw rate on winning positions); `5` draws saved and `4` wins recovered from deficit.
+  - Games/verdict: **`completed` — `1,400` games, `0` faults, `0` time losses across all 8 engines** (`1,323` checkmates, `47` threefold, `18` insufficient material, `12` fifty-move). Overall Manta score **`61.5/1,400` (`4.39%`, `23-77-1300`)**, pooled vs 4 classical targets (`Critter 1.6a`, `Houdini 3`, `Rybka 4.1`, `Fritz 16`): `45.5/800` (`5.69%`, `23-45-732`):
+    - vs `Rarog-2.8.0`: `0-3-197` (`0.8%`, `-848.7` Elo `[unbounded, -716.4]`)
+    - vs `SF16-HCE`: `0-4-196` (`1.0%`, `-798.3` Elo `[-1359.9, -679.6]`)
+    - vs `Houdini-3`: `3-11-186` (`4.2%`, `-541.1` Elo `[-671.5, -464.7]`)
+    - vs `Critter-1.6a`: `4-14-182` (`5.5%`, `-494.0` Elo `[-601.4, -425.3]`)
+    - vs `Basilisk-1.11.0`: `0-25-175` (`6.2%`, `-470.4` Elo `[-546.4, -415.7]`)
+    - vs `Rybka-4.1`: `7-12-181` (`6.5%`, `-463.2` Elo `[-575.7, -391.8]`)
+    - vs `Fritz-16`: `9-8-183` (`6.5%`, `-463.2` Elo `[-575.7, -391.8]`)
+- Disposition: observation
 - **PREDICTION CALIBRATION (append after exposure):**
-  - Pending maintainer 5950X run.
-- Postmortem: Pending.
-- Conditional lesson: Pending.
-- Retry trigger or `closed`: Pending.
-- Artifacts / commits: `c4b525b`, `8da3744`; `local/tools/results/a62-engines/manta-a62-pext-pgo.{exe,json}`.
+  - Original prediction (do not rewrite): Expected 4T implied NPS `3.2×–3.8×` 1T, `+1.8..+2.5` plies depth, and a `0` to `-35` Elo widening vs 1T (`-450..-330` SF16-HCE, `-380..-250` Rarog/Basilisk, `-330..-160` classical targets, `12%–26%` pooled vs 4 classical targets).
+  - Observed result; sign and magnitude reasonable?: **Absolute Elo levels were again much lower than predicted** (`-463` to `-849` Elo, `5.69%` pooled vs 4 classical targets), **but the 4T-vs-1T relative direction surprised strongly to the upside:** Manta's implied NPS scaled `4.03×` (`1.59M -> 6.40M`, exceeding the `3.2×–3.8×` prediction) and Manta **narrowed** its Elo deficit dramatically at 4T vs every single opponent (`+135` to `+690` Elo closer than 1T, overall `4.39%` vs `1.03%`!). Mean depth gain was `+1.35` plies (below `+1.8..+2.5` due to Manta's high EBF).
+  - Proposed causal mechanism supported?: Partially — sibling-free single-CCD physical-core pinning gave Manta `4.03×` hardware scaling (out-scaling `Rybka 4.1` `2.88×`, `Critter 1.6a` `3.34×`, and `Houdini 3` `3.39×`), and reaching `469k` nodes/move (`depth 12.5`) partially lifted Manta out of its severe shallow-horizon tactical floor at `122k` nodes/move.
+  - Missed interaction or instrument failure?: Zero faults and zero time losses across all 1,400 games (including `0` faults for `Rybka-4.1` at 3-slot concurrency).
+  - Confidence over/under-calibrated?: Over-optimistic on absolute Elo; under-estimated Manta's sibling-free 4T hardware scaling (`4.03×`).
+- Postmortem: Clean, fault-free 4T baseline established (`0` faults across `1,400` games). Manta's `23.3%` winning-position throw rate (`7/30`: `4` endgame draws + `3` losses from `>= +3` pawns held `>= 12` plies) confirms that endgame conversion (`D.3`) alongside HCE (`Phase B`/`D`) and search EBF (`Phase C`) are all high-leverage Stage 1 targets.
+- Conditional lesson: Single-CCD explicit sibling-free pinning (`[(2,4,6,8), (16,18,20,22), (24,26,28,30)]`) eliminates both SMT contention and legacy-engine startup timeouts (`0` Rybka faults at 3 slots vs `29` at 14 slots).
+- Retry trigger or `closed`: closed
+- Artifacts / commits: `c4b525b`, `8da3744`, `385f8bf`; `local/tools/results/man-a02-4t-gauntlet/{results.txt,run-record.json,games.pgn,conversion.json}`.
