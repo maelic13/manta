@@ -22,9 +22,9 @@ Full v1 (`0`–`6.5`) run prose is preserved in Git at `git show 986b658:EXPERIM
 | ID | Leaf | Summary | Disposition |
 |---|---|---|---|
 | [MAN-B01](experiments/MAN-B01.md) | `A.5.4` | `A.5` board/movegen/SEE rework + `.king = 0` LVA repair (`[-5, 5]` Case-3 SPRT vs `9af05ca`) | accepted — H1 after 3,612g (`+6.83 ± 7.76` Elo / `+9.97 ± 11.33` nElo, `LLR +2.98`, `0` faults; 200-pos PGO NPS `+2.94%`) |
-| [MAN-A01](experiments/MAN-A01.md) | `A.6.2` | `A.6.2` 1T 7-engine baseline rating pool (`3+0.03`, `2,800`g) + conversion audit + pooled PGO NPS | observation — `1.03%` clean (`6-45-2720`, `0` Manta faults; `Rybka-4.1` 29 setup timeouts); `200`-pos PGO NPS `1.875M` (`+2.79%` vs `9af05ca`); `2/8` conversion throws |
-| [MAN-A02](experiments/MAN-A02.md) | `A.6.2` | `A.6.2` 4T sibling-free 7-engine baseline rating pool (`3+0.03`, `1,400`g) + conversion audit | observation — `4.39%` (`23-77-1300`, `0` faults; `5.69%` vs 4 classical targets); `6.40M` NPS (`4.03×` 1T); `7/30` (`23.3%`) conversion throws |
-| [MAN-A03](experiments/MAN-A03.md) | `A.6.2` | `A.6.2` fixed-node (`50k`) search/eval deficit decomposition vs SF16 HCE / Rarog 2.8.0 / Basilisk 1.11.0 (`1,200`g) | observation — `-676` Elo / `-4.72` plies vs SF16-HCE, `-646` / `-2.67` vs Rarog, `-507` / `-3.39` vs Basilisk (`0` faults, PGN recounts exact) |
+| MAN-A01 | `A.6.2` | `A.6.2` 1T 7-engine baseline rating pool (`3+0.03`, `2,800`g) + conversion audit + pooled PGO NPS | observation — `1.03%` clean (`6-45-2720`, `0` Manta faults; `Rybka-4.1` 29 setup timeouts); `200`-pos PGO NPS `1.875M` (`+2.79%` vs `9af05ca`); `2/8` conversion throws |
+| MAN-A02 | `A.6.2` | `A.6.2` 4T sibling-free 7-engine baseline rating pool (`3+0.03`, `1,400`g) + conversion audit | observation — `4.39%` (`23-77-1300`, `0` faults; `5.69%` vs 4 classical targets); `6.40M` NPS (`4.03×` 1T); `7/30` (`23.3%`) conversion throws |
+| MAN-A03 | `A.6.2` | `A.6.2` fixed-node (`50k`) search/eval deficit decomposition vs SF16 HCE / Rarog 2.8.0 / Basilisk 1.11.0 (`1,200`g) | observation — `-676` Elo / `-4.72` plies vs SF16-HCE, `-646` / `-2.67` vs Rarog, `-507` / `-3.39` vs Basilisk (`0` faults, PGN recounts exact) |
 
 ## 3. Manta 1 production baseline (`v1.2.2`, `986b658`)
 
