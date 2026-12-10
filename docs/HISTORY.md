@@ -234,3 +234,4 @@ monoliths are preserved at `git show 986b658:REQUIREMENTS.md` and
 | Phase | Close Date | Sweep Commit | Parent SHA (`git show <parent>:<path>`) |
 |---|---|---|---|
 | `Phase A` | `2026-12-07` | `162a638` | `db4427a` |
+| `Phase B` | `2026-12-10` | `142d303` | `c7f3cef` |
