@@ -689,40 +689,6 @@ pub fn build(b: *std.Build) void {
             },
         }),
     });
-    const hce_fit_options = b.addOptions();
-    hce_fit_options.addOption([]const u8, "parameter_source", @embedFile("src/eval/hce_params.zig"));
-    const hce_fit = b.addExecutable(.{
-        .name = "manta-hce-fit",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("tools/hce_fit.zig"),
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{
-                .{ .name = "manta", .module = manta },
-                .{ .name = "hce_fit_options", .module = hce_fit_options.createModule() },
-            },
-        }),
-    });
-    const run_hce_fit = b.addRunArtifact(hce_fit);
-    run_hce_fit.addPassthruArgs();
-    const hce_fit_step = b.step("hce-fit-schema", "Verify and report the versioned HCE fitting schema");
-    hce_fit_step.dependOn(&run_hce_fit.step);
-
-    const hce_fit_tests = b.addTest(.{
-        .name = "hce-fitting-tests",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("tools/hce_fit.zig"),
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{
-                .{ .name = "manta", .module = manta },
-                .{ .name = "hce_fit_options", .module = hce_fit_options.createModule() },
-            },
-        }),
-    });
-    const run_hce_fit_tests = b.addRunArtifact(hce_fit_tests);
-    const hce_fit_test_step = b.step("hce-fit-test", "Run HCE fitting schema and feature conformance tests");
-    hce_fit_test_step.dependOn(&run_hce_fit_tests.step);
 
     // Short edit-loop gate: executable unit/domain contracts and repository
     // policy, without the long qualification, fuzz, subprocess-transcript or
@@ -735,7 +701,27 @@ pub fn build(b: *std.Build) void {
     test_fast_step.dependOn(&run_artifact_tests.step);
     test_fast_step.dependOn(&run_dispatch_tests.step);
 
+    const sf11_parity_tests = b.addTest(.{
+        .name = "sf11-parity-tests",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tests/sf11_parity.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{
+                .{ .name = "manta", .module = manta },
+            },
+        }),
+    });
+    const run_sf11_parity_tests = b.addRunArtifact(sf11_parity_tests);
+    run_sf11_parity_tests.setCwd(b.path("."));
+    const sf11_parity_step = b.step(
+        "test-sf11-parity",
+        "Run exact integer parity verification against tests/data/sf11_parity_v1.tsv",
+    );
+    sf11_parity_step.dependOn(&run_sf11_parity_tests.step);
+
     const check_step = b.step("check", "Compile Manta and all test roots");
+    check_step.dependOn(&sf11_parity_tests.step);
     check_step.dependOn(&executable.step);
     check_step.dependOn(&repository_tests.step);
     check_step.dependOn(&fuzz_tests.step);
@@ -765,8 +751,6 @@ pub fn build(b: *std.Build) void {
     check_step.dependOn(&search_attribution_tests.step);
     check_step.dependOn(&eval_residual.step);
     check_step.dependOn(&eval_residual_tests.step);
-    check_step.dependOn(&hce_fit.step);
-    check_step.dependOn(&hce_fit_tests.step);
     check_step.dependOn(&transcript_engine.step);
 
     // Zig's test-runner protocol expects every child to respond within roughly
@@ -793,11 +777,12 @@ pub fn build(b: *std.Build) void {
         search_observe_tests,
         search_attribution_tests,
         eval_residual_tests,
-        hce_fit_tests,
+        sf11_parity_tests,
     };
     var prior_test_step: *std.Build.Step = check_step;
     for (serial_test_artifacts) |test_artifact| {
         const run_serial_test = b.addRunArtifact(test_artifact);
+        if (test_artifact == sf11_parity_tests) run_serial_test.setCwd(b.path("."));
         run_serial_test.step.dependOn(prior_test_step);
         prior_test_step = &run_serial_test.step;
     }

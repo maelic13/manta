@@ -36,7 +36,7 @@ two ordered stages:
 | Metric | Measured Baseline | Notes |
 |---|---|---|
 | Release / Version | `1.2.2` (`v1.2.2`) | Clean `master`, Zig `0.17.1` pinned |
-| Fingerprint | `bench 13` = `16,195,477` / EBF `2.807` | One-thread depth-13 bench is `16,195,477` nodes (re-baselined by `MAN-B01` from `v1.2.2` `40,577,257`) |
+| Fingerprint | `bench 13` = `23,533,118` / EBF `2.830` | One-thread depth-13 bench is `23,533,118` nodes (re-baselined by `MAN-E22` from `16,195,477` / `v1.2.2` `40,577,257`) |
 | Strength (`1.1.0`–`1.2.1`) | ~`2670` Colosseum (`1.1.0`) + `+57` Elo (`1.2.0`+`1.2.1`) | ~`360` below Rarog `2.4.0` / Basilisk `1.10.0` at `1.1.0` |
 | Speed (`5950X`, `bench 11`) | `2.222 M` NPS native (`2.161 M` portable `x86-64-v2`) | No LTO, no PGO, no `avx2`/`pext`/universal tiers |
 | Board & SEE (`0.16.0`) | `0.638` geomean vs Basilisk (`0.531` Threshold SEE) | Re-measured under Zig `0.17.1` in `A.5` |
@@ -149,27 +149,32 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 
 | Leaf | Workflow state | Class | Current decision |
 |---|---|---|---|
-| B.0 | RESEARCH | R3 | Awaiting maintainer approval to open Phase B: measure same-search HCE deficit vs `sf_11`/`sf_16`, audit `sf_11` (`9587eeeb`) tables/lazy-eval, design `PawnEntry` + schema v2, and specify 10k+ FEN parity suite. |
-| B.1.1 | RESEARCH | I2 | Blocked on `B.0`: port full `sf_11` HCE behind switch to exact integer parity across 10k+ positions. |
-| B.1.2 | RESEARCH | V | Blocked on `B.1.1`: independent `R2` review, output-scale check, wide SPRT gate, retire legacy `MAN-E19` (keep donor seeds unreleased until Phase D). |
-| B.2.1 | RESEARCH | R3 | Blocked on `B.1.2`: profile rebuilt eval and whole node vs Stockfish 16 HCE, Basilisk, and Rarog. |
-| B.2.2 | RESEARCH | I2 | Blocked on `B.2.1`: incremental material/PST, large pawn+material caches, single-pass blockers, early exit, targeted SIMD. |
-| B.2.3 | RESEARCH | V | Blocked on `B.2.2`: pooled and loaded-cohort NPS read and exact-parity gate. |
-| B.3 | RESEARCH | M | Blocked on `B.2.3`: freeze `sf_11` HCE structure and speed for Phase C and run Phase B closing sweep. |
+| C.0 | RESEARCH | R3 | Awaiting maintainer approval to start Phase C: matched ablation vs Stockfish search on frozen Phase B `sf_11` HCE (`bench 13 = 23,533,118`, `2.179M` 200-pos PGO NPS), node-counting & `ns/node` budget audit vs SF16-HCE, and Phase C cluster design. |
+| C.1 | RESEARCH | I2 | Blocked on `C.0`: search modularization (`root`, `worker`, `picker`, `history`, `tt`), fast compact TT rebuild, node-counting alignment, and hot-path defect removal. |
+| C.2.1 | RESEARCH | I2 | Blocked on `C.1`: selectivity core, Stockfish 19 histories, correction histories, and lean quiet stage behind cluster switch. |
+| C.2.2 | RESEARCH | V | Blocked on `C.2.1`: `R2` review, diagnostics, curvature sweep, Rule 7c SPSA, and `[0, 10]` PGO SPRT. |
+| C.3.1 | RESEARCH | I2 | Blocked on `C.2.2`: cut-node NMP, ProbCut, graded singular extensions, IIR, and Cuckoo repetition behind cluster switch. |
+| C.3.2 | RESEARCH | V | Blocked on `C.3.1`: `R2` review, diagnostics, curvature sweep, Rule 7c SPSA, and `[0, 3]` SPRT + LTC direction read. |
+| C.4.1 | RESEARCH | I2 | Blocked on `C.3.2`: fail-soft quiescence, SEE integration, and mean/mean-square aspiration cluster behind switch. |
+| C.4.2 | RESEARCH | V | Blocked on `C.4.1`: diagnostics, curvature sweep, Rule 7c SPSA, and `[0, 3]` SPRT. |
+| C.5.1 | RESEARCH | I2 | Blocked on `C.4.2`: search-path perft, independent audit, and profile-driven search speed pass. |
+| C.5.2 | RESEARCH | V | Blocked on `C.5.1`: joint search Rule 7c SPSA, cluster switch cleanup, and gate. |
+| C.6 | RESEARCH | V | Blocked on `C.5.2`: freeze Phase C search, re-measure deficit and pool ratings, and run Phase C closing sweep. |
 
 ### Current checkpoint
 
 | Item | Value |
 |---|---|
 | Released baseline | `1.2.2` (`v1.2.2`, `bench 13` = `40,577,257`, legacy `bench 6` = `355,879`) |
-| Development head | `13d4add` (`a6-uci-syzygy-baselines`; Zig `0.17.1`; `bench 13` = `16,195,477` / EBF `2.807`; 200-pos PGO NPS `1,875,320`) |
-| Active phase | `Phase B` |
+| Development head | `6ba4b69` (`b0-sf11-hce-research`; Zig `0.17.1`; `bench 13` = `23,533,118` / EBF `2.830`; pooled PGO `pext` NPS `3,187,882` `bench 13`, `2,178,558` 200-pos [`459.0 ns/node`]) |
+| Active phase | `Phase C` |
 | Active experiment | `None` |
 | Long job | `None` |
 | Next release | `1.4.0` (optional Phase C search); `1.5.0` (Phase D own-fitted HCE); `1.6.0` (Phase F Classical #1); `2.0.0` (Phase G NNUE) |
 
 ### Holds and obligations
 
+- **Donor-seed release hold (`B.1.2`):** Promoted `sf_11` (`9587eeeb`) seed weights remain **disclosed and unreleased (`1.3.0-dev` trunk only)** until Phase `D` (`D.2` + `D.5.1`) replaces every linear weight and nonlinear constant via own-data fitting.
 - **Null calibration (`natural-v1`):** Waived by maintainer decision in `A.4.1` (`colosseum-cli 0.5.0` already null-calibrated on this 5950X host in Rarog).
 - **KBN-K mate conversion (issue #4):** Tracked defect; resolved in `D.3.2`.
 
@@ -177,42 +182,9 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 
 Delivered the modular rule/doc workflow (`A.1`), portable CPU tiers with 64-byte alignment, deterministic bitcode LLVM PGO, static Linux musl CRT, and a 4-tier universal x86-64 binary at single-tier `pext` parity (`A.2`–`A.3`), Python Colosseum `0.5.0` / Rule 7c SPSA / pooled NPS / inline profiler harnesses (`A.4`), a `3×`-faster pin-aware SEE and `72 B` lazy-cache board rework (`A.5`, `+6.83` Elo / `+2.94%` 200-pos PGO NPS, `bench 13` = `16,195,477`), and `MultiPV` / `UCI_ShowWDL` / `Syzygy50MoveRule` / negative-clock hardening plus clean 5950X baselines (`A.6`: `1.875M` 1T / `6.40M` 4T NPS, `1.03%` 1T / `4.39%` 4T vs the 7-engine pool, `-507` to `-676` Elo at `50k` fixed nodes). Skipped optional `1.3.0` consolidation release by maintainer decision (carrying `1.3.0-dev` straight into Phase B); full record in `docs/HISTORY.md`.
 
-## Phase B — HCE structural rebuild and speed (donor seeds, zero Texel)
+## Phase B — HCE structural rebuild and speed (donor seeds, zero Texel) — CLOSED 2026-12-10
 
-Rebuild Manta's classical evaluator structure whole in `sf_11` (`9587eeeb`) form
-at exact parity with donor seed weights (zero Texel fitting yet) and eliminate
-evaluation throughput bottlenecks before Phase C fits the search.
-
-- **B.0 HCE structural rebuild investigation and `sf_11` (`9587eeeb`) parity handoff — `R3`.**
-  Measure same-search HCE deficit vs `sf_11` and `sf_16`, audit `sf_11` tables
-  and lazy-eval contract, design `PawnEntry` (keyed by pawn hash, king square,
-  and castling rights) and feature-vector schema v2 so Phase D's relational HCE
-  terms plug in cleanly without cache redesign, and specify the 10k+ FEN parity
-  suite.
-- **B.1 Whole HCE rebuild in `sf_11` (`9587eeeb`) form at exact integer parity — `I2`.**
-  Port the complete donor classical evaluation as one dependency-complete unit
-  using donor seeds so Search can tune directly on Stockfish's classical scale.
-    - **B.1.1 Port full `sf_11` HCE behind switch to exact integer parity across 10k+ positions — `I2`.**
-      Match every donor family term and trace field to zero discrepancy against
-      `9587eeeb` while keeping Manta's endgame safety guards.
-    - **B.1.2 Independent review, output-scale check, and seed-value gate — `V`.**
-      `R2` review, check output-scale shift vs `MAN-E19`, gate wide SPRT, retire
-      legacy `MAN-E19`, and keep donor seeds unreleased/disclosed until Phase D
-      replaces all donor weights via own-data fitting.
-- **B.2 Evaluation throughput and Zig/SIMD speed pass — `R3`.**
-  Close evaluation and whole-node throughput against Stockfish 16 HCE and Basilisk.
-    - **B.2.1 Profile rebuilt eval and whole node vs Stockfish 16 HCE, Basilisk, and Rarog — `R3`.**
-      Decompose ns/node gap on game cohorts and rank exact speedups.
-    - **B.2.2 Incremental material/PST, large pawn+material caches, single-pass blockers, early exit, targeted SIMD — `I2`.**
-      Maintain incremental material/PST/phase in board if net-positive, enlarge
-      pawn/king-shelter caches (with explicit pawn/king/castling validity ready
-      for Phase D relational pawn and king-pawn tables), add material hash, and
-      apply `@Vector` SIMD where faster.
-    - **B.2.3 Pooled and loaded-cohort NPS read and exact-parity gate — `V`.**
-      Verify exact `bench 13` / eval parity and pass pooled NPS + SPRT gate.
-- **B.3 Phase B checkpoint and closing sweep — `M`.**
-  Freeze `sf_11` HCE structure and speed for Phase C search rebuild, record
-  Phase B checkpoint, and close with `phase_sweep.py`.
+Rebuilt Manta's classical evaluator whole in `sf_11` (`9587eeeb`) form at exact 42-field integer parity (`12,181/12,181` fixture rows, gauge `S = 512/1024`, 3-lane `128 B` `8,192`-entry `PawnTable`, `manta-eval-vector-v2` `1,456`-slot `FeatureRecorder`), passed wide SPRT `MAN-E22` (`+184.53 ± 42.30` Elo / `218`g, `+141.54 ± 21.18` Elo at `50k` fixed nodes, `+10.84%` 200-pos PGO NPS to `2.102M`), retired legacy `MAN-E19`, re-baselined `bench 13 = 23,533,118` / EBF `2.830`, and delivered the `B.2` exact-parity throughput pass (`MAN-E23` Step 1 accepted: `+5.49%` `bench 13` to `3,187,882` NPS and `+3.82%` 200-pos to `2,178,558` NPS / `459.0 ns/node` at `0/3,200` tree/depth mismatches). Donor `sf_11` seed weights remain disclosed and unreleased (`1.3.0-dev` trunk only) until Phase `D` own-data fitting; full record in `docs/HISTORY.md`.
 
 ## Phase C — Search programme (rebuilt HCE frozen)
 
@@ -328,29 +300,35 @@ calibration.
     - **D.4.2 Relational HCE forms: design, classical boundary, and zero-game screen — `R3`.**
       Design and register interpretable relational families: (1) material-sloped
       tempo beside flat tempo, (2) own and own-vs-enemy pawn-to-pawn pairs by
-      file distance and both ranks (`PawnEntry.score`), (3) king-to-pawn
-      file/rank offsets and king-wing pawn pairs (`PawnEntry.king_safety`),
-      (4) queen-on/off split mobility tables, (5) king-wing piece placement, and
-      (6) material-regime PST corrections (queens on/off, piece count). Strict
-      classical boundary: human-named chess relations only (no king-square or
-      king-zone PSTs, no network-derived indices/groupings, no external
-      evaluation labels — own unadjudicated game results only, with
-      validation-selected L2 zero prior, minimum cell counts, game-bootstrap
-      held-out screen, and per-family NPS cost priced before code). Closes
-      `NO_CHANGE` (dropping `D.4.3`–`D.4.4`) if no family clears the screen.
+      file distance and both ranks (`PawnEntry.scores`, Lane A), (3) own- and
+      enemy-king-to-pawn file/rank offsets and king-wing pawn pairs
+      (`PawnEntry.king_safety` Lane B + `both_kings_sq`/`king_pawn_rel` Lane C),
+      (4) queen-on/off split mobility tables (`MaterialInfo.queens_mask`),
+      (5) king-wing piece placement, and (6) material-regime / multi-stage PST
+      corrections (queens on/off, `phase_bucket 0..7`). Strict classical
+      boundary: human-named chess relations only (no king-square or king-zone
+      PSTs, no network-derived indices/groupings, no external evaluation labels
+      — own unadjudicated game results only, with validation-selected L2 zero
+      prior, minimum cell counts, `start_id`-clustered bootstrap against an
+      unchanged-form refit on the same pooled corpus, explicit whole- vs
+      partial-surface scope, dual-sized `H1`/`H0` gate cap, and per-family NPS
+      cost priced before code). Closes `NO_CHANGE` (dropping `D.4.3`–`D.4.4`) if
+      no family clears the screen.
     - **D.4.3 Relational HCE forms: implement admitted families behind switch — `I2`.**
       Build admitted families on feature-vector schema v2 behind one build
-      switch with exact `bench 13` OFF parity and tested `PawnEntry` cache
-      validity (`pawns`, `king_sq`, `castling_rights`).
+      switch with exact `bench 13` OFF parity and tested 3-lane `PawnEntry`
+      cache validity (`pawn_key`, `king_sq[us]+castling[us]`, `both_kings_sq`).
     - **D.4.4 Relational HCE forms: fit, NPS cost check, and gate — `V`.**
-      Fit admitted families jointly with the full surface on the combined `D.2`
-      and `D.4.1` own-game corpora, price NPS cost before games, and gate
-      against `D.4.1`'s head (`3+0.03`, `10+0.1`, and Syzygy endgame audit);
-      keep switch off on H0.
+      Fit admitted families per `D.4.2`'s surface contract on the combined `D.2`
+      and `D.4.1` own-game corpora, run the pre-game phase/ending-class paired
+      loss check and price NPS cost before games, and gate against `D.4.1`'s
+      head (`3+0.03`, `10+0.1`, and game-unit permutation `p < 0.05` Syzygy
+      endgame audit plus rare-family triggers); keep switch off on H0.
     - **D.4.5 Further own-data refit cycles to convergence — `V`.**
-      Continue registered datagen -> `k-phase` refit -> gate cycles from the
-      accepted head while H1 passes, stopping at the first no-gain/failed cycle
-      or convergence to the same attractor.
+      Continue registered datagen (with disjoint opening books whenever
+      extending corpora) -> `k-phase` refit -> gate cycles from the accepted
+      head while H1 passes, stopping at the first no-gain/failed cycle or
+      convergence to the same attractor.
 - **D.5 Nonlinear HCE SPSA and Stockfish-form WDL/score calibration — `R2`.**
   Optimize nonlinear structure constants on the final `D.4` HCE surface and
   align UCI score reporting.
@@ -486,7 +464,7 @@ gains land.
 
 | Meter | Protocol | Owner |
 |---|---|---|
-| Deterministic fingerprint | `bench 13` (`16,195,477` nodes / EBF `2.807`, 40 FENs); verified across all OS/arch targets and universal tiers | `A.4.4`, `A.5.4`, CI, `release.yml` |
+| Deterministic fingerprint | `bench 13` (`23,533,118` nodes / EBF `2.830`, 40 FENs); verified across all OS/arch targets and universal tiers | `A.4.4`, `A.5.4`, `B.1.2`, CI, `release.yml` |
 | Pooled NPS & cohort speed | `tools/nps_read.py` (2-step interleaved `bench 13` + 200-pos game cohort, idle host; `colosseum-cli nps` once `0.6.0`+ ships) | `A.4.3`, `A.5.4`, `B.2.3`, `C.5.1`, `F.2`, `I.4` |
 | Cluster acceptance | Colosseum registered final-PGO SPRT (`[0,3]` default, `[0,10]` wide, `[-1.75,0.25]` removal, `[-5,5]` shared repair), zero adjudication | Every behavioral cluster |
 | Search & Eval deficits | Matched equal-time / equal-node oracle runs against classical & modern Stockfish, plus direct H2H vs Rarog & Basilisk | `A.6.2`, `B.0`, `C.0`, `C.6`, `D.0`, `D.6`, `F.1` |

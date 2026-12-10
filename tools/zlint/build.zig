@@ -43,22 +43,24 @@ pub fn build(b: *std.Build) void {
         \\src/eval/contract.zig
         \\src/eval/cohorts.zig
         \\src/eval/endgame.zig
-        \\src/eval/fit.zig
         \\src/eval/hce.zig
-        \\src/eval/hce_params.zig
-        \\src/eval/phase.zig
         \\src/eval/root.zig
+        \\src/eval/sf11.zig
+        \\src/eval/sf11_fit.zig
+        \\src/eval/sf11_material.zig
+        \\src/eval/sf11_params.zig
+        \\src/eval/sf11_pawns.zig
+        \\src/eval/sf11_terms.zig
         \\src/eval/trace.zig
-        \\src/eval/winnability.zig
         \\tests/root.zig
         \\tests/eval_reference.zig
         \\tests/eval_invariants.zig
+        \\tests/sf11_parity.zig
         \\tests/search_baseline.zig
         \\tests/search_substrate.zig
         \\tests/support/seeds.zig
         \\tools/generate_attack_tables.zig
         \\tools/eval_bench.zig
-        \\tools/hce_fit.zig
         \\tools/generate_magics.zig
         \\tools/zlint/build.zig
         \\

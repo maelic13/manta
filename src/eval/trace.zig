@@ -1,6 +1,29 @@
 //! Compile-time evaluation trace sinks with a zero-cost disabled path.
 const std = @import("std");
 
+pub const EvalTapered = struct {
+    middlegame: i32 = 0,
+    endgame: i32 = 0,
+
+    pub fn add(self: *EvalTapered, other: EvalTapered) void {
+        self.middlegame += other.middlegame;
+        self.endgame += other.endgame;
+    }
+
+    pub fn scaled(value: [2]i16, count: i32) EvalTapered {
+        return .{
+            .middlegame = @as(i32, value[0]) * count,
+            .endgame = @as(i32, value[1]) * count,
+        };
+    }
+};
+
+pub const EvalTraceValue = union(enum) {
+    tapered: EvalTapered,
+    phase: u8,
+    total: i32,
+};
+
 pub const Disabled = struct {
     pub inline fn emit(_: *Disabled, comptime _: []const u8, _: anytype) void {}
 };

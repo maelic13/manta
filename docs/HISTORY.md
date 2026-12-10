@@ -165,8 +165,73 @@ monoliths are preserved at `git show 986b658:REQUIREMENTS.md` and
   retired v1 artifacts to `local/` via `phase_sweep.py`, and recorded the sweep
   parent commit SHA below.
 
-## 4. Phase-close sweep parent commit SHAs
+## 4. Completed current-roadmap work (Phase B)
+
+- **2026-12-07 — `B.0` CLOSED:** Audited `sf_11` (`9587eeeb`) vs `sf_16`
+  (`6a8767a0`) and legacy `MAN-E19` across `23,811` quiet `MAN-B01` positions
+  and the `200`-position cohort (`-176.34e-4` nats all-band `k-phase` deficit
+  vs `sf_11`; `sf_16` statistically level at `-4.98e-4`, `r = 0.9929`), fixed
+  output gauge `S = 512/1024`, designed the 3-lane `128 B` `PawnEntry`,
+  `MaterialInfo`, and `manta-eval-vector-v2` / `surface-v2` schema for Phase D,
+  and froze the `12,181`-position parity handoff in
+  `analysis/b0_sf11_hce_research.md`.
+- **2026-12-07 — `B.1.1` CLOSED:** Ported the complete `sf_11` (`9587eeeb`)
+  classical HCE behind `-Deval-rebuild` (`src/eval/sf11*.zig`, worker-owned
+  `8,192`-entry `1.0 MiB` `align(64)` `PawnTable`, zero `PositionState` growth,
+  `1,456`-slot `FeatureRecorder`), passing exact 42-field integer parity across
+  all `12,181` rows of `tests/data/sf11_parity_v1.tsv` (`90.77%` layer-silent,
+  100% mirror symmetry & warm/cold purity, `+1` seed-mutation proof,
+  `played_hash == served_hash`, 1T/4T zero-allocation guards) while preserving
+  bit-for-bit `-Deval-rebuild=false` `bench 13 = 16,195,477`.
+- **2026-12-10 — `B.1.2` / `B.1` CLOSED:** Passed independent `R2` audit
+  (`PASS WITH MINOR NOTES`), output-scale alignment (`S = 512/1024`), and
+  `MAN-E22` wide `[0, 10]` SPRT (`H1` accepted in `218` games:
+  `+184.53 ± 42.30` Elo / `+241.23 ± 46.12` nElo, `LLR +2.95`, `0` faults;
+  companion `50k` fixed-node diagnostic `+141.54 ± 21.18` Elo / `800`g;
+  conversion throws `3` vs `8`; pre-`B.2` pooled PGO `pext` NPS `+10.84%` to
+  `2,102,454` on 200-pos games and `+39.08%` to `3,025,814` on `bench 13`),
+  promoted `sf_11` as sole `Hce`, retired legacy `MAN-E19` and `-Deval-rebuild`,
+  re-baselined `bench 13 = 23,533,118` / EBF `2.830`, fixed 3 `R2`-audited
+  search test preconditions, and recorded the unreleased donor-seed hold
+  (`1.3.0-dev` trunk only until Phase `D` own-data fitting).
+- **2026-12-10 — `B.2.1` CLOSED:** Profiled `c133bda` via `tools/profile.py`
+  (`bench 13` `24,897` samples & `games200` `22,909` samples, `0.00%`
+  unresolved; active `eval` = `24.7%` / `~117.5 ns/node`, `75.3%`
+  search/ordering/TT for Phase `C`), benchmarked 6 engines on the frozen
+  `200`-pos cohort (`Hash=64`, `186k` nodes: Manta `495.9 ns/node` vs SF16-HCE
+  `322.6`, SF11 `329.0`, Basilisk `1.11.0` `551.5`, Rarog `2.8.0` `576.9`),
+  ran a `7.44M`-node cache/skip census refuting oversized `131K` `PawnTable`
+  (`95.15% -> 95.94%`) and wide AVX2 SIMD, and froze the `B.2.2` exact-parity
+  handoff in `analysis/b2_1_eval_speed_profile.md`.
+- **2026-12-10 — `B.2.2` CLOSED:** Delivered 5 verified exact-parity engine
+  commits (`5dae6ee`, `ddc5f7d`, `e2825e9`, `5285d58`, `6ba4b69`) at `0`
+  `PositionState` growth (`72 B`), `0` per-node allocations, and exact
+  `bench 13 = 23,533,118` / `12,181/12,181` parity (`Debug`/`ReleaseSafe`/
+  `ReleaseFast`): `@Vector(2, i32)` `Tapered`, `[64][64]u8` `square_distance`
+  LUT, `EvalContext.initInPlace`, lossless 40-bit `4,096 × 32 B` `MaterialTable`
+  + `endgame.classifyMaterial` dispatch gate + cached `generalScaleFactor`,
+  single-loop `occupied()` + `4 KiB` `Score2` `computePsq` (replacing
+  net-negative `Sf11.State` `psq_stack`), zero-byte 2-slot Lane B shelter
+  micro-cache + Lane A `winnable` flags, branchless single-call bishop pawn
+  xray + slim early-exit `weak_queen` (dropping net-negative `40/60%` PEXT ray
+  branches), and two-way `PositionState.pinned` <-> `eval` `blockers_for_king`
+  reuse (`checkers == 0`). Post-`B.2.2` `games200` `eval` self fell
+  `20.9% -> 18.8%` with zero eval functions in the top 15.
+- **2026-12-10 — `B.2.3` / `B.2` CLOSED:** Passed `MAN-E23` pooled PGO `pext`
+  NPS gate by Step 1 (`4+4` clean builds, `0` disturbed cycles, exact
+  `bench 13 = 23,533,118`, `0/3,200` 200-pos tree/depth mismatches): `bench 13`
+  `+5.49%` (`+5.04%..+5.94%`, `3,021,982 -> 3,187,882` NPS, `-17.2 ns/node`)
+  and frozen `200`-pos game cohort `+3.82%` (`+3.44%..+4.19%`,
+  `2,098,454 -> 2,178,558` NPS, `476.5 -> 459.0 ns/node`, `-17.5 ns/node`).
+- **2026-12-10 — `B.3` / `Phase B` CLOSED:** Froze `sf_11` HCE structure and
+  speed for Phase C, archived Phase B verbatim to
+  `local/docs/archive/PLAN-phase-B-2026-12-10.md`, swept unreferenced Phase B
+  study artifacts to `local/` via `phase_sweep.py`, and recorded the sweep
+  parent commit SHA below.
+
+## 5. Phase-close sweep parent commit SHAs
 
 | Phase | Close Date | Sweep Commit | Parent SHA (`git show <parent>:<path>`) |
 |---|---|---|---|
 | `Phase A` | `2026-12-07` | `162a638` | `db4427a` |
+| `Phase B` | `2026-12-10` | `142d303` | `c7f3cef` |

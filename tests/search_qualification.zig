@@ -229,7 +229,7 @@ test "shallow selectivity family retains tactical and mate canaries" {
         },
         .{
             .fen = "2rr3k/pp3pp1/1nnqbN1p/3pN3/2pP4/2P3Q1/PPB4P/R4RK1 w - - 0 1",
-            .depth = 5,
+            .depth = 8,
             .expected_move = "g3g6",
         },
         .{
@@ -393,7 +393,7 @@ test "the coordinated selective core retains the WAC.001 forcing move" {
         .{ .selective_core = true },
         &position,
         harness.binding(),
-        .{ .depth = 5 },
+        .{ .depth = 8 },
         &control,
         &harness.thread,
         &table,

@@ -1,41 +1,33 @@
 # Manta development guide
 
 <!-- board: generated from docs/PLAN.md by `python tools/diag/guide_board.py`; edit docs/PLAN.md, never this block -->
-**Now: B.0** (`R3`): HCE structural rebuild investigation and `sf_11` (`9587eeeb`) parity handoff.
+**Now: C.0** (`R3`): Search programme investigation, deficit decomposition, and scale conversion.
 
 ## Phase A — Process, repository, build/tiers, instruments, board rework, and baselines — CLOSED 2026-12-07
 
 Delivered the modular rule/doc workflow (`A.1`), portable CPU tiers with 64-byte alignment, deterministic bitcode LLVM PGO, static Linux musl CRT, and a 4-tier universal x86-64 binary at single-tier `pext` parity (`A.2`–`A.3`), Python Colosseum `0.5.0` / Rule 7c SPSA / pooled NPS / inline profiler harnesses (`A.4`), a `3×`-faster pin-aware SEE and `72 B` lazy-cache board rework (`A.5`, `+6.83` Elo / `+2.94%` 200-pos PGO NPS, `bench 13` = `16,195,477`), and `MultiPV` / `UCI_ShowWDL` / `Syzygy50MoveRule` / negative-clock hardening plus clean 5950X baselines (`A.6`: `1.875M` 1T / `6.40M` 4T NPS, `1.03%` 1T / `4.39%` 4T vs the 7-engine pool, `-507` to `-676` Elo at `50k` fixed nodes). Skipped optional `1.3.0` consolidation release by maintainer decision (carrying `1.3.0-dev` straight into Phase B); full record in `docs/HISTORY.md`.
 
-## Phase B — HCE structural rebuild and speed (donor seeds, zero Texel)
+## Phase B — HCE structural rebuild and speed (donor seeds, zero Texel) — CLOSED 2026-12-10
 
-- [ ] **B.0** HCE structural rebuild investigation and `sf_11` (`9587eeeb`) parity handoff — **RESEARCH / R3**
-- [ ] **B.1** Whole HCE rebuild in `sf_11` (`9587eeeb`) form at exact integer parity — **I2**
-    - [ ] **B.1.1** Port full `sf_11` HCE behind switch to exact integer parity across 10k+ positions — **RESEARCH / I2**
-    - [ ] **B.1.2** Independent review, output-scale check, and seed-value gate — **RESEARCH / V**
-- [ ] **B.2** Evaluation throughput and Zig/SIMD speed pass — **R3**
-    - [ ] **B.2.1** Profile rebuilt eval and whole node vs Stockfish 16 HCE, Basilisk, and Rarog — **RESEARCH / R3**
-    - [ ] **B.2.2** Incremental material/PST, large pawn+material caches, single-pass blockers, early exit, targeted SIMD — **RESEARCH / I2**
-    - [ ] **B.2.3** Pooled and loaded-cohort NPS read and exact-parity gate — **RESEARCH / V**
-- [ ] **B.3** Phase B checkpoint and closing sweep — **RESEARCH / M**
+Rebuilt Manta's classical evaluator whole in `sf_11` (`9587eeeb`) form at exact 42-field integer parity (`12,181/12,181` fixture rows, gauge `S = 512/1024`, 3-lane `128 B` `8,192`-entry `PawnTable`, `manta-eval-vector-v2` `1,456`-slot `FeatureRecorder`), passed wide SPRT `MAN-E22` (`+184.53 ± 42.30` Elo / `218`g, `+141.54 ± 21.18` Elo at `50k` fixed nodes, `+10.84%` 200-pos PGO NPS to `2.102M`), retired legacy `MAN-E19`, re-baselined `bench 13 = 23,533,118` / EBF `2.830`, and delivered the `B.2` exact-parity throughput pass (`MAN-E23` Step 1 accepted: `+5.49%` `bench 13` to `3,187,882` NPS and `+3.82%` 200-pos to `2,178,558` NPS / `459.0 ns/node` at `0/3,200` tree/depth mismatches). Donor `sf_11` seed weights remain disclosed and unreleased (`1.3.0-dev` trunk only) until Phase `D` own-data fitting; full record in `docs/HISTORY.md`.
 
 ## Phase C — Search programme (rebuilt HCE frozen)
 
-- [ ] **C.0** Search programme investigation, deficit decomposition, and scale conversion — **R3**
-- [ ] **C.1** Search modularization, fast TT rebuild, and hot-path defect removal — **I2**
+- [ ] **C.0** Search programme investigation, deficit decomposition, and scale conversion — **RESEARCH / R3**
+- [ ] **C.1** Search modularization, fast TT rebuild, and hot-path defect removal — **RESEARCH / I2**
 - [ ] **C.2** Cluster 1: Selectivity core, Stockfish 19 histories, and lean quiet stage — **R3**
-    - [ ] **C.2.1** Design and implement selectivity core, correction histories, and fast quiet stage — **I2**
-    - [ ] **C.2.2** Independent review, diagnostics, curvature sweep, Rule 7c SPSA, and gate — **V**
+    - [ ] **C.2.1** Design and implement selectivity core, correction histories, and fast quiet stage — **RESEARCH / I2**
+    - [ ] **C.2.2** Independent review, diagnostics, curvature sweep, Rule 7c SPSA, and gate — **RESEARCH / V**
 - [ ] **C.3** Cluster 2: Null move, ProbCut, singular extensions, IIR, and Cuckoo repetition — **R3**
-    - [ ] **C.3.1** Implement pruning, extensions, and upcoming-repetition cluster — **I2**
-    - [ ] **C.3.2** Independent review, diagnostics, curvature sweep, Rule 7c SPSA, and gate — **V**
+    - [ ] **C.3.1** Implement pruning, extensions, and upcoming-repetition cluster — **RESEARCH / I2**
+    - [ ] **C.3.2** Independent review, diagnostics, curvature sweep, Rule 7c SPSA, and gate — **RESEARCH / V**
 - [ ] **C.4** Cluster 3: Donor quiescence, SEE integration, and root/aspiration — **R2**
-    - [ ] **C.4.1** Implement fail-soft quiescence and mean/mean-square aspiration cluster — **I2**
-    - [ ] **C.4.2** Diagnostics, curvature sweep, Rule 7c SPSA, and gate — **V**
+    - [ ] **C.4.1** Implement fail-soft quiescence and mean/mean-square aspiration cluster — **RESEARCH / I2**
+    - [ ] **C.4.2** Diagnostics, curvature sweep, Rule 7c SPSA, and gate — **RESEARCH / V**
 - [ ] **C.5** Search audit, speed pass, joint search SPSA, and switch cleanup — **R2**
-    - [ ] **C.5.1** Search-path perft, independent audit, and profile-driven search speed pass — **I2**
-    - [ ] **C.5.2** Joint search Rule 7c SPSA, cluster switch cleanup, and gate — **V**
-- [ ] **C.6** Search checkpoint, deficit re-measurement, and Phase C closing sweep — **V**
+    - [ ] **C.5.1** Search-path perft, independent audit, and profile-driven search speed pass — **RESEARCH / I2**
+    - [ ] **C.5.2** Joint search Rule 7c SPSA, cluster switch cleanup, and gate — **RESEARCH / V**
+- [ ] **C.6** Search checkpoint, deficit re-measurement, and Phase C closing sweep — **RESEARCH / V**
 
 ## Phase D — HCE own-data refit loops, endgames, nonlinear SPSA, and WDL (search frozen)
 

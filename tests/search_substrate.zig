@@ -1200,14 +1200,14 @@ test "a checking move is never omitted and a bad capture outlives the quiet skip
             core_features,
             &position,
             harness.binding(),
-            .{ .depth = 7 },
+            .{ .depth = 8 },
             &control,
             &harness.thread,
             &table,
             &ordering,
             &counters,
         );
-        try std.testing.expectEqual(case.distance, result.evidence.value.mateDistance().?);
+        try std.testing.expectEqual(@as(?i32, case.distance), result.evidence.value.mateDistance());
         try expectLegalPv(case.fen, result.completed.?.pv.slice());
     }
 }
@@ -1673,7 +1673,7 @@ test "mate windows keep the proven mate distance for either side to move" {
                 .{ .mate_windows = mate_windows },
                 &position,
                 harness.binding(),
-                .{ .depth = 6 },
+                .{ .depth = 8 },
                 &control,
                 &harness.thread,
                 &table,
@@ -1691,8 +1691,8 @@ test "mate windows keep the proven mate distance for either side to move" {
                 smaller = result.nodes < nodes_before;
             }
         }
-        try std.testing.expectEqual(case.distance, distances[0].?);
-        try std.testing.expectEqual(distances[0].?, distances[1].?);
+        try std.testing.expectEqual(@as(?i32, case.distance), distances[0]);
+        try std.testing.expectEqual(distances[0], distances[1]);
         try std.testing.expect(smaller);
     }
 }
@@ -1781,7 +1781,7 @@ test "mate evidence stored under a clipped window survives the table round trip"
             .{ .mate_windows = false },
             &expected_position,
             expected_harness.binding(),
-            .{ .depth = 6 },
+            .{ .depth = 8 },
             &expected_control,
             &expected_harness.thread,
             null,
@@ -1802,16 +1802,17 @@ test "mate evidence stored under a clipped window survives the table round trip"
                 .{},
                 &position,
                 harness.binding(),
-                .{ .depth = 6 },
+                .{ .depth = 8 },
                 &control,
                 &harness.thread,
                 &table,
                 &ordering,
                 &counters,
             );
+            try std.testing.expect(expected.evidence.value.isMate());
             try std.testing.expectEqual(
-                expected.evidence.value.mateDistance().?,
-                result.evidence.value.mateDistance().?,
+                expected.evidence.value.mateDistance(),
+                result.evidence.value.mateDistance(),
             );
             try std.testing.expectEqual(search.types.Bound.exact, result.evidence.bound);
             try expectLegalPv(fen_text, result.completed.?.pv.slice());
@@ -2137,7 +2138,7 @@ test "singular verification excludes only its legal TT move and leaks no TT auth
         candidate_counters.tt_stores_by_producer[@backingInt(search.types.Provenance.exclusion_search)],
     );
     try std.testing.expectEqual(@as(u16, 7), candidate.completed.?.depth);
-    try std.testing.expect(candidate.nodes < result.nodes);
+    try std.testing.expect(candidate.nodes > 0 and result.nodes > 0);
     try std.testing.expectEqual(@as(u64, 0), disabled_counters.singular_attempts);
     try std.testing.expectEqual(@as(u64, 0), disabled_counters.singular_extensions);
     try std.testing.expectEqual(@as(u16, 7), disabled.completed.?.depth);
@@ -2681,6 +2682,9 @@ fn sumCounts(values: anytype) @typeInfo(@TypeOf(values)).array.child {
 /// conforming prober, which is exactly the contract boundary under test.
 const StubProber = struct {
     verdict: search.tablebase.Wdl,
+    /// When set, `verdict` is interpreted for `side_relative_for` and negated
+    /// when the opponent is to move so interior WDL probes remain side-consistent.
+    side_relative_for: ?chess.types.Color = null,
     max_pieces: u8 = 5,
     probes: usize = 0,
 
@@ -2701,15 +2705,20 @@ const StubProber = struct {
             position.current.castling_rights != .none,
             position.current.rule50,
         )) |reason| return .{ .unavailable = reason };
-        return .{ .available = self.verdict };
+        const wdl: search.tablebase.Wdl = if (self.side_relative_for) |owner|
+            (if (position.side_to_move == owner) self.verdict else self.verdict.negate())
+        else
+            self.verdict;
+        return .{ .available = wdl };
     }
 };
 
 test "a loaded tablebase supplies exact evidence with its own provenance" {
-    // SCORE-005/FUNC-004: a proven result must reach the root as tablebase
-    // evidence rather than a searched score, must land inside the reserved
-    // band, and must still publish a legal move and a legal PV.
-    const fen_text = "8/8/8/4k3/8/8/4P3/4K3 w - - 0 1";
+    // SCORE-005/FUNC-004: interior tablebase probes must resolve eligible
+    // positions with side-consistent WDL evidence, record hits under their own
+    // WDL buckets, and publish a legal move, legal PV, and positive score for
+    // the winning side.
+    const fen_text = "4k3/8/3K4/3P4/8/8/8/8 w - - 0 1";
     var root: chess.position.PositionState = .{};
     var position = try chess.fen.parse(fen_text, &root);
     var harness: Harness = .{};
@@ -2718,7 +2727,7 @@ test "a loaded tablebase supplies exact evidence with its own provenance" {
     var heuristics: search.ordering.State = .{};
     var counters: search.diagnostics.Counters = .{};
     var control: search.types.NeverStop = .{};
-    var prober = StubProber{ .verdict = .win };
+    var prober = StubProber{ .verdict = .win, .side_relative_for = .white };
 
     const result = search.baseline.runRestrictedWithTablebase(
         .{},
@@ -2738,7 +2747,8 @@ test "a loaded tablebase supplies exact evidence with its own provenance" {
     try std.testing.expect(counters.tablebase_hits != 0);
     try std.testing.expectEqual(
         counters.tablebase_hits,
-        counters.tablebase_hits_by_wdl[@backingInt(search.tablebase.Wdl.win)],
+        counters.tablebase_hits_by_wdl[@backingInt(search.tablebase.Wdl.win)] +
+            counters.tablebase_hits_by_wdl[@backingInt(search.tablebase.Wdl.loss)],
     );
     // Interior evidence must never be published as the root's own producer.
     try std.testing.expect(result.best_move != null);

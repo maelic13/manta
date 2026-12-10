@@ -27,6 +27,31 @@ pub const CheckInfo = struct {
     }
 };
 
+/// Computes all pieces (both colors) that are the sole occupant between
+/// `king_color`'s king and a slider of `king_color.opposite()`.
+pub fn computeKingBlockers(
+    value: *const position.Position,
+    king_color: types.Color,
+) types.Bitboard {
+    const pinner_color = king_color.opposite();
+    const king = kingSquare(value, king_color);
+    const occupied = value.physical.occupied();
+    var snipers = (attacks.bishop_rays[king.index()] &
+        (value.physical.pieces(pinner_color, .bishop) | value.physical.pieces(pinner_color, .queen))) |
+        (attacks.rook_rays[king.index()] &
+            (value.physical.pieces(pinner_color, .rook) | value.physical.pieces(pinner_color, .queen)));
+    var blockers_out: types.Bitboard = 0;
+    while (snipers != 0) {
+        const sniper = types.Square.fromIndex(@intCast(@ctz(snipers)));
+        snipers &= snipers - 1;
+        const between = attacks.between[king.index()][sniper.index()] & occupied;
+        if (between != 0 and (between & (between - 1)) == 0) {
+            blockers_out |= between;
+        }
+    }
+    return blockers_out;
+}
+
 /// Computes pieces of `blocker_color` that are the sole occupant between
 /// `king_color`'s king and a slider of `king_color.opposite()`.
 ///
@@ -39,42 +64,31 @@ pub fn computeSliderBlockers(
     king_color: types.Color,
     blocker_color: types.Color,
 ) types.Bitboard {
-    const pinner_color = king_color.opposite();
-    const king = kingSquare(value, king_color);
-    const occupied = value.physical.occupied();
-    var snipers = (attacks.bishop_rays[king.index()] &
-        (value.physical.pieces(pinner_color, .bishop) | value.physical.pieces(pinner_color, .queen))) |
-        (attacks.rook_rays[king.index()] &
-            (value.physical.pieces(pinner_color, .rook) | value.physical.pieces(pinner_color, .queen)));
-    var blockers_out: types.Bitboard = 0;
-    const candidate_mask = value.physical.by_color[blocker_color.index()];
-    while (snipers != 0) {
-        const sniper = types.Square.fromIndex(@intCast(@ctz(snipers)));
-        snipers &= snipers - 1;
-        const between = attacks.between[king.index()][sniper.index()] & occupied;
-        if (between != 0 and (between & (between - 1)) == 0 and (between & candidate_mask) != 0) {
-            blockers_out |= between;
-        }
-    }
-    return blockers_out;
+    return computeKingBlockers(value, king_color) & value.physical.by_color[blocker_color.index()];
 }
 
-noinline fn populatePinnedPieces(value: *const position.Position) types.Bitboard {
+noinline fn populateKingBlockers(value: *const position.Position) types.Bitboard {
     @branchHint(.cold);
     const current = value.current;
-    current.pinned = computeSliderBlockers(value, value.side_to_move, value.side_to_move);
+    current.pinned = computeKingBlockers(value, value.side_to_move);
     current.cache_flags |= position.PositionState.cache_pinned;
+    return current.pinned;
+}
+
+/// Returns all-color slider blockers for the side-to-move king, lazily cached
+/// on `PositionState.pinned` on first demand at this node.
+pub inline fn kingBlockersForStm(value: *const position.Position) types.Bitboard {
+    const current = value.current;
+    if ((current.cache_flags & position.PositionState.cache_pinned) == 0) {
+        return populateKingBlockers(value);
+    }
     return current.pinned;
 }
 
 /// Returns the side-to-move's absolutely pinned pieces, lazily cached on
 /// `PositionState` on first demand at this node.
 pub inline fn pinnedPieces(value: *const position.Position) types.Bitboard {
-    const current = value.current;
-    if ((current.cache_flags & position.PositionState.cache_pinned) == 0) {
-        return populatePinnedPieces(value);
-    }
-    return current.pinned;
+    return kingBlockersForStm(value) & value.physical.by_color[value.side_to_move.index()];
 }
 
 noinline fn populateCheckInfo(value: *const position.Position) void {
@@ -330,4 +344,12 @@ test "lazy pinnedPieces and checkInfo caches populate on demand and reset on tra
     try std.testing.expect(state.isConsistent(&value));
     transition.unmakeMove(&value, move.Move.normal(.f6, .d7));
     try std.testing.expect(state.isConsistent(&value));
+
+    // Enemy piece blocking an enemy slider against our king must appear in
+    // `kingBlockersForStm` (all-color) but NOT in `pinnedPieces` (friendly only).
+    var enemy_root: position.PositionState = .{};
+    var enemy_blocker = try fen.parse("4rk2/8/8/8/4n3/8/8/4K3 w - - 0 1", &enemy_root);
+    try std.testing.expectEqual(types.Square.e4.bit(), kingBlockersForStm(&enemy_blocker));
+    try std.testing.expectEqual(@as(types.Bitboard, 0), pinnedPieces(&enemy_blocker));
+    try std.testing.expect(state.isConsistent(&enemy_blocker));
 }

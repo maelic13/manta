@@ -15,6 +15,10 @@ All notable user-visible changes to Manta are recorded here. The format follows
 
 ### Changed
 
+- Rebuilt the classical handcrafted evaluator with worker-owned pawn,
+  king-shelter, and material caches, vectorized tapered scoring, and shared
+  king-blocker lookup (held on development trunk until own-data weight fitting
+  completes).
 - Windows and Linux x86-64 release downloads are now 4-tier universal PGO
   binaries (`base`, `sse42`, `avx2`, `pext`) with automatic CPUID/XGETBV tier
   selection, an AMD Family `15h`/`17h` slow-PEXT guard, and `MANTA_ISA`

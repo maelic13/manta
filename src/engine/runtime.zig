@@ -229,6 +229,9 @@ pub const Finished = struct {
 
 pub const WorkerState = struct {
     search: search.types.ThreadState = search.types.ThreadState.init(),
+    /// Worker-owned evaluator state (`8,192`-entry `1.0 MiB` `align(64)` heap
+    /// pawn table initialized once in worker setup; zero per-node allocation).
+    eval_state: eval.hce.Hce.State = .{},
     /// A mirror of `search.nodes` that other threads may read. The search
     /// counts nodes in an ordinary field on its own hot path; this copy is
     /// refreshed while the search polls, so the controller can report the work
@@ -345,6 +348,8 @@ pub const Controller = struct {
         const worker = try allocator.create(WorkerState);
         errdefer allocator.destroy(worker);
         worker.* = .{};
+        try worker.eval_state.initHeap(allocator);
+        errdefer worker.eval_state.deinit(allocator);
         const helpers = try allocator.alloc(Helper, 0);
         errdefer allocator.free(helpers);
         return .{
@@ -362,7 +367,9 @@ pub const Controller = struct {
         self.game.deinit(self.allocator);
         self.hash.deinit(self.allocator);
         self.tablebase.deinit();
+        self.worker.eval_state.deinit(self.allocator);
         self.allocator.destroy(self.worker);
+        for (self.helpers) |*helper| helper.worker.eval_state.deinit(self.allocator);
         self.allocator.free(self.helpers);
     }
 
@@ -406,10 +413,13 @@ pub const Controller = struct {
         var initialized: usize = 0;
         errdefer {
             self.stopHelpers(replacement[0..initialized]);
+            for (replacement[0..initialized]) |*helper| helper.worker.eval_state.deinit(self.allocator);
             self.allocator.free(replacement);
         }
         for (replacement, 0..) |*helper, index| {
             helper.* = .{ .index = index };
+            try helper.worker.eval_state.initHeap(self.allocator);
+            errdefer helper.worker.eval_state.deinit(self.allocator);
             helper.thread = try std.Thread.spawn(
                 .{ .stack_size = worker_stack_bytes },
                 helperLoop,
@@ -422,12 +432,17 @@ pub const Controller = struct {
         self.helpers = replacement;
         self.threads = count;
         self.stopHelpers(previous);
+        for (previous) |*helper| helper.worker.eval_state.deinit(self.allocator);
         self.allocator.free(previous);
     }
 
     pub fn clearSearchState(self: *Controller) void {
         self.ordering.clear();
-        for (self.helpers) |*helper| helper.heuristics.clear();
+        self.worker.eval_state.clear();
+        for (self.helpers) |*helper| {
+            helper.heuristics.clear();
+            helper.worker.eval_state.clear();
+        }
     }
 
     fn stopHelpers(self: *Controller, helpers: []Helper) void {
@@ -845,10 +860,9 @@ fn executeSearch(
     execution: ?search.baseline.WorkerExecution,
 ) search.types.Result {
     var evaluator: eval.hce.Hce = .{};
-    var evaluator_state: eval.hce.Hce.State = .{};
     var sink: eval.trace.Disabled = .{};
     const Binding = eval.contract.Binding(eval.hce.Hce, eval.trace.Disabled);
-    const binding = Binding{ .evaluator = &evaluator, .state = &evaluator_state, .sink = &sink };
+    const binding = Binding{ .evaluator = &evaluator, .state = &worker.eval_state, .sink = &sink };
     var observer: search.diagnostics.Disabled = .{};
     const features: search.types.Features = .{};
     if (execution) |worker_execution| return search.baseline.runRestrictedWorkerWithTablebaseAndParams(
@@ -1112,13 +1126,14 @@ fn runBench(active: *Active, spec: bench.Spec) void {
         .active = active,
         .stream = spec.repeats == 1,
     };
-    active.completion = .{ .bench = bench.run(
+    active.completion = .{ .bench = bench.runWithEvalState(
         spec,
         &clock,
         &control,
         &active.worker.search,
         active.table,
         active.heuristics,
+        &active.worker.eval_state,
     ) };
 }
 

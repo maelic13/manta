@@ -61,6 +61,16 @@ def zig_version_string() -> str:
     return subprocess.run(["zig", "version"], capture_output=True, text=True, check=True).stdout.strip()
 
 
+def validate_build_args(raw_args: list[str] | None) -> list[str]:
+    out: list[str] = []
+    for item in raw_args or []:
+        cleaned = item.strip()
+        if not cleaned.startswith("-D") or len(cleaned) < 3 or any(ch.isspace() for ch in cleaned):
+            raise hc.HarnessError(f"Invalid --build-arg {item!r}: expected a single Zig -D option (e.g. -Dpgo-depth=11).")
+        out.append(cleaned)
+    return out
+
+
 def build_pool(args: argparse.Namespace) -> int:
     out_dir = args.out_dir.resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -73,6 +83,7 @@ def build_pool(args: argparse.Namespace) -> int:
         print("WARNING: DIRTY TREE - this pool is not reproducible and must not back a recorded result", file=sys.stderr)
 
     zig_ver = zig_version_string()
+    extra_build_args = validate_build_args(args.build_args)
     ext = ".exe" if sys.platform == "win32" else ""
     tier = args.tier
     pgo = not args.no_pgo
@@ -93,6 +104,7 @@ def build_pool(args: argparse.Namespace) -> int:
                 build_cmd.append("-Dpgo=true")
             if args.tune:
                 build_cmd.append("-Dtune=true")
+            build_cmd.extend(extra_build_args)
             print(f"[{idx}/{args.builds}] {' '.join(build_cmd)}")
             res = subprocess.run(build_cmd, cwd=str(REPO_ROOT), check=False)
             if res.returncode != 0:
@@ -135,6 +147,7 @@ def build_pool(args: argparse.Namespace) -> int:
         f"tier        : {tier}",
         f"pgo         : {pgo}",
         f"tune        : {args.tune}",
+        f"build_args  : {' '.join(extra_build_args) if extra_build_args else 'none'}",
         f"builds      : {args.builds}",
         f"depth       : {args.depth}",
         f"fingerprint : {args.expect_fingerprint}",
@@ -163,6 +176,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--depth", type=int, default=13)
     ap.add_argument("--no-pgo", action="store_true")
     ap.add_argument("--tune", action="store_true")
+    ap.add_argument(
+        "--build-arg",
+        action="append",
+        default=[],
+        dest="build_args",
+        help="Extra Zig -D build option (repeatable, e.g. --build-arg=-Dpgo-depth=11)",
+    )
     ap.add_argument("--allow-dirty", action="store_true")
     args = ap.parse_args(argv)
     if args.builds < 2:
