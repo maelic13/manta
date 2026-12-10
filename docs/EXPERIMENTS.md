@@ -25,6 +25,7 @@ Full v1 (`0`–`6.5`) run prose is preserved in Git at `git show 986b658:EXPERIM
 | MAN-A01 | `A.6.2` | `A.6.2` 1T 7-engine baseline rating pool (`3+0.03`, `2,800`g) + conversion audit + pooled PGO NPS | observation — `1.03%` clean (`6-45-2720`, `0` Manta faults; `Rybka-4.1` 29 setup timeouts); `200`-pos PGO NPS `1.875M` (`+2.79%` vs `9af05ca`); `2/8` conversion throws |
 | MAN-A02 | `A.6.2` | `A.6.2` 4T sibling-free 7-engine baseline rating pool (`3+0.03`, `1,400`g) + conversion audit | observation — `4.39%` (`23-77-1300`, `0` faults; `5.69%` vs 4 classical targets); `6.40M` NPS (`4.03×` 1T); `7/30` (`23.3%`) conversion throws |
 | MAN-A03 | `A.6.2` | `A.6.2` fixed-node (`50k`) search/eval deficit decomposition vs SF16 HCE / Rarog 2.8.0 / Basilisk 1.11.0 (`1,200`g) | observation — `-676` Elo / `-4.72` plies vs SF16-HCE, `-646` / `-2.67` vs Rarog, `-507` / `-3.39` vs Basilisk (`0` faults, PGN recounts exact) |
+| [MAN-E22](experiments/MAN-E22.md) | `B.1.2` | `B.1` whole `sf_11` (`9587eeeb`) HCE rebuild vs `MAN-E19` (`[0, 10]` wide SPRT, `5,000`-pair cap + `50k` equal-node + pooled PGO NPS) | open — registered pre-gate; awaiting maintainer execution on 5950X |
 
 ## 3. Manta 1 production baseline (`v1.2.2`, `986b658`)
 

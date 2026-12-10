@@ -412,3 +412,39 @@ With `tests/search_qualification.zig` and `tests/search_substrate.zig` intention
 3. **`search_substrate.zig:2749`** (`a loaded tablebase supplies exact evidence with its own provenance`): asserts `result.evidence.value.raw() > 0` on drawn KPK (`8/8/8/4k3/8/8/4P3/4K3 w - - 0 1`), which passed on `MAN-E19` only because `MAN-E19` added `+15` tempo onto a drawn KPK (`0 + 15`), whereas `Sf11` omits tempo on `.value` overrides (`0`, §6.2 Listed Departure #2).
 
 All 3 are recorded for `B.1.2` review and clean test/search handling when `B.1.2` retires `MAN-E19` (and Phase `C` replaces `MAN-S29` search).
+
+---
+
+## 14. `B.1.2` Independent `R2` audit and pre-gate diagnostics (2026-12-10)
+
+### 14.1 Independent `R2` audit verdict (`PASS WITH MINOR NOTES`)
+Executed in a separate fresh-context `R2` review session on `b0-sf11-hce-research` @ `faf7e8e` (zero tracked edits, read-only audit + independent rebuilds):
+- **Cleanliness & donor fidelity:** Clean tree, zero foreign code/patches tracked in Git, zero edits to `src/chess/`, `src/search/`, or `src/score.zig`. Automated parser diffed all `12` donor tables (`PSQT Bonus` 160, `PBonus` 48, `MobilityBonus` 66, `ShelterStrength` 28, `UnblockedStorm` 28, `BlockedStorm` 7, `PassedRank` 7, `ThreatByMinor` 6, `ThreatByRook` 6, `SafeCheck` 8, `QuadraticOurs` 21, `QuadraticTheirs` 15), `28` scalar `Score2` constants, and `4` pair arrays directly against `local/donors/stockfish/sf-9587eeeb/src/{psqt,pawns,material,evaluate}.cpp` with **100% exact match**.
+- **Live fixture & producer re-verification:** `python tools/diag/sf11_reference.py --verify --recheck-producer` matched all `12,181/12,181` rows against live `sf-9587eeeb-ref.exe` (`bench = 4,746,616`).
+- **Clause-by-clause §6.2 & §7 audit:** All 10 pipeline steps, all 7 listed departures, `128 B` `align(64)` 3-lane `PawnEntry` (`8,192`-entry heap / `16`-entry inline fallback), `PositionState` (`72 B`) & `see_values` invariance, schema v2 `sf11_fit.zig`, UB/overflow/leak checks, and 4T SMP safety verified **PASS**.
+- **Fingerprints & parity:** OFF-arm `ReleaseFast` `bench 13 = 16,195,477` (EBF `2.807`); ON-arm `ReleaseFast` `bench 13 = 23,533,118` (EBF `2.830`, `bench 13 2` 100% deterministic); `sf11-parity-tests` (`5/5` tests including `+1` `hanging.mg` mutation, schema v2 `played_hash == served_hash`, and 1T/4T `MultiPV=1,3` zero-allocation guard) verified **PASS**.
+- **Confirmation of §13.3 observations:** Full ON-arm `ReleaseSafe` `manta-tests` (`145` tests: `125` pass, `13` skip, `4` fail, `3` panic) confirmed all `7` non-passing tests map 1-to-1 to §13.3 with zero other failures; `search_substrate.zig:2749` was traced to a latent `StubProber` bug (returns `.win` unconditionally for side-to-move at ply 1, forcing White into drawn KPK where `MAN-E19` only passed via `+15` tempo on a drawn override).
+- **Non-blocking `R2` notes & post-gate promotion checklist (after `MAN-E22` H1):**
+  1. `tests/sf11_parity.zig:463`: add explicit `slot_hits[slot] == 0` assertion on the `97` geometrically unreachable fixed slots (in `D.1.1`).
+  2. `src/eval/sf11_fit.zig:323-364`: mark the `4` rank-7 `passed_free` `path_state == 1` slots (`ri = 3`, indices `26, 27` MG/EG) fixed in `D.1.1` (auto-excluded by `min_support = 20` today).
+  3. `tools/diag/sf11_reference.py:364`: clean up workstation-specific fallback path in `ImportError` hint.
+  4. On `MAN-E22` promotion (never before H1): fix `StubProber` side-awareness in `tests/search_substrate.zig:2708-2750`, re-anchor WAC.001 canary depth to `8` (using `?i32` equality instead of `.?` unwrap), remove/re-anchor `search_substrate.zig:2140` `candidate.nodes < result.nodes`, retire legacy `MAN-E19` / `-Deval-rebuild`, and promote `23,533,118` / EBF `2.830` as the new `bench 13` fingerprint.
+
+### 14.2 Pre-gate output-scale & deterministic diagnostics (`b092554`)
+- **Output-scale census (`S = 512/1024`, exact served cp on `sf11_parity_v1.tsv` layer-silent rows):**
+  - All layer-silent (`n = 11,057`): `TT [-255,+255] = 66.2%`, `med|v| = 157.0 cp`, `p90|v| = 642.0 cp`, `p99|v| = 1,245.0 cp`, `|v| > 1000 = 2.5%`.
+  - Frozen `200`-position game cohort (`nps_positions_v1.jsonl`, `n = 180` layer-silent): `TT [-255,+255] = 83.9%`, `med|v| = 118.5 cp`, `p90|v| = 292.0 cp`, `p99|v| = 712.0 cp`, `|v| > 1000 = 0.0%`.
+  - Material bands (`TT [-255,+255]` / `med|v|`): `45+` (`80.5%` / `118 cp`), `25-44` (`70.8%` / `146 cp`), `10-24` (`57.9%` / `200 cp`), `0-9` (`50.5%` / `252 cp`).
+- **`search-observe` (`12` fixed-depth cases, `ReleaseFast`):**
+  - Total nodes: `234,018` (`MAN-E19`) -> **`209,708`** (`Sf11`, **`-10.4%`**).
+  - TT-move hit rate: `73.96%` (`6,060/8,194`) -> **`76.45%`** (`5,481/7,169`, **`+2.49%`**).
+  - LMR re-search rate: `21.69%` (`12,202/56,259`) -> **`18.10%`** (`8,498/46,948`, **`-3.59%`**).
+  - Startpos depth 10: `e2e4` (`+27 cp`, `61,479` nodes) vs `MAN-E19` `g1f3` (`+20 cp`, `69,377` nodes).
+- **`eval-bench` (`ReleaseFast`, dev host, `5` corpus positions):**
+  - `MAN-E19`: `5,133,916 eval/s` (MAD `0.61%`, checksum `-260`).
+  - `Sf11` (pre-`B.2` scalar): **`8,131,825 eval/s`** (MAD `2.15%`, checksum `-96`, `+58.4%`). Formal pooled PGO NPS is deferred to the idle 5950X host via `tools/nps_read.py`.
+- **`canary_v1.epd` (`50k` nodes/pos, diagnostic screen only):**
+  - `MAN-E19`: `15/16` (`93.8%`; misses `WAC.002`).
+  - `Sf11`: `14/16` (`87.5%`; passes `WAC.001`, misses `WAC.002` and `WAC.015`).
+- **Tooling updates (`b092554`):** Added all 6 `src/eval/sf11*.zig` files to `tools/diag/profile_regions.json`, added `-EvalRebuild` to `tools/build_test.ps1`, added repeatable `-D` `--build-arg` to `tools/nps_build_pool.py`, and verified all `125` `tools/diag` + `17` `tools/ci` Python unit tests pass.
+- **Gate registration:** Frozen in [MAN-E22.md](../docs/experiments/MAN-E22.md) (`open`, awaiting maintainer execution on Ryzen 9 5950X).

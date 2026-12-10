@@ -149,7 +149,7 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 
 | Leaf | Workflow state | Class | Current decision |
 |---|---|---|---|
-| B.1.2 | LOCAL_QUALIFIED | V | `B.1.1` closed (`12,181`-row 42-field zero-discrepancy parity, schema v2, 1T/4T zero-alloc guard; [b0_sf11_hce_research.md](../analysis/b0_sf11_hce_research.md) §13). Next: independent `R2` review, output-scale/NPS check, register `MAN-E22` wide `[0,10]` SPRT (`5,000`-pair cap) + `50k` equal-node read, and retire legacy `MAN-E19`. |
+| B.1.2 | GAME_GATE | V | `R2` audit (`PASS WITH MINOR NOTES`) and pre-gate diagnostics complete ([b0_sf11_hce_research.md](../analysis/b0_sf11_hce_research.md) §14); [MAN-E22](experiments/MAN-E22.md) registered (`open`, wide `[0,10]` SPRT `5,000`-pair cap + `50k` equal-node + pooled PGO NPS). Awaiting maintainer execution on 5950X before retiring `MAN-E19`. |
 | B.2.1 | RESEARCH | R3 | Blocked on `B.1.2`: profile rebuilt eval and whole node vs Stockfish 16 HCE, Basilisk, and Rarog. |
 | B.2.2 | RESEARCH | I2 | Blocked on `B.2.1`: incremental material/PST, large pawn+material caches, single-pass blockers, early exit, targeted SIMD. |
 | B.2.3 | RESEARCH | V | Blocked on `B.2.2`: pooled and loaded-cohort NPS read and exact-parity gate. |
@@ -160,9 +160,9 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 | Item | Value |
 |---|---|
 | Released baseline | `1.2.2` (`v1.2.2`, `bench 13` = `40,577,257`, legacy `bench 6` = `355,879`) |
-| Development head | `3e358e8` (`b0-sf11-hce-research`; Zig `0.17.1`; default `-Deval-rebuild=false` `bench 13` = `16,195,477` / EBF `2.807`; ON-arm candidate `23,533,118` / EBF `2.830`) |
+| Development head | `b092554` (`b0-sf11-hce-research`; Zig `0.17.1`; default `-Deval-rebuild=false` `bench 13` = `16,195,477` / EBF `2.807`; ON-arm candidate `23,533,118` / EBF `2.830`) |
 | Active phase | `Phase B` |
-| Active experiment | `None` |
+| Active experiment | `MAN-E22` (`open`, `B.1.2` wide `[0,10]` SPRT + `50k` equal-node + pooled PGO NPS; awaiting 5950X run) |
 | Long job | `None` |
 | Next release | `1.4.0` (optional Phase C search); `1.5.0` (Phase D own-fitted HCE); `1.6.0` (Phase F Classical #1); `2.0.0` (Phase G NNUE) |
 
