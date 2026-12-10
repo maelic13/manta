@@ -19,6 +19,9 @@ pub const file_a: Bitboard = 0x0101_0101_0101_0101;
 pub const file_h: Bitboard = file_a << 7;
 pub const rank_1: Bitboard = 0x0000_0000_0000_00FF;
 pub const rank_8: Bitboard = rank_1 << 56;
+pub const queen_side_mask: Bitboard = 0x0F0F_0F0F_0F0F_0F0F;
+pub const king_side_mask: Bitboard = 0xF0F0_F0F0_F0F0_F0F0;
+pub const flag_pawns_both_flanks: u8 = 1 << 0;
 
 pub inline fn fileBb(f: usize) Bitboard {
     return file_a << @intCast(f);
@@ -135,7 +138,7 @@ pub const PawnEntry = extern struct {
     pawn_attacks: [2]u64 = .{ 0, 0 },
     pawn_attacks_span: [2]u64 = .{ 0, 0 },
 
-    // --- Cache Line 1 (64 B): Lane B + Lane C ---
+    // --- Cache Line 1 (64 B): Lane B (2-slot shelter) + Lane C ---
     king_safety: [2]Tapered16 = .{ .{}, .{} },
     king_pawn_rel: Tapered16 = .{},
     king_squares: [2]u8 = .{ square_none, square_none },
@@ -143,7 +146,11 @@ pub const PawnEntry = extern struct {
     both_kings_sq: [2]u8 = .{ square_none, square_none },
     blocked_count: u8 = 0,
     flags: u8 = 0,
-    _pad: [44]u8 = @splat(0),
+    king_safety_alt: [2]Tapered16 = .{ .{}, .{} },
+    king_squares_alt: [2]u8 = .{ square_none, square_none },
+    castling_rights_alt: [2]u8 = .{ 0, 0 },
+    passed_count: u8 = 0,
+    _pad: [31]u8 = @splat(0),
 
     pub inline fn pawnScore(self: *const PawnEntry, side: types.Color) Tapered {
         const s = self.scores[side.index()];
@@ -156,7 +163,11 @@ pub const PawnEntry = extern struct {
     }
 
     pub inline fn passedCount(self: *const PawnEntry) i32 {
-        return @intCast(@popCount(self.passed_pawns[0] | self.passed_pawns[1]));
+        return self.passed_count;
+    }
+
+    pub inline fn pawnsBothFlanks(self: *const PawnEntry) bool {
+        return (self.flags & flag_pawns_both_flanks) != 0;
     }
 
     pub fn kingSafety(
@@ -170,6 +181,15 @@ pub const PawnEntry = extern struct {
         const cr: u8 = castlingFor(us, pos.current.castling_rights);
         if (self.king_squares[us_idx] == ksq and self.castling_rights[us_idx] == cr) {
             return self.kingSafetyScore(us);
+        }
+        if (self.king_squares_alt[us_idx] == ksq and self.castling_rights_alt[us_idx] == cr) {
+            const alt = self.king_safety_alt[us_idx];
+            return .{ .mg = alt.mg, .eg = alt.eg };
+        }
+        if (self.king_squares[us_idx] != square_none) {
+            self.king_squares_alt[us_idx] = self.king_squares[us_idx];
+            self.castling_rights_alt[us_idx] = self.castling_rights[us_idx];
+            self.king_safety_alt[us_idx] = self.king_safety[us_idx];
         }
         const computed = doKingSafety(us, self, pos, p);
         self.king_safety[us_idx] = .{
@@ -194,6 +214,10 @@ comptime {
     std.debug.assert(@offsetOf(PawnEntry, "both_kings_sq") == 80);
     std.debug.assert(@offsetOf(PawnEntry, "blocked_count") == 82);
     std.debug.assert(@offsetOf(PawnEntry, "flags") == 83);
+    std.debug.assert(@offsetOf(PawnEntry, "king_safety_alt") == 84);
+    std.debug.assert(@offsetOf(PawnEntry, "king_squares_alt") == 92);
+    std.debug.assert(@offsetOf(PawnEntry, "castling_rights_alt") == 94);
+    std.debug.assert(@offsetOf(PawnEntry, "passed_count") == 96);
 }
 
 pub inline fn castlingFor(comptime us: types.Color, rights: types.CastlingRights) u8 {
@@ -430,11 +454,15 @@ pub fn probe(table: *PawnTable, pos: *const position.Position, p: *const Values)
     entry.key = salted;
     entry.blocked_count = 0;
     entry.both_kings_sq = .{ square_none, square_none };
-    entry.flags = 0;
+    entry.king_squares_alt = .{ square_none, square_none };
+    const all_pawns = pos.physical.by_type[types.PieceType.pawn.index()];
+    const both_flanks = (all_pawns & queen_side_mask) != 0 and (all_pawns & king_side_mask) != 0;
+    entry.flags = if (both_flanks) flag_pawns_both_flanks else 0;
     const w = evaluateSide(.white, pos, entry, p);
     const b = evaluateSide(.black, pos, entry, p);
     entry.scores[0] = .{ .mg = @intCast(w.mg), .eg = @intCast(w.eg) };
     entry.scores[1] = .{ .mg = @intCast(b.mg), .eg = @intCast(b.eg) };
+    entry.passed_count = @intCast(@popCount(entry.passed_pawns[0] | entry.passed_pawns[1]));
     return entry;
 }
 

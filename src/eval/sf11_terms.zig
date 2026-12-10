@@ -149,15 +149,17 @@ pub const EvalContext = struct {
 
         const pos = self.pos;
         const p = self.p;
+        self.attacked_by[us_idx][pt_idx] = 0;
+
+        var bb_pieces = pos.physical.pieces(us, pt);
+        if (bb_pieces == 0) return .{};
+
         const occ = pos.physical.occupied();
         const all_queens = pos.physical.by_type[types.PieceType.queen.index()];
         const all_pawns = pos.physical.by_type[types.PieceType.pawn.index()];
         const ksq_us: usize = pos.physical.king_square[us_idx].index();
 
         var score: Tapered = .{};
-        self.attacked_by[us_idx][pt_idx] = 0;
-
-        var bb_pieces = pos.physical.pieces(us, pt);
         while (bb_pieces != 0) {
             const sq: usize = @intCast(@ctz(bb_pieces));
             bb_pieces &= bb_pieces - 1;
@@ -180,13 +182,14 @@ pub const EvalContext = struct {
             self.attacked_by[us_idx][pt_idx] |= b;
             self.attacked_by[us_idx][0] |= b;
 
+            const bishop_pawn_xray: Bitboard = if (pt == .bishop) attacks.bishop(sq_enum, all_pawns) else 0;
             if ((b & self.king_ring[them_idx]) != 0) {
                 self.king_attackers_count[us_idx] += 1;
                 self.king_attackers_weight[us_idx] += p.king_attack_weights[pt_idx - 2];
                 self.king_attacks_count[us_idx] += @intCast(@popCount(b & self.attacked_by[them_idx][types.PieceType.king.index()]));
             } else if (pt == .rook and (sf11_pawns.fileBb(sq & 7) & self.king_ring[them_idx]) != 0) {
                 score.addScore2(p.rook_on_king_ring);
-            } else if (pt == .bishop and (attacks.bishop(sq_enum, all_pawns) & self.king_ring[them_idx]) != 0) {
+            } else if (pt == .bishop and (bishop_pawn_xray & self.king_ring[them_idx]) != 0) {
                 score.addScore2(p.bishop_on_king_ring);
             }
 
@@ -239,7 +242,7 @@ pub const EvalContext = struct {
                     const xray_pawns: i32 = @intCast(@popCount(attacks.bishop_rays[sq] & pos.physical.pieces(them, .pawn)));
                     score.subScaled(p.bishop_xray_pawns, xray_pawns);
 
-                    if (sf11_pawns.moreThanOne(attacks.bishop(sq_enum, all_pawns) & center)) {
+                    if (sf11_pawns.moreThanOne(bishop_pawn_xray & center)) {
                         score.addScore2(p.long_diagonal_bishop);
                     }
                 }
@@ -261,10 +264,19 @@ pub const EvalContext = struct {
                     }
                 }
             } else if (pt == .queen) {
-                const enemy_minor_major_sliders = pos.physical.pieces(them, .rook) |
-                    pos.physical.pieces(them, .bishop);
-                if (sliderBlockers(pos, enemy_minor_major_sliders, sq) != 0) {
-                    score.subScore2(p.weak_queen);
+                var snipers = (attacks.rook_rays[sq] & pos.physical.pieces(them, .rook)) |
+                    (attacks.bishop_rays[sq] & pos.physical.pieces(them, .bishop));
+                if (snipers != 0) {
+                    const occ_no_snipers = occ ^ snipers;
+                    while (snipers != 0) {
+                        const sniper_sq: usize = @intCast(@ctz(snipers));
+                        snipers &= snipers - 1;
+                        const between_occ = attacks.between[sq][sniper_sq] & occ_no_snipers;
+                        if (between_occ != 0 and !sf11_pawns.moreThanOne(between_occ)) {
+                            score.subScore2(p.weak_queen);
+                            break;
+                        }
+                    }
                 }
                 if (sf11_pawns.relativeRank(us, sq >> 3) > 3 and
                     (~self.pe.pawn_attacks_span[them_idx] & sq_bit) != 0)

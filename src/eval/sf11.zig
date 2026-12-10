@@ -487,9 +487,7 @@ pub const Sf11 = struct {
         const r_dist: i32 = @intCast(@abs(@as(i32, @intCast(ksq_w >> 3)) - @as(i32, @intCast(ksq_b >> 3))));
         const outflanking = f_dist - r_dist;
 
-        const all_pawns = pos.physical.by_type[types.PieceType.pawn.index()];
-        const pawns_both_flanks = (all_pawns & sf11_terms.queen_side) != 0 and
-            (all_pawns & sf11_terms.king_side) != 0;
+        const pawns_both_flanks = pe.pawnsBothFlanks();
         const almost_unwinnable = outflanking < 0 and !pawns_both_flanks;
         const infiltration = (ksq_w >> 3) > 3 or (ksq_b >> 3) < 4;
 
