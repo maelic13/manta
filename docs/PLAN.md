@@ -149,18 +149,17 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 
 | Leaf | Workflow state | Class | Current decision |
 |---|---|---|---|
-| B.2.3 | GAME_GATE | V | `MAN-E23` registered ([MAN-E23.md](experiments/MAN-E23.md)): awaiting maintainer idle-5950X `4+4` pooled PGO `pext` NPS run (`local/tools/pools/man-e22-cand` vs `man-e23-cand` at `6ba4b69`, exact `bench 13 = 23,533,118`, `bench 13` + 200-pos game cohort). |
-| B.3 | RESEARCH | M | Blocked on `B.2.3`: freeze `sf_11` HCE structure and speed for Phase C and run Phase B closing sweep. |
+| B.3 | READY_FOR_IMPLEMENTATION | M | Open: freeze `sf_11` HCE structure and speed (`2,178,558` 200-pos PGO NPS / `3,187,882` `bench 13` PGO NPS, `bench 13 = 23,533,118`) for Phase C, archive Phase B in `docs/HISTORY.md` + `local/docs/archive/`, and run `phase_sweep.py --apply`. |
 
 ### Current checkpoint
 
 | Item | Value |
 |---|---|
 | Released baseline | `1.2.2` (`v1.2.2`, `bench 13` = `40,577,257`, legacy `bench 6` = `355,879`) |
-| Development head | `6ba4b69` (`b0-sf11-hce-research`; Zig `0.17.1`; `bench 13` = `23,533,118` / EBF `2.830`; pre-`B.2.2` 200-pos PGO NPS `2,102,454`, post-`B.2.2` non-PGO 200-pos `2,033,589` awaiting `MAN-E23` PGO pool) |
+| Development head | `6ba4b69` (`b0-sf11-hce-research`; Zig `0.17.1`; `bench 13` = `23,533,118` / EBF `2.830`; pooled PGO `pext` NPS `3,187,882` `bench 13`, `2,178,558` 200-pos [`459.0 ns/node`]) |
 | Active phase | `Phase B` |
-| Active experiment | `MAN-E23` (`B.2.3` exact-parity `4+4` pooled PGO `pext` NPS gate) |
-| Long job | `MAN-E23` — awaiting maintainer run on idle 5950X (`~18–23` min expected) |
+| Active experiment | `None` |
+| Long job | `None` |
 | Next release | `1.4.0` (optional Phase C search); `1.5.0` (Phase D own-fitted HCE); `1.6.0` (Phase F Classical #1); `2.0.0` (Phase G NNUE) |
 
 ### Holds and obligations
@@ -212,8 +211,14 @@ evaluation throughput bottlenecks before Phase C fits the search.
       `+10.84%` to `2.102M`; conversion throws `3` vs `8`), promoted `sf_11`
       HCE, retired legacy `MAN-E19` and `-Deval-rebuild`, and held donor seeds
       unreleased (`1.3.0-dev` only) until Phase `D` own-data fitting.
-- **B.2 Evaluation throughput and Zig/SIMD speed pass — `R3`.**
-  Close evaluation and whole-node throughput against Stockfish 16 HCE and Basilisk.
+- **B.2 Evaluation throughput and Zig/SIMD speed pass — `R3`, CLOSED 2026-12-10.**
+  Profiled `sf_11` HCE and whole node vs Stockfish 16 HCE, Basilisk, and Rarog,
+  delivered 5 exact-parity speedups (`@Vector(2, i32)`, `square_distance` LUT,
+  `EvalContext.initInPlace`, lossless 40-bit `4K` `MaterialTable` + `endgame`
+  gate, single-loop `4 KiB` `computePsq`, 2-slot Lane B shelter cache, single-call
+  bishop pawn xray, `PositionState.pinned` sharing), and passed `MAN-E23` by Step 1
+  (`+5.49%` `bench 13` to `3.188M` NPS, `+3.82%` 200-pos to `2.179M` NPS /
+  `459.0 ns/node`, `0/3,200` tree/depth mismatches, exact `bench 13 = 23,533,118`).
     - **B.2.1 Profile rebuilt eval and whole node vs Stockfish 16 HCE, Basilisk, and Rarog — `R3`, CLOSED 2026-12-10.**
       Profiled Manta `c133bda` (`bench 13` `24,897` samples & `200`-pos game
       cohort `22,909` samples, `0.00%` unresolved) and benchmarked 6 engines on
@@ -246,8 +251,14 @@ evaluation throughput bottlenecks before Phase C fits the search.
       `+38.51%` (`8.00M -> 11.08M eval/s`), 200-pos non-PGO reached `2,033,589`
       NPS (`491.7 ns/node`), and `games200` `eval` self dropped `20.9% -> 18.8%`
       with zero eval functions in the top 15.
-    - **B.2.3 Pooled and loaded-cohort NPS read and exact-parity gate — `V`.**
-      Verify exact `bench 13` / eval parity and pass pooled NPS + SPRT gate.
+    - **B.2.3 Pooled and loaded-cohort NPS read and exact-parity gate — `V`, CLOSED 2026-12-10.**
+      `MAN-E23` ([MAN-E23.md](experiments/MAN-E23.md)) **accepted by Step 1**
+      on idle 5950X (`4+4` clean PGO `pext` builds, `0` disturbed cycles, exact
+      `bench 13 = 23,533,118` and `0/3,200` 200-pos tree/depth mismatches):
+      `bench 13` **`+5.49%`** (`+5.04%..+5.94%`, `3,021,982 -> 3,187,882` NPS,
+      `-17.2 ns/node`) and frozen `200`-pos game cohort **`+3.82%`**
+      (`+3.44%..+4.19%`, `2,098,454 -> 2,178,558` NPS, `476.5 -> 459.0 ns/node`,
+      `-17.5 ns/node`).
 - **B.3 Phase B checkpoint and closing sweep — `M`.**
   Freeze `sf_11` HCE structure and speed for Phase C search rebuild, record
   Phase B checkpoint, and close with `phase_sweep.py`.
