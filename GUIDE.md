@@ -16,7 +16,7 @@ Delivered the modular rule/doc workflow (`A.1`), portable CPU tiers with 64-byte
 - [ ] **B.2** Evaluation throughput and Zig/SIMD speed pass — **R3**
     - [x] **B.2.1** Profile rebuilt eval and whole node vs Stockfish 16 HCE, Basilisk, and Rarog — CLOSED 2026-12-10
     - [x] **B.2.2** Incremental material/PST, large pawn+material caches, single-pass blockers, early exit, targeted SIMD — CLOSED 2026-12-10
-    - [ ] **B.2.3** Pooled and loaded-cohort NPS read and exact-parity gate — **LOCAL_QUALIFIED / V**
+    - [ ] **B.2.3** Pooled and loaded-cohort NPS read and exact-parity gate — **GAME_GATE / V**
 - [ ] **B.3** Phase B checkpoint and closing sweep — **RESEARCH / M**
 
 ## Phase C — Search programme (rebuilt HCE frozen)

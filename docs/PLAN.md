@@ -149,7 +149,7 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 
 | Leaf | Workflow state | Class | Current decision |
 |---|---|---|---|
-| B.2.3 | LOCAL_QUALIFIED | V | Open: register `B.2.3` speed gate (`c133bda` baseline vs `6ba4b69` candidate, exact `bench 13 = 23,533,118` / `12,181/12,181` parity), prepare live-verified `4+4` PGO `pext` pool commands for maintainer run on `bench 13` + 200-pos game cohort, and judge against `+0.5%` CI > 0 threshold. |
+| B.2.3 | GAME_GATE | V | `MAN-E23` registered ([MAN-E23.md](experiments/MAN-E23.md)): awaiting maintainer idle-5950X `4+4` pooled PGO `pext` NPS run (`local/tools/pools/man-e22-cand` vs `man-e23-cand` at `6ba4b69`, exact `bench 13 = 23,533,118`, `bench 13` + 200-pos game cohort). |
 | B.3 | RESEARCH | M | Blocked on `B.2.3`: freeze `sf_11` HCE structure and speed for Phase C and run Phase B closing sweep. |
 
 ### Current checkpoint
@@ -157,10 +157,10 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 | Item | Value |
 |---|---|
 | Released baseline | `1.2.2` (`v1.2.2`, `bench 13` = `40,577,257`, legacy `bench 6` = `355,879`) |
-| Development head | `6ba4b69` (`b0-sf11-hce-research`; Zig `0.17.1`; `bench 13` = `23,533,118` / EBF `2.830`; pre-`B.2.2` 200-pos PGO NPS `2,102,454`, post-`B.2.2` non-PGO 200-pos `2,033,589` awaiting `B.2.3` PGO pool) |
+| Development head | `6ba4b69` (`b0-sf11-hce-research`; Zig `0.17.1`; `bench 13` = `23,533,118` / EBF `2.830`; pre-`B.2.2` 200-pos PGO NPS `2,102,454`, post-`B.2.2` non-PGO 200-pos `2,033,589` awaiting `MAN-E23` PGO pool) |
 | Active phase | `Phase B` |
-| Active experiment | `None` |
-| Long job | `None` |
+| Active experiment | `MAN-E23` (`B.2.3` exact-parity `4+4` pooled PGO `pext` NPS gate) |
+| Long job | `MAN-E23` — awaiting maintainer run on idle 5950X (`~18–23` min expected) |
 | Next release | `1.4.0` (optional Phase C search); `1.5.0` (Phase D own-fitted HCE); `1.6.0` (Phase F Classical #1); `2.0.0` (Phase G NNUE) |
 
 ### Holds and obligations
