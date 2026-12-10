@@ -591,7 +591,6 @@ fn runZeroAllocSearch(
 }
 
 test "sf11 search hot path performs zero heap allocations per node at 1T and 4T" {
-    if (!manta.eval.hce.eval_rebuild) return;
     const io = std.testing.io;
     var guard = AllocGuard{ .io = io, .inner = std.testing.allocator };
     var controller = try manta.engine.runtime.Controller.init(guard.allocator());

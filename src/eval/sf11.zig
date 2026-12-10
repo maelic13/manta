@@ -9,7 +9,6 @@ const types = @import("../chess/types.zig");
 const score = @import("../score.zig");
 const contract = @import("contract.zig");
 const endgame = @import("endgame.zig");
-const hce_params = @import("hce_params.zig");
 const sf11_material = @import("sf11_material.zig");
 const sf11_params = @import("sf11_params.zig");
 const sf11_pawns = @import("sf11_pawns.zig");
@@ -331,14 +330,14 @@ pub const Sf11 = struct {
 
     pub const TraceEntry = TraceValue;
 
-    /// Preserves `MAN-E19`'s centipawn SEE piece values during `B.1.1` so search
-    /// SEE pruning stays isolated from the evaluator swap.
+    /// Centipawn SEE piece values kept aligned with Manta's current search SEE
+    /// thresholds until Phase C retunes search margins.
     pub const see_values: see.PieceValues = .{
-        .pawn = hce_params.mg_val[types.PieceType.pawn.index()],
-        .knight = hce_params.mg_val[types.PieceType.knight.index()],
-        .bishop = hce_params.mg_val[types.PieceType.bishop.index()],
-        .rook = hce_params.mg_val[types.PieceType.rook.index()],
-        .queen = hce_params.mg_val[types.PieceType.queen.index()],
+        .pawn = 84,
+        .knight = 323,
+        .bishop = 364,
+        .rook = 514,
+        .queen = 1085,
         .king = 0,
     };
 

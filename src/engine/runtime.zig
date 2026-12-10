@@ -229,8 +229,8 @@ pub const Finished = struct {
 
 pub const WorkerState = struct {
     search: search.types.ThreadState = search.types.ThreadState.init(),
-    /// Worker-owned evaluator cache (`8,192` heap entries when `eval_rebuild`
-    /// is enabled; zero-alloc no-op on legacy HCE).
+    /// Worker-owned evaluator state (`8,192`-entry `1.0 MiB` `align(64)` heap
+    /// pawn table initialized once in worker setup; zero per-node allocation).
     eval_state: eval.hce.Hce.State = .{},
     /// A mirror of `search.nodes` that other threads may read. The search
     /// counts nodes in an ordinary field on its own hot path; this copy is

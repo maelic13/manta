@@ -26,11 +26,6 @@ pub fn build(b: *std.Build) void {
         "tune",
         "Expose tune-only search and time parameters through UCI for SPSA",
     ) orelse false;
-    const eval_rebuild = b.option(
-        bool,
-        "eval-rebuild",
-        "Enable rebuilt Stockfish 11 classical HCE (Phase B switch, default: false)",
-    ) orelse false;
     const profile_symbols = b.option(
         bool,
         "profile-symbols",
@@ -113,9 +108,6 @@ pub fn build(b: *std.Build) void {
     search_build_options.addOption(bool, "tune", tune);
     search_build_options.addOption(bool, "board_trace", false);
     const search_build_options_module = search_build_options.createModule();
-    const eval_build_options = b.addOptions();
-    eval_build_options.addOption(bool, "eval_rebuild", eval_rebuild);
-    const eval_build_options_module = eval_build_options.createModule();
     const traced_search_build_options = b.addOptions();
     traced_search_build_options.addOption(bool, "tune", tune);
     traced_search_build_options.addOption(bool, "board_trace", true);
@@ -136,7 +128,6 @@ pub fn build(b: *std.Build) void {
         .omit_frame_pointer = omit_frame_pointer,
         .imports = &.{
             .{ .name = "search_build_options", .module = search_build_options_module },
-            .{ .name = "eval_build_options", .module = eval_build_options_module },
             .{ .name = "tier_options", .module = tier_options_module },
         },
     });
@@ -173,7 +164,6 @@ pub fn build(b: *std.Build) void {
             optimize,
             tune,
             search_build_options,
-            eval_build_options,
             bin_name,
             pgo_depth,
             python_exe,
@@ -188,7 +178,6 @@ pub fn build(b: *std.Build) void {
             profile_symbols,
             build_options,
             search_build_options,
-            eval_build_options,
             tier_options,
             bin_name,
             pgo_depth,
@@ -284,7 +273,6 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .imports = &.{
             .{ .name = "search_build_options", .module = search_build_options_module },
-            .{ .name = "eval_build_options", .module = eval_build_options_module },
             .{ .name = "tier_options", .module = tier_options_module },
         },
     });
@@ -345,7 +333,6 @@ pub fn build(b: *std.Build) void {
         .omit_frame_pointer = omit_frame_pointer,
         .imports = &.{
             .{ .name = "search_build_options", .module = transcript_search_build_options.createModule() },
-            .{ .name = "eval_build_options", .module = eval_build_options_module },
             .{ .name = "tier_options", .module = tier_options_module },
         },
     });
@@ -418,7 +405,6 @@ pub fn build(b: *std.Build) void {
         .optimize = .fast,
         .imports = &.{
             .{ .name = "search_build_options", .module = search_build_options_module },
-            .{ .name = "eval_build_options", .module = eval_build_options_module },
             .{ .name = "tier_options", .module = host_tier_options_module },
         },
     });
@@ -522,7 +508,6 @@ pub fn build(b: *std.Build) void {
         .omit_frame_pointer = omit_frame_pointer,
         .imports = &.{
             .{ .name = "search_build_options", .module = traced_search_build_options_module },
-            .{ .name = "eval_build_options", .module = eval_build_options_module },
             .{ .name = "tier_options", .module = tier_options_module },
         },
     });
@@ -704,40 +689,6 @@ pub fn build(b: *std.Build) void {
             },
         }),
     });
-    const hce_fit_options = b.addOptions();
-    hce_fit_options.addOption([]const u8, "parameter_source", @embedFile("src/eval/hce_params.zig"));
-    const hce_fit = b.addExecutable(.{
-        .name = "manta-hce-fit",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("tools/hce_fit.zig"),
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{
-                .{ .name = "manta", .module = manta },
-                .{ .name = "hce_fit_options", .module = hce_fit_options.createModule() },
-            },
-        }),
-    });
-    const run_hce_fit = b.addRunArtifact(hce_fit);
-    run_hce_fit.addPassthruArgs();
-    const hce_fit_step = b.step("hce-fit-schema", "Verify and report the versioned HCE fitting schema");
-    hce_fit_step.dependOn(&run_hce_fit.step);
-
-    const hce_fit_tests = b.addTest(.{
-        .name = "hce-fitting-tests",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("tools/hce_fit.zig"),
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{
-                .{ .name = "manta", .module = manta },
-                .{ .name = "hce_fit_options", .module = hce_fit_options.createModule() },
-            },
-        }),
-    });
-    const run_hce_fit_tests = b.addRunArtifact(hce_fit_tests);
-    const hce_fit_test_step = b.step("hce-fit-test", "Run HCE fitting schema and feature conformance tests");
-    hce_fit_test_step.dependOn(&run_hce_fit_tests.step);
 
     // Short edit-loop gate: executable unit/domain contracts and repository
     // policy, without the long qualification, fuzz, subprocess-transcript or
@@ -800,8 +751,6 @@ pub fn build(b: *std.Build) void {
     check_step.dependOn(&search_attribution_tests.step);
     check_step.dependOn(&eval_residual.step);
     check_step.dependOn(&eval_residual_tests.step);
-    check_step.dependOn(&hce_fit.step);
-    check_step.dependOn(&hce_fit_tests.step);
     check_step.dependOn(&transcript_engine.step);
 
     // Zig's test-runner protocol expects every child to respond within roughly
@@ -828,7 +777,6 @@ pub fn build(b: *std.Build) void {
         search_observe_tests,
         search_attribution_tests,
         eval_residual_tests,
-        hce_fit_tests,
         sf11_parity_tests,
     };
     var prior_test_step: *std.Build.Step = check_step;
@@ -922,7 +870,6 @@ fn buildUniversalReleaseFast(
     optimize: std.lang.Optimize,
     tune: bool,
     search_build_options: *std.Build.Step.Options,
-    eval_build_options: *std.Build.Step.Options,
     bin_name: []const u8,
     pgo_depth: u16,
     python_exe: []const u8,
@@ -994,14 +941,11 @@ fn buildUniversalReleaseFast(
             "--dep",
             "search_build_options",
             "--dep",
-            "eval_build_options",
-            "--dep",
             "tier_options",
             "-Mmanta=src/manta.zig",
         });
         emit_bc.addPrefixedFileArg("-Mbuild_options=", sub_build_options.getOutput());
         emit_bc.addPrefixedFileArg("-Msearch_build_options=", search_build_options.getOutput());
-        emit_bc.addPrefixedFileArg("-Meval_build_options=", eval_build_options.getOutput());
         emit_bc.addPrefixedFileArg("-Mtier_options=", sub_tier_options.getOutput());
         const bc_file = emit_bc.addPrefixedOutputFileArg(
             "--verbose-llvm-bc=",
@@ -1029,7 +973,6 @@ fn buildAlignedReleaseFast(
     profile_symbols: bool,
     build_options: *std.Build.Step.Options,
     search_build_options: *std.Build.Step.Options,
-    eval_build_options: *std.Build.Step.Options,
     tier_options: *std.Build.Step.Options,
     bin_name: []const u8,
     pgo_depth: u16,
@@ -1071,14 +1014,11 @@ fn buildAlignedReleaseFast(
         "--dep",
         "search_build_options",
         "--dep",
-        "eval_build_options",
-        "--dep",
         "tier_options",
         "-Mmanta=src/manta.zig",
     });
     emit_bc.addPrefixedFileArg("-Mbuild_options=", build_options.getOutput());
     emit_bc.addPrefixedFileArg("-Msearch_build_options=", search_build_options.getOutput());
-    emit_bc.addPrefixedFileArg("-Meval_build_options=", eval_build_options.getOutput());
     emit_bc.addPrefixedFileArg("-Mtier_options=", tier_options.getOutput());
     const manta_bc = emit_bc.addPrefixedOutputFileArg("--verbose-llvm-bc=", "manta_raw.bc");
     emit_bc.setCwd(b.path("."));

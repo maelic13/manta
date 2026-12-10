@@ -6,13 +6,37 @@
 const std = @import("std");
 const fen = @import("../chess/fen.zig");
 const position = @import("../chess/position.zig");
-const params = @import("hce_params.zig");
 const kpk = @import("kpk.zig");
 const state = @import("../chess/state.zig");
 const types = @import("../chess/types.zig");
 const score = @import("../score.zig");
 
 const Bitboard = types.Bitboard;
+
+/// Specialized endgame constants (centipawn-scale values and `1/64` convertibility scales).
+const params = struct {
+    const scale_normal: i32 = 64;
+    const endgame_kxk_base: i32 = 800;
+    const endgame_kxk_material = [4]i32{ 900, 500, 320, 300 };
+    const endgame_conversion = [2]i32{ 8, 12 };
+    const endgame_tempo: i32 = 6;
+    const endgame_king_geometry = [2]i32{ 3, 4 };
+    const endgame_kbnk = [3]i32{ 1450, 22, 8 };
+    const endgame_knnkp = [3]i32{ 90, 18, 5 };
+    const endgame_kpk = [4]i32{ 45, 42, 24, 18 };
+    const endgame_kqkp = [2]i32{ 220, 760 };
+    const endgame_kqkr: i32 = 620;
+    const endgame_krkb: i32 = 150;
+    const endgame_krkn: i32 = 170;
+    const endgame_krkp = [5]i32{ 60, 260, 30, 30, 24 };
+    const endgame_kbpkb = [3]i32{ 2, 18, 42 };
+    const endgame_kbpkn = [3]i32{ 8, 34, 3 };
+    const endgame_kbppkb = [3]i32{ 24, 34, 50 };
+    const endgame_kpkp = [3]i32{ 6, 24, 48 };
+    const endgame_krpkb = [2]i32{ 34, 4 };
+    const endgame_krpkr = [3]i32{ 18, 26, 4 };
+    const endgame_krppkrp = [2]i32{ 38, 52 };
+};
 
 pub const scale_normal: i32 = params.scale_normal;
 
