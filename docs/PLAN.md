@@ -149,9 +149,8 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 
 | Leaf | Workflow state | Class | Current decision |
 |---|---|---|---|
-| B.2.1 | RESEARCH | R3 | Open: profile promoted `sf_11` HCE (`2.102M` 200-pos PGO NPS) and whole node vs Stockfish 16 HCE, Basilisk, and Rarog; decompose ns/node gap and rank exact `B.2.2` speedups. |
-| B.2.2 | RESEARCH | I2 | Blocked on `B.2.1`: incremental material/PST, large pawn+material caches, single-pass blockers, early exit, targeted SIMD. |
-| B.2.3 | RESEARCH | V | Blocked on `B.2.2`: pooled and loaded-cohort NPS read and exact-parity gate. |
+| B.2.2 | READY_FOR_IMPLEMENTATION | I2 | Handoff frozen ([b2_1_eval_speed_profile.md](../analysis/b2_1_eval_speed_profile.md) §8): 6 exact-parity speedups (packed `Score`/`@Vector(2, i32)` + `square_distance` + `EvalContext.initInPlace`, lossless 40-bit `4K` `MaterialTable` + `endgame` gate, `Sf11.State` incremental `psq_stack`, exact ray guards, `pinned` reuse, 2-slot Lane B shelter cache; `0` `PositionState` growth, `bench 13 = 23,533,118` unchanged, expected `+5.3%`–`+7.5%` 200-pos PGO NPS). |
+| B.2.3 | RESEARCH | V | Blocked on `B.2.2`: pooled `bench 13` + 200-pos game-cohort PGO NPS read and exact-parity gate. |
 | B.3 | RESEARCH | M | Blocked on `B.2.3`: freeze `sf_11` HCE structure and speed for Phase C and run Phase B closing sweep. |
 
 ### Current checkpoint
@@ -159,7 +158,7 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 | Item | Value |
 |---|---|
 | Released baseline | `1.2.2` (`v1.2.2`, `bench 13` = `40,577,257`, legacy `bench 6` = `355,879`) |
-| Development head | `87d745f` (`b0-sf11-hce-research`; Zig `0.17.1`; `bench 13` = `23,533,118` / EBF `2.830`; 200-pos PGO NPS `2,102,454`) |
+| Development head | `c133bda` (`b0-sf11-hce-research`; Zig `0.17.1`; `bench 13` = `23,533,118` / EBF `2.830`; 200-pos PGO NPS `2,102,454`) |
 | Active phase | `Phase B` |
 | Active experiment | `None` |
 | Long job | `None` |
@@ -216,8 +215,17 @@ evaluation throughput bottlenecks before Phase C fits the search.
       unreleased (`1.3.0-dev` only) until Phase `D` own-data fitting.
 - **B.2 Evaluation throughput and Zig/SIMD speed pass — `R3`.**
   Close evaluation and whole-node throughput against Stockfish 16 HCE and Basilisk.
-    - **B.2.1 Profile rebuilt eval and whole node vs Stockfish 16 HCE, Basilisk, and Rarog — `R3`.**
-      Decompose ns/node gap on game cohorts and rank exact speedups.
+    - **B.2.1 Profile rebuilt eval and whole node vs Stockfish 16 HCE, Basilisk, and Rarog — `R3`, CLOSED 2026-12-10.**
+      Profiled Manta `c133bda` (`bench 13` `24,897` samples & `200`-pos game
+      cohort `22,909` samples, `0.00%` unresolved) and benchmarked 6 engines on
+      the frozen `200`-pos cohort (`Hash=64`, `186k` nodes: Manta `495.9 ns/node`
+      vs SF16-HCE `322.6`, SF11 `329.0`, Basilisk `1.11.0` `551.5`, Rarog
+      `2.8.0` `576.9`; active `eval` = `24.7%` / `~117.5 ns/node`, `75.3%`
+      search/ordering/TT for Phase `C`), ran a `7.44M`-node cache/skip census
+      (refuting `131K` `PawnTable` [`95.15% -> 95.94%`] and wide AVX2 SIMD),
+      and froze the 6-item exact-parity `B.2.2` handoff (`+5.3%`–`+7.5%`
+      projected 200-pos PGO NPS) in
+      [b2_1_eval_speed_profile.md](../analysis/b2_1_eval_speed_profile.md).
     - **B.2.2 Incremental material/PST, large pawn+material caches, single-pass blockers, early exit, targeted SIMD — `I2`.**
       Maintain incremental material/PST/phase in board if net-positive, enlarge
       pawn/king-shelter caches (with explicit pawn/king/castling validity ready
