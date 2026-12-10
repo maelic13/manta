@@ -149,7 +149,17 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 
 | Leaf | Workflow state | Class | Current decision |
 |---|---|---|---|
-| B.3 | READY_FOR_IMPLEMENTATION | M | Open: freeze `sf_11` HCE structure and speed (`2,178,558` 200-pos PGO NPS / `3,187,882` `bench 13` PGO NPS, `bench 13 = 23,533,118`) for Phase C, archive Phase B in `docs/HISTORY.md` + `local/docs/archive/`, and run `phase_sweep.py --apply`. |
+| C.0 | RESEARCH | R3 | Awaiting maintainer approval to start Phase C: matched ablation vs Stockfish search on frozen Phase B `sf_11` HCE (`bench 13 = 23,533,118`, `2.179M` 200-pos PGO NPS), node-counting & `ns/node` budget audit vs SF16-HCE, and Phase C cluster design. |
+| C.1 | RESEARCH | I2 | Blocked on `C.0`: search modularization (`root`, `worker`, `picker`, `history`, `tt`), fast compact TT rebuild, node-counting alignment, and hot-path defect removal. |
+| C.2.1 | RESEARCH | I2 | Blocked on `C.1`: selectivity core, Stockfish 19 histories, correction histories, and lean quiet stage behind cluster switch. |
+| C.2.2 | RESEARCH | V | Blocked on `C.2.1`: `R2` review, diagnostics, curvature sweep, Rule 7c SPSA, and `[0, 10]` PGO SPRT. |
+| C.3.1 | RESEARCH | I2 | Blocked on `C.2.2`: cut-node NMP, ProbCut, graded singular extensions, IIR, and Cuckoo repetition behind cluster switch. |
+| C.3.2 | RESEARCH | V | Blocked on `C.3.1`: `R2` review, diagnostics, curvature sweep, Rule 7c SPSA, and `[0, 3]` SPRT + LTC direction read. |
+| C.4.1 | RESEARCH | I2 | Blocked on `C.3.2`: fail-soft quiescence, SEE integration, and mean/mean-square aspiration cluster behind switch. |
+| C.4.2 | RESEARCH | V | Blocked on `C.4.1`: diagnostics, curvature sweep, Rule 7c SPSA, and `[0, 3]` SPRT. |
+| C.5.1 | RESEARCH | I2 | Blocked on `C.4.2`: search-path perft, independent audit, and profile-driven search speed pass. |
+| C.5.2 | RESEARCH | V | Blocked on `C.5.1`: joint search Rule 7c SPSA, cluster switch cleanup, and gate. |
+| C.6 | RESEARCH | V | Blocked on `C.5.2`: freeze Phase C search, re-measure deficit and pool ratings, and run Phase C closing sweep. |
 
 ### Current checkpoint
 
@@ -157,7 +167,7 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 |---|---|
 | Released baseline | `1.2.2` (`v1.2.2`, `bench 13` = `40,577,257`, legacy `bench 6` = `355,879`) |
 | Development head | `6ba4b69` (`b0-sf11-hce-research`; Zig `0.17.1`; `bench 13` = `23,533,118` / EBF `2.830`; pooled PGO `pext` NPS `3,187,882` `bench 13`, `2,178,558` 200-pos [`459.0 ns/node`]) |
-| Active phase | `Phase B` |
+| Active phase | `Phase C` |
 | Active experiment | `None` |
 | Long job | `None` |
 | Next release | `1.4.0` (optional Phase C search); `1.5.0` (Phase D own-fitted HCE); `1.6.0` (Phase F Classical #1); `2.0.0` (Phase G NNUE) |
@@ -172,96 +182,9 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 
 Delivered the modular rule/doc workflow (`A.1`), portable CPU tiers with 64-byte alignment, deterministic bitcode LLVM PGO, static Linux musl CRT, and a 4-tier universal x86-64 binary at single-tier `pext` parity (`A.2`–`A.3`), Python Colosseum `0.5.0` / Rule 7c SPSA / pooled NPS / inline profiler harnesses (`A.4`), a `3×`-faster pin-aware SEE and `72 B` lazy-cache board rework (`A.5`, `+6.83` Elo / `+2.94%` 200-pos PGO NPS, `bench 13` = `16,195,477`), and `MultiPV` / `UCI_ShowWDL` / `Syzygy50MoveRule` / negative-clock hardening plus clean 5950X baselines (`A.6`: `1.875M` 1T / `6.40M` 4T NPS, `1.03%` 1T / `4.39%` 4T vs the 7-engine pool, `-507` to `-676` Elo at `50k` fixed nodes). Skipped optional `1.3.0` consolidation release by maintainer decision (carrying `1.3.0-dev` straight into Phase B); full record in `docs/HISTORY.md`.
 
-## Phase B — HCE structural rebuild and speed (donor seeds, zero Texel)
+## Phase B — HCE structural rebuild and speed (donor seeds, zero Texel) — CLOSED 2026-12-10
 
-Rebuild Manta's classical evaluator structure whole in `sf_11` (`9587eeeb`) form
-at exact parity with donor seed weights (zero Texel fitting yet) and eliminate
-evaluation throughput bottlenecks before Phase C fits the search.
-
-- **B.0 HCE structural rebuild investigation and `sf_11` (`9587eeeb`) parity handoff — `R3`, CLOSED 2026-12-07.**
-  Audited `sf_11` (`9587eeeb`) vs `sf_16` (`6a8767a0`) and `MAN-E19` on `23,811`
-  quiet `MAN-B01` positions and the `200`-pos cohort (`-176.34e-4` nats all-band
-  `k-phase` deficit vs `sf_11`; `sf_16` statistically level at `-4.98e-4`,
-  `r = 0.9929`), fixed output-scale gauge `S = 512/1024`, designed the 3-lane
-  `128 B` `PawnEntry`, `MaterialInfo` (`phase_bucket`/`queens_mask`), and
-  feature-vector schema v2 for Phase D's relational HCE terms, and froze the
-  12k+ FEN 38-field parity handoff for `B.1.1`–`B.1.2` in
-  [b0_sf11_hce_research.md](../analysis/b0_sf11_hce_research.md).
-- **B.1 Whole HCE rebuild in `sf_11` (`9587eeeb`) form at exact integer parity — `I2`, CLOSED 2026-12-10.**
-  Ported the complete `sf_11` (`9587eeeb`) classical evaluation as one
-  dependency-complete unit at exact 42-field parity, passed wide SPRT
-  `MAN-E22` (`+184.53 ± 42.30` Elo / `218`g, `+141.54 ± 21.18` Elo at `50k`
-  fixed nodes, `+10.84%` 200-pos PGO NPS to `2.102M`), retired legacy
-  `MAN-E19`, and re-baselined `bench 13 = 23,533,118` / EBF `2.830`.
-    - **B.1.1 Port full `sf_11` HCE behind switch to exact integer parity across 10k+ positions — `I2`, CLOSED 2026-12-07.**
-      Ported full `sf_11` (`9587eeeb`) classical HCE behind `-Deval-rebuild`
-      (`S=512/1024`, worker-owned 3-lane `128 B` `8,192`-entry `PawnTable`,
-      zero `PositionState` growth, `manta-eval-vector-v2` / `surface-v2`
-      `1,456`-slot `FeatureRecorder`), passing exact 42-field integer parity
-      across all `12,181` rows of `tests/data/sf11_parity_v1.tsv` (`90.77%`
-      layer-silent, 100% mirror symmetry & cache purity, `+1` seed-mutation
-      proof, `played_hash == served_hash`, 1T/4T zero-allocation guard) while
-      preserving bit-for-bit `-Deval-rebuild=false` `bench 13 = 16,195,477`
-      ([b0_sf11_hce_research.md](../analysis/b0_sf11_hce_research.md) §13).
-    - **B.1.2 Independent review, output-scale check, and seed-value gate — `V`, CLOSED 2026-12-10.**
-      Passed independent `R2` audit (`PASS WITH MINOR NOTES`), output-scale
-      checks (`S = 512/1024`), and [MAN-E22](experiments/MAN-E22.md) (`H1` in
-      `218`g at `+184.53 ± 42.30` Elo / `+241.23 ± 46.12` nElo, `0` faults;
-      `50k` equal-node `+141.54 ± 21.18` Elo / `800`g; 200-pos PGO NPS
-      `+10.84%` to `2.102M`; conversion throws `3` vs `8`), promoted `sf_11`
-      HCE, retired legacy `MAN-E19` and `-Deval-rebuild`, and held donor seeds
-      unreleased (`1.3.0-dev` only) until Phase `D` own-data fitting.
-- **B.2 Evaluation throughput and Zig/SIMD speed pass — `R3`, CLOSED 2026-12-10.**
-  Profiled `sf_11` HCE and whole node vs Stockfish 16 HCE, Basilisk, and Rarog,
-  delivered 5 exact-parity speedups (`@Vector(2, i32)`, `square_distance` LUT,
-  `EvalContext.initInPlace`, lossless 40-bit `4K` `MaterialTable` + `endgame`
-  gate, single-loop `4 KiB` `computePsq`, 2-slot Lane B shelter cache, single-call
-  bishop pawn xray, `PositionState.pinned` sharing), and passed `MAN-E23` by Step 1
-  (`+5.49%` `bench 13` to `3.188M` NPS, `+3.82%` 200-pos to `2.179M` NPS /
-  `459.0 ns/node`, `0/3,200` tree/depth mismatches, exact `bench 13 = 23,533,118`).
-    - **B.2.1 Profile rebuilt eval and whole node vs Stockfish 16 HCE, Basilisk, and Rarog — `R3`, CLOSED 2026-12-10.**
-      Profiled Manta `c133bda` (`bench 13` `24,897` samples & `200`-pos game
-      cohort `22,909` samples, `0.00%` unresolved) and benchmarked 6 engines on
-      the frozen `200`-pos cohort (`Hash=64`, `186k` nodes: Manta `495.9 ns/node`
-      vs SF16-HCE `322.6`, SF11 `329.0`, Basilisk `1.11.0` `551.5`, Rarog
-      `2.8.0` `576.9`; active `eval` = `24.7%` / `~117.5 ns/node`, `75.3%`
-      search/ordering/TT for Phase `C`), ran a `7.44M`-node cache/skip census
-      (refuting `131K` `PawnTable` [`95.15% -> 95.94%`] and wide AVX2 SIMD),
-      and froze the 6-item exact-parity `B.2.2` handoff (`+5.3%`–`+7.5%`
-      projected 200-pos PGO NPS) in
-      [b2_1_eval_speed_profile.md](../analysis/b2_1_eval_speed_profile.md).
-    - **B.2.2 Incremental material/PST, large pawn+material caches, single-pass blockers, early exit, targeted SIMD — `I2`, CLOSED 2026-12-10.**
-      Delivered 5 verified exact-parity engine commits (`5dae6ee`, `ddc5f7d`,
-      `e2825e9`, `5285d58`, `6ba4b69`) with `0` `PositionState` growth (`72 B`),
-      `0` per-node heap allocations at 1T/4T, and exact `bench 13 = 23,533,118` /
-      EBF `2.830`: `@Vector(2, i32)` `Tapered` + `[64][64]u8` `square_distance`
-      LUT + `EvalContext.initInPlace`; lossless 40-bit `4K × 32 B` `MaterialTable`
-      + `endgame.classifyMaterial` dispatch gate + cached `generalScaleFactor`;
-      single-loop `occupied()` + `4 KiB` `[16][64]Score2` `computePsq` (after
-      measuring both eager and lazy `Sf11.State` `psq_stack` net-negative by
-      `-3%`–`-4%` on `make`/`unmake` overhead); zero-byte 2-slot Lane B shelter
-      micro-cache inside `PawnEntry._pad` + Lane A `winnable` flags + branchless
-      single-call bishop pawn xray + slim early-exit `weak_queen` (dropping
-      unpredictable `40/60%` PEXT ray-guard branches that hurt Zen 3); and
-      two-way `PositionState.pinned` <-> `eval` `blockers_for_king[stm]` reuse
-      when `checkers == 0`. Passed `zig build lint`, `check_arch.py`, `zig build test`
-      (`Debug`/`ReleaseSafe`/`ReleaseFast`), and `12,181/12,181` `test-sf11-parity`
-      (`ReleaseSafe` & `ReleaseFast`). Local non-PGO `ReleaseFast -Dtier=pext`
-      `bench 13` rose `+14.51%` (`2,348,614 -> 2,689,499` NPS), `eval-bench` rose
-      `+38.51%` (`8.00M -> 11.08M eval/s`), 200-pos non-PGO reached `2,033,589`
-      NPS (`491.7 ns/node`), and `games200` `eval` self dropped `20.9% -> 18.8%`
-      with zero eval functions in the top 15.
-    - **B.2.3 Pooled and loaded-cohort NPS read and exact-parity gate — `V`, CLOSED 2026-12-10.**
-      `MAN-E23` ([MAN-E23.md](experiments/MAN-E23.md)) **accepted by Step 1**
-      on idle 5950X (`4+4` clean PGO `pext` builds, `0` disturbed cycles, exact
-      `bench 13 = 23,533,118` and `0/3,200` 200-pos tree/depth mismatches):
-      `bench 13` **`+5.49%`** (`+5.04%..+5.94%`, `3,021,982 -> 3,187,882` NPS,
-      `-17.2 ns/node`) and frozen `200`-pos game cohort **`+3.82%`**
-      (`+3.44%..+4.19%`, `2,098,454 -> 2,178,558` NPS, `476.5 -> 459.0 ns/node`,
-      `-17.5 ns/node`).
-- **B.3 Phase B checkpoint and closing sweep — `M`.**
-  Freeze `sf_11` HCE structure and speed for Phase C search rebuild, record
-  Phase B checkpoint, and close with `phase_sweep.py`.
+Rebuilt Manta's classical evaluator whole in `sf_11` (`9587eeeb`) form at exact 42-field integer parity (`12,181/12,181` fixture rows, gauge `S = 512/1024`, 3-lane `128 B` `8,192`-entry `PawnTable`, `manta-eval-vector-v2` `1,456`-slot `FeatureRecorder`), passed wide SPRT `MAN-E22` (`+184.53 ± 42.30` Elo / `218`g, `+141.54 ± 21.18` Elo at `50k` fixed nodes, `+10.84%` 200-pos PGO NPS to `2.102M`), retired legacy `MAN-E19`, re-baselined `bench 13 = 23,533,118` / EBF `2.830`, and delivered the `B.2` exact-parity throughput pass (`MAN-E23` Step 1 accepted: `+5.49%` `bench 13` to `3,187,882` NPS and `+3.82%` 200-pos to `2,178,558` NPS / `459.0 ns/node` at `0/3,200` tree/depth mismatches). Donor `sf_11` seed weights remain disclosed and unreleased (`1.3.0-dev` trunk only) until Phase `D` own-data fitting; full record in `docs/HISTORY.md`.
 
 ## Phase C — Search programme (rebuilt HCE frozen)
 
