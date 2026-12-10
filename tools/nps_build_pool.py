@@ -66,7 +66,7 @@ def validate_build_args(raw_args: list[str] | None) -> list[str]:
     for item in raw_args or []:
         cleaned = item.strip()
         if not cleaned.startswith("-D") or len(cleaned) < 3 or any(ch.isspace() for ch in cleaned):
-            raise hc.HarnessError(f"Invalid --build-arg {item!r}: expected a single Zig -D option (e.g. -Deval-rebuild=true).")
+            raise hc.HarnessError(f"Invalid --build-arg {item!r}: expected a single Zig -D option (e.g. -Dpgo-depth=11).")
         out.append(cleaned)
     return out
 
@@ -181,7 +181,7 @@ def main(argv: list[str] | None = None) -> int:
         action="append",
         default=[],
         dest="build_args",
-        help="Extra Zig -D build option (repeatable, e.g. --build-arg=-Deval-rebuild=true)",
+        help="Extra Zig -D build option (repeatable, e.g. --build-arg=-Dpgo-depth=11)",
     )
     ap.add_argument("--allow-dirty", action="store_true")
     args = ap.parse_args(argv)

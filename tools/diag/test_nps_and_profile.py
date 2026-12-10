@@ -122,13 +122,13 @@ class NpsReadTests(unittest.TestCase):
     def test_nps_build_pool_validates_extra_build_args(self):
         self.assertEqual(nps_build_pool.validate_build_args([]), [])
         self.assertEqual(
-            nps_build_pool.validate_build_args(["-Deval-rebuild=true"]),
-            ["-Deval-rebuild=true"],
+            nps_build_pool.validate_build_args(["-Dpgo-depth=11"]),
+            ["-Dpgo-depth=11"],
         )
         with self.assertRaises(harness_common.HarnessError):
             nps_build_pool.validate_build_args(["--release=fast"])
         with self.assertRaises(harness_common.HarnessError):
-            nps_build_pool.validate_build_args(["-Deval-rebuild=true -Dtune=true"])
+            nps_build_pool.validate_build_args(["-Dpgo-depth=11 -Dtune=true"])
 
 
 class ProfileRegionsTests(unittest.TestCase):

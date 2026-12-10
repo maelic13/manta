@@ -56,11 +56,8 @@
         "src/eval/cohorts.zig",
         "src/eval/contract.zig",
         "src/eval/endgame.zig",
-        "src/eval/fit.zig",
         "src/eval/hce.zig",
-        "src/eval/hce_params.zig",
         "src/eval/kpk.zig",
-        "src/eval/phase.zig",
         "src/eval/root.zig",
         "src/eval/sf11.zig",
         "src/eval/sf11_fit.zig",
@@ -69,7 +66,6 @@
         "src/eval/sf11_pawns.zig",
         "src/eval/sf11_terms.zig",
         "src/eval/trace.zig",
-        "src/eval/winnability.zig",
         "src/generate_kpk.zig",
         "src/score.zig"
       ]
