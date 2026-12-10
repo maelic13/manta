@@ -304,10 +304,49 @@ pub fn computeMaterialInfo(pos: *const position.Position, p: *const Values) Mate
     };
 }
 
+fn buildDefaultPsqTable() [16][64]sf11_params.Score2 {
+    @setEvalBranchQuota(20_000);
+    const p = sf11_params.defaults;
+    var table: [16][64]sf11_params.Score2 = @splat(@splat(.{}));
+    inline for ([_]types.PieceType{ .pawn, .knight, .bishop, .rook, .queen, .king }) |pt| {
+        const pt_idx = pt.index() - 1;
+        const val_mg: i32 = p.piece_mg[pt_idx];
+        const val_eg: i32 = p.piece_eg[pt_idx];
+        const w_idx = types.Piece.make(.white, pt).index();
+        const b_idx = types.Piece.make(.black, pt).index();
+        for (0..64) |sq| {
+            table[w_idx][sq] = .{
+                .mg = @intCast(val_mg + p.pst_mg[pt_idx][sq]),
+                .eg = @intCast(val_eg + p.pst_eg[pt_idx][sq]),
+            };
+            const rel_sq = sq ^ 56;
+            table[b_idx][sq] = .{
+                .mg = @intCast(-(val_mg + p.pst_mg[pt_idx][rel_sq])),
+                .eg = @intCast(-(val_eg + p.pst_eg[pt_idx][rel_sq])),
+            };
+        }
+    }
+    return table;
+}
+
+/// Comptime White-POV signed material+PST lookup (`[piece.index()][sq.index()]`)
+/// for default weights (`Black` negated, `.none` zero), 4 KiB L1-compact.
+pub const default_psq_table: [16][64]sf11_params.Score2 = buildDefaultPsqTable();
+
 /// Computes exact `sf_11` `psq_score` (material + 64-square PST) from White's POV
 /// in separate 32-bit `mg`/`eg` accumulators.
 pub fn computePsq(pos: *const position.Position, p: *const Values) Tapered {
     var total: Tapered = .{};
+    if (p == &sf11_params.defaults) {
+        var occ = pos.physical.occupied();
+        while (occ != 0) {
+            const sq: usize = @intCast(@ctz(occ));
+            occ &= occ - 1;
+            const piece = pos.physical.board[sq];
+            total.addScore2(default_psq_table[piece.index()][sq]);
+        }
+        return total;
+    }
     inline for ([_]types.PieceType{ .pawn, .knight, .bishop, .rook, .queen, .king }) |pt| {
         const pt_idx = pt.index() - 1;
         const val_mg: i32 = p.piece_mg[pt_idx];
