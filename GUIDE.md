@@ -1,7 +1,7 @@
 # Manta development guide
 
 <!-- board: generated from docs/PLAN.md by `python tools/diag/guide_board.py`; edit docs/PLAN.md, never this block -->
-**Now: B.2.2** (`I2`): Incremental material/PST, large pawn+material caches, single-pass blockers, early exit, targeted SIMD.
+**Now: B.2.3** (`V`): Pooled and loaded-cohort NPS read and exact-parity gate.
 
 ## Phase A — Process, repository, build/tiers, instruments, board rework, and baselines — CLOSED 2026-12-07
 
@@ -15,8 +15,8 @@ Delivered the modular rule/doc workflow (`A.1`), portable CPU tiers with 64-byte
     - [x] **B.1.2** Independent review, output-scale check, and seed-value gate — CLOSED 2026-12-10
 - [ ] **B.2** Evaluation throughput and Zig/SIMD speed pass — **R3**
     - [x] **B.2.1** Profile rebuilt eval and whole node vs Stockfish 16 HCE, Basilisk, and Rarog — CLOSED 2026-12-10
-    - [ ] **B.2.2** Incremental material/PST, large pawn+material caches, single-pass blockers, early exit, targeted SIMD — **READY_FOR_IMPLEMENTATION / I2**
-    - [ ] **B.2.3** Pooled and loaded-cohort NPS read and exact-parity gate — **RESEARCH / V**
+    - [x] **B.2.2** Incremental material/PST, large pawn+material caches, single-pass blockers, early exit, targeted SIMD — CLOSED 2026-12-10
+    - [ ] **B.2.3** Pooled and loaded-cohort NPS read and exact-parity gate — **LOCAL_QUALIFIED / V**
 - [ ] **B.3** Phase B checkpoint and closing sweep — **RESEARCH / M**
 
 ## Phase C — Search programme (rebuilt HCE frozen)

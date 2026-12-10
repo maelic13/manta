@@ -149,8 +149,7 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 
 | Leaf | Workflow state | Class | Current decision |
 |---|---|---|---|
-| B.2.2 | READY_FOR_IMPLEMENTATION | I2 | Handoff frozen ([b2_1_eval_speed_profile.md](../analysis/b2_1_eval_speed_profile.md) §8): 6 exact-parity speedups (packed `Score`/`@Vector(2, i32)` + `square_distance` + `EvalContext.initInPlace`, lossless 40-bit `4K` `MaterialTable` + `endgame` gate, `Sf11.State` incremental `psq_stack`, exact ray guards, `pinned` reuse, 2-slot Lane B shelter cache; `0` `PositionState` growth, `bench 13 = 23,533,118` unchanged, expected `+5.3%`–`+7.5%` 200-pos PGO NPS). |
-| B.2.3 | RESEARCH | V | Blocked on `B.2.2`: pooled `bench 13` + 200-pos game-cohort PGO NPS read and exact-parity gate. |
+| B.2.3 | LOCAL_QUALIFIED | V | Open: register `B.2.3` speed gate (`c133bda` baseline vs `6ba4b69` candidate, exact `bench 13 = 23,533,118` / `12,181/12,181` parity), prepare live-verified `4+4` PGO `pext` pool commands for maintainer run on `bench 13` + 200-pos game cohort, and judge against `+0.5%` CI > 0 threshold. |
 | B.3 | RESEARCH | M | Blocked on `B.2.3`: freeze `sf_11` HCE structure and speed for Phase C and run Phase B closing sweep. |
 
 ### Current checkpoint
@@ -158,7 +157,7 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 | Item | Value |
 |---|---|
 | Released baseline | `1.2.2` (`v1.2.2`, `bench 13` = `40,577,257`, legacy `bench 6` = `355,879`) |
-| Development head | `c133bda` (`b0-sf11-hce-research`; Zig `0.17.1`; `bench 13` = `23,533,118` / EBF `2.830`; 200-pos PGO NPS `2,102,454`) |
+| Development head | `6ba4b69` (`b0-sf11-hce-research`; Zig `0.17.1`; `bench 13` = `23,533,118` / EBF `2.830`; pre-`B.2.2` 200-pos PGO NPS `2,102,454`, post-`B.2.2` non-PGO 200-pos `2,033,589` awaiting `B.2.3` PGO pool) |
 | Active phase | `Phase B` |
 | Active experiment | `None` |
 | Long job | `None` |
@@ -226,11 +225,27 @@ evaluation throughput bottlenecks before Phase C fits the search.
       and froze the 6-item exact-parity `B.2.2` handoff (`+5.3%`–`+7.5%`
       projected 200-pos PGO NPS) in
       [b2_1_eval_speed_profile.md](../analysis/b2_1_eval_speed_profile.md).
-    - **B.2.2 Incremental material/PST, large pawn+material caches, single-pass blockers, early exit, targeted SIMD — `I2`.**
-      Maintain incremental material/PST/phase in board if net-positive, enlarge
-      pawn/king-shelter caches (with explicit pawn/king/castling validity ready
-      for Phase D relational pawn and king-pawn tables), add material hash, and
-      apply `@Vector` SIMD where faster.
+    - **B.2.2 Incremental material/PST, large pawn+material caches, single-pass blockers, early exit, targeted SIMD — `I2`, CLOSED 2026-12-10.**
+      Delivered 5 verified exact-parity engine commits (`5dae6ee`, `ddc5f7d`,
+      `e2825e9`, `5285d58`, `6ba4b69`) with `0` `PositionState` growth (`72 B`),
+      `0` per-node heap allocations at 1T/4T, and exact `bench 13 = 23,533,118` /
+      EBF `2.830`: `@Vector(2, i32)` `Tapered` + `[64][64]u8` `square_distance`
+      LUT + `EvalContext.initInPlace`; lossless 40-bit `4K × 32 B` `MaterialTable`
+      + `endgame.classifyMaterial` dispatch gate + cached `generalScaleFactor`;
+      single-loop `occupied()` + `4 KiB` `[16][64]Score2` `computePsq` (after
+      measuring both eager and lazy `Sf11.State` `psq_stack` net-negative by
+      `-3%`–`-4%` on `make`/`unmake` overhead); zero-byte 2-slot Lane B shelter
+      micro-cache inside `PawnEntry._pad` + Lane A `winnable` flags + branchless
+      single-call bishop pawn xray + slim early-exit `weak_queen` (dropping
+      unpredictable `40/60%` PEXT ray-guard branches that hurt Zen 3); and
+      two-way `PositionState.pinned` <-> `eval` `blockers_for_king[stm]` reuse
+      when `checkers == 0`. Passed `zig build lint`, `check_arch.py`, `zig build test`
+      (`Debug`/`ReleaseSafe`/`ReleaseFast`), and `12,181/12,181` `test-sf11-parity`
+      (`ReleaseSafe` & `ReleaseFast`). Local non-PGO `ReleaseFast -Dtier=pext`
+      `bench 13` rose `+14.51%` (`2,348,614 -> 2,689,499` NPS), `eval-bench` rose
+      `+38.51%` (`8.00M -> 11.08M eval/s`), 200-pos non-PGO reached `2,033,589`
+      NPS (`491.7 ns/node`), and `games200` `eval` self dropped `20.9% -> 18.8%`
+      with zero eval functions in the top 15.
     - **B.2.3 Pooled and loaded-cohort NPS read and exact-parity gate — `V`.**
       Verify exact `bench 13` / eval parity and pass pooled NPS + SPRT gate.
 - **B.3 Phase B checkpoint and closing sweep — `M`.**

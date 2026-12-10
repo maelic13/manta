@@ -5,6 +5,7 @@
 1755dc8	Manta v1 pre-squash commit: Prepare MAN-S13 contextual reply history
 1755dc88190eb20762c9dce2de4d9d10ab64a271	Manta v1 pre-squash commit: Prepare MAN-S13 contextual reply history
 18929fb4c1b16b35c913761873c530faf095c4df	Manta v1 pre-squash commit: Prepare balanced quiet history candidate
+192fca1	Rarog classical HCE/eval reference commit
 229f6339	Stockfish earlier search audit reference commit
 580a96f69b0418221f6e64559ae4240245e11845	Manta v1 pre-squash commit: Rebaseline the search tree in Step 6.5.2
 596159e	Manta v1 pre-squash commit: Retire adjudication from every measurement harness
@@ -12,6 +13,7 @@
 61e6f233879a132d966118ab2304f923eb855162	Stockfish bootstrap HCE snapshot reference commit (ADR-0016)
 6a8767a0	Stockfish 16 HCE reference commit
 76b7b0805989a54e3ec9b479eca1fca488f5e987	Manta v1 pre-squash MAN-S29 candidate branch commit (ADR-0063)
+76dd5f9	Basilisk whole-node profile reference commit
 7892717a7e032f5b113a88b4af79ba15857be221	Manta v1 pre-squash commit: Prepare MAN-S12 ProbCut candidate
 9587eeeb	Stockfish final pre-NNUE classical HCE donor commit (short)
 9587eeeb5ed29f834d4f956b92e0e732877c47a7	Stockfish final pre-NNUE classical HCE donor commit (full)
@@ -20,9 +22,12 @@ a6a499b	Manta v1 pre-squash commit: eval: add the Step-5.3.0 residual harness
 ace48de	Manta v1 pre-squash commit: Prepare MAN-S11 shallow selectivity candidate
 ace48de929d94bf4be630ea7362dd5ff4efb280f	Manta v1 pre-squash commit: Prepare MAN-S11 shallow selectivity candidate
 aecb323	Manta v1 pre-squash commit: tablebase: complete the Step-5.3.2 correctness audit
+bd86090	Pawnocchio Zig classical HCE donor reference commit
 c9c6fef0dddc05d2e242c183acf5833149ab676d	Upstream Fathom Syzygy commit vendored in third_party/fathom/
 d43b6762dcaa61181d50b6250cb3fc8ff40ee893	Manta v1 pre-squash commit: Clarify reference-informed development strategy
+d74d917	Basilisk incremental PSQ and MaterialEntry reference commit
 d7cfc74	Manta v1 pre-squash commit: eval: register fitted imbalance ablation
+e4fa8c1	Rarog classical HCE speed reference commit
 edb0d9db6731067ec50ce619ff372b463bc4dd5d	Stockfish search structural reference commit
 f7ee461	Rarog reference commit (Update Rust to 1.100.1)
 ff7b4f1	Manta v1 pre-squash commit: Prepare MAN-S14 LMR reply feedback
