@@ -36,7 +36,7 @@ two ordered stages:
 | Metric | Measured Baseline | Notes |
 |---|---|---|
 | Release / Version | `1.2.2` (`v1.2.2`) | Clean `master`, Zig `0.17.1` pinned |
-| Fingerprint | `bench 13` = `16,195,477` / EBF `2.807` | One-thread depth-13 bench is `16,195,477` nodes (re-baselined by `MAN-B01` from `v1.2.2` `40,577,257`) |
+| Fingerprint | `bench 13` = `23,533,118` / EBF `2.830` | One-thread depth-13 bench is `23,533,118` nodes (re-baselined by `MAN-E22` from `16,195,477` / `v1.2.2` `40,577,257`) |
 | Strength (`1.1.0`–`1.2.1`) | ~`2670` Colosseum (`1.1.0`) + `+57` Elo (`1.2.0`+`1.2.1`) | ~`360` below Rarog `2.4.0` / Basilisk `1.10.0` at `1.1.0` |
 | Speed (`5950X`, `bench 11`) | `2.222 M` NPS native (`2.161 M` portable `x86-64-v2`) | No LTO, no PGO, no `avx2`/`pext`/universal tiers |
 | Board & SEE (`0.16.0`) | `0.638` geomean vs Basilisk (`0.531` Threshold SEE) | Re-measured under Zig `0.17.1` in `A.5` |
@@ -149,8 +149,7 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 
 | Leaf | Workflow state | Class | Current decision |
 |---|---|---|---|
-| B.1.2 | GAME_GATE | V | `R2` audit (`PASS WITH MINOR NOTES`) and pre-gate diagnostics complete ([b0_sf11_hce_research.md](../analysis/b0_sf11_hce_research.md) §14); [MAN-E22](experiments/MAN-E22.md) registered (`open`, wide `[0,10]` SPRT `5,000`-pair cap + `50k` equal-node + pooled PGO NPS). Awaiting maintainer execution on 5950X before retiring `MAN-E19`. |
-| B.2.1 | RESEARCH | R3 | Blocked on `B.1.2`: profile rebuilt eval and whole node vs Stockfish 16 HCE, Basilisk, and Rarog. |
+| B.2.1 | RESEARCH | R3 | Open: profile promoted `sf_11` HCE (`2.102M` 200-pos PGO NPS) and whole node vs Stockfish 16 HCE, Basilisk, and Rarog; decompose ns/node gap and rank exact `B.2.2` speedups. |
 | B.2.2 | RESEARCH | I2 | Blocked on `B.2.1`: incremental material/PST, large pawn+material caches, single-pass blockers, early exit, targeted SIMD. |
 | B.2.3 | RESEARCH | V | Blocked on `B.2.2`: pooled and loaded-cohort NPS read and exact-parity gate. |
 | B.3 | RESEARCH | M | Blocked on `B.2.3`: freeze `sf_11` HCE structure and speed for Phase C and run Phase B closing sweep. |
@@ -160,14 +159,15 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 | Item | Value |
 |---|---|
 | Released baseline | `1.2.2` (`v1.2.2`, `bench 13` = `40,577,257`, legacy `bench 6` = `355,879`) |
-| Development head | `b092554` (`b0-sf11-hce-research`; Zig `0.17.1`; default `-Deval-rebuild=false` `bench 13` = `16,195,477` / EBF `2.807`; ON-arm candidate `23,533,118` / EBF `2.830`) |
+| Development head | `87d745f` (`b0-sf11-hce-research`; Zig `0.17.1`; `bench 13` = `23,533,118` / EBF `2.830`; 200-pos PGO NPS `2,102,454`) |
 | Active phase | `Phase B` |
-| Active experiment | `MAN-E22` (`open`, `B.1.2` wide `[0,10]` SPRT + `50k` equal-node + pooled PGO NPS; awaiting 5950X run) |
+| Active experiment | `None` |
 | Long job | `None` |
 | Next release | `1.4.0` (optional Phase C search); `1.5.0` (Phase D own-fitted HCE); `1.6.0` (Phase F Classical #1); `2.0.0` (Phase G NNUE) |
 
 ### Holds and obligations
 
+- **Donor-seed release hold (`B.1.2`):** Promoted `sf_11` (`9587eeeb`) seed weights remain **disclosed and unreleased (`1.3.0-dev` trunk only)** until Phase `D` (`D.2` + `D.5.1`) replaces every linear weight and nonlinear constant via own-data fitting.
 - **Null calibration (`natural-v1`):** Waived by maintainer decision in `A.4.1` (`colosseum-cli 0.5.0` already null-calibrated on this 5950X host in Rarog).
 - **KBN-K mate conversion (issue #4):** Tracked defect; resolved in `D.3.2`.
 
@@ -190,9 +190,12 @@ evaluation throughput bottlenecks before Phase C fits the search.
   feature-vector schema v2 for Phase D's relational HCE terms, and froze the
   12k+ FEN 38-field parity handoff for `B.1.1`–`B.1.2` in
   [b0_sf11_hce_research.md](../analysis/b0_sf11_hce_research.md).
-- **B.1 Whole HCE rebuild in `sf_11` (`9587eeeb`) form at exact integer parity — `I2`.**
-  Port the complete donor classical evaluation as one dependency-complete unit
-  using donor seeds so Search can tune directly on Stockfish's classical scale.
+- **B.1 Whole HCE rebuild in `sf_11` (`9587eeeb`) form at exact integer parity — `I2`, CLOSED 2026-12-10.**
+  Ported the complete `sf_11` (`9587eeeb`) classical evaluation as one
+  dependency-complete unit at exact 42-field parity, passed wide SPRT
+  `MAN-E22` (`+184.53 ± 42.30` Elo / `218`g, `+141.54 ± 21.18` Elo at `50k`
+  fixed nodes, `+10.84%` 200-pos PGO NPS to `2.102M`), retired legacy
+  `MAN-E19`, and re-baselined `bench 13 = 23,533,118` / EBF `2.830`.
     - **B.1.1 Port full `sf_11` HCE behind switch to exact integer parity across 10k+ positions — `I2`, CLOSED 2026-12-07.**
       Ported full `sf_11` (`9587eeeb`) classical HCE behind `-Deval-rebuild`
       (`S=512/1024`, worker-owned 3-lane `128 B` `8,192`-entry `PawnTable`,
@@ -203,10 +206,14 @@ evaluation throughput bottlenecks before Phase C fits the search.
       proof, `played_hash == served_hash`, 1T/4T zero-allocation guard) while
       preserving bit-for-bit `-Deval-rebuild=false` `bench 13 = 16,195,477`
       ([b0_sf11_hce_research.md](../analysis/b0_sf11_hce_research.md) §13).
-    - **B.1.2 Independent review, output-scale check, and seed-value gate — `V`.**
-      `R2` review, check output-scale shift vs `MAN-E19`, gate wide SPRT, retire
-      legacy `MAN-E19`, and keep donor seeds unreleased/disclosed until Phase D
-      replaces all donor weights via own-data fitting.
+    - **B.1.2 Independent review, output-scale check, and seed-value gate — `V`, CLOSED 2026-12-10.**
+      Passed independent `R2` audit (`PASS WITH MINOR NOTES`), output-scale
+      checks (`S = 512/1024`), and [MAN-E22](experiments/MAN-E22.md) (`H1` in
+      `218`g at `+184.53 ± 42.30` Elo / `+241.23 ± 46.12` nElo, `0` faults;
+      `50k` equal-node `+141.54 ± 21.18` Elo / `800`g; 200-pos PGO NPS
+      `+10.84%` to `2.102M`; conversion throws `3` vs `8`), promoted `sf_11`
+      HCE, retired legacy `MAN-E19` and `-Deval-rebuild`, and held donor seeds
+      unreleased (`1.3.0-dev` only) until Phase `D` own-data fitting.
 - **B.2 Evaluation throughput and Zig/SIMD speed pass — `R3`.**
   Close evaluation and whole-node throughput against Stockfish 16 HCE and Basilisk.
     - **B.2.1 Profile rebuilt eval and whole node vs Stockfish 16 HCE, Basilisk, and Rarog — `R3`.**
@@ -500,7 +507,7 @@ gains land.
 
 | Meter | Protocol | Owner |
 |---|---|---|
-| Deterministic fingerprint | `bench 13` (`16,195,477` nodes / EBF `2.807`, 40 FENs); verified across all OS/arch targets and universal tiers | `A.4.4`, `A.5.4`, CI, `release.yml` |
+| Deterministic fingerprint | `bench 13` (`23,533,118` nodes / EBF `2.830`, 40 FENs); verified across all OS/arch targets and universal tiers | `A.4.4`, `A.5.4`, `B.1.2`, CI, `release.yml` |
 | Pooled NPS & cohort speed | `tools/nps_read.py` (2-step interleaved `bench 13` + 200-pos game cohort, idle host; `colosseum-cli nps` once `0.6.0`+ ships) | `A.4.3`, `A.5.4`, `B.2.3`, `C.5.1`, `F.2`, `I.4` |
 | Cluster acceptance | Colosseum registered final-PGO SPRT (`[0,3]` default, `[0,10]` wide, `[-1.75,0.25]` removal, `[-5,5]` shared repair), zero adjudication | Every behavioral cluster |
 | Search & Eval deficits | Matched equal-time / equal-node oracle runs against classical & modern Stockfish, plus direct H2H vs Rarog & Basilisk | `A.6.2`, `B.0`, `C.0`, `C.6`, `D.0`, `D.6`, `F.1` |
