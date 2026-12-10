@@ -174,6 +174,12 @@ Model recommendations live in [AGENTS.md](../AGENTS.md).
 
 ### Holds and obligations
 
+- **Cross-engine review before resuming roadmap work.** Read the
+  [cross-engine review](../analysis/cross_engine_review_2026-12-10.md).
+  Bring the maintainer a short list of relevant suggestions and the
+  cheapest checks for each. Agree which, if any, to schedule before
+  starting work from the review.
+
 - **Donor-seed release hold (`B.1.2`):** Promoted `sf_11` (`9587eeeb`) seed weights remain **disclosed and unreleased (`1.3.0-dev` trunk only)** until Phase `D` (`D.2` + `D.5.1`) replaces every linear weight and nonlinear constant via own-data fitting.
 - **Null calibration (`natural-v1`):** Waived by maintainer decision in `A.4.1` (`colosseum-cli 0.5.0` already null-calibrated on this 5950X host in Rarog).
 - **KBN-K mate conversion (issue #4):** Tracked defect; resolved in `D.3.2`.

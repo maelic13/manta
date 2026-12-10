@@ -26,3 +26,5 @@ d7cfc74	Manta v1 pre-squash commit: eval: register fitted imbalance ablation
 edb0d9db6731067ec50ce619ff372b463bc4dd5d	Stockfish search structural reference commit
 f7ee461	Rarog reference commit (Update Rust to 1.100.1)
 ff7b4f1	Manta v1 pre-squash commit: Prepare MAN-S14 LMR reply feedback
+7b46079	Rarog development snapshot for the cross-engine review
+22bfa15	Basilisk development snapshot for the cross-engine review
