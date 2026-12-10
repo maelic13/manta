@@ -91,14 +91,27 @@ pub inline fn relativeRank(comptime side: types.Color, rank_idx: usize) usize {
     return if (side == .white) rank_idx else rank_idx ^ 7;
 }
 
+fn buildSquareDistance() [64][64]u8 {
+    @setEvalBranchQuota(10_000);
+    var table: [64][64]u8 = undefined;
+    for (0..64) |s1| {
+        const f1: i32 = @intCast(s1 & 7);
+        const r1: i32 = @intCast(s1 >> 3);
+        for (0..64) |s2| {
+            const f2: i32 = @intCast(s2 & 7);
+            const r2: i32 = @intCast(s2 >> 3);
+            const df: u8 = @intCast(@abs(f1 - f2));
+            const dr: u8 = @intCast(@abs(r1 - r2));
+            table[s1][s2] = @max(df, dr);
+        }
+    }
+    return table;
+}
+
+pub const square_distance: [64][64]u8 = buildSquareDistance();
+
 pub inline fn chebyshevDist(s1: usize, s2: usize) i32 {
-    const f1: i32 = @intCast(s1 & 7);
-    const f2: i32 = @intCast(s2 & 7);
-    const r1: i32 = @intCast(s1 >> 3);
-    const r2: i32 = @intCast(s2 >> 3);
-    const df: i32 = @intCast(@abs(f1 - f2));
-    const dr: i32 = @intCast(@abs(r1 - r2));
-    return @max(df, dr);
+    return square_distance[s1][s2];
 }
 
 pub inline fn moreThanOne(b: Bitboard) bool {

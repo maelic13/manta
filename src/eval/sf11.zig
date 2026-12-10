@@ -191,7 +191,10 @@ pub fn evaluateBreakdown(
     if (lazySkip(total, s.lazy_threshold_1, npm_total)) {
         br.lazy = 1;
     } else {
-        var ctx = sf11_terms.EvalContext.init(pos, pe, p);
+        // SAFETY: `initInPlace` initializes all context fields read before
+        // `piecesSide`, which initializes `attacked_by[side][2..6]` before reads.
+        var ctx: sf11_terms.EvalContext = undefined;
+        ctx.initInPlace(pos, pe, p);
         br.knights = Tapered.minus(ctx.piecesSide(.white, .knight), ctx.piecesSide(.black, .knight));
         br.bishops = Tapered.minus(ctx.piecesSide(.white, .bishop), ctx.piecesSide(.black, .bishop));
         br.rooks = Tapered.minus(ctx.piecesSide(.white, .rook), ctx.piecesSide(.black, .rook));
@@ -398,7 +401,10 @@ pub const Sf11 = struct {
         var spc: Tapered = .{};
 
         if (!lazySkip(total, s.lazy_threshold_1, npm_total)) {
-            var ctx = sf11_terms.EvalContext.init(pos, pe, p);
+            // SAFETY: `initInPlace` initializes all context fields read before
+            // `piecesSide`, which initializes `attacked_by[side][2..6]` before reads.
+            var ctx: sf11_terms.EvalContext = undefined;
+            ctx.initInPlace(pos, pe, p);
             kn = Tapered.minus(ctx.piecesSide(.white, .knight), ctx.piecesSide(.black, .knight));
             bi = Tapered.minus(ctx.piecesSide(.white, .bishop), ctx.piecesSide(.black, .bishop));
             ro = Tapered.minus(ctx.piecesSide(.white, .rook), ctx.piecesSide(.black, .rook));

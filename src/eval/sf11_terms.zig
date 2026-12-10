@@ -68,24 +68,30 @@ pub const EvalContext = struct {
     king_attackers_weight: [2]i32 = .{ 0, 0 },
     king_attacks_count: [2]i32 = .{ 0, 0 },
 
-    pub fn init(pos: *const position.Position, pe: *PawnEntry, p: *const Values) EvalContext {
-        var ctx = EvalContext{
-            .pos = pos,
-            .pe = pe,
-            .p = p,
-        };
-        ctx.blockers_for_king[0] = sliderBlockers(
+    pub fn initInPlace(self: *EvalContext, pos: *const position.Position, pe: *PawnEntry, p: *const Values) void {
+        self.pos = pos;
+        self.pe = pe;
+        self.p = p;
+        self.mobility = .{ .{}, .{} };
+        self.blockers_for_king[0] = sliderBlockers(
             pos,
             pos.physical.by_color[1],
             pos.physical.king_square[0].index(),
         );
-        ctx.blockers_for_king[1] = sliderBlockers(
+        self.blockers_for_king[1] = sliderBlockers(
             pos,
             pos.physical.by_color[0],
             pos.physical.king_square[1].index(),
         );
-        ctx.initializeSide(.white);
-        ctx.initializeSide(.black);
+        self.initializeSide(.white);
+        self.initializeSide(.black);
+    }
+
+    pub fn init(pos: *const position.Position, pe: *PawnEntry, p: *const Values) EvalContext {
+        // SAFETY: `initInPlace` initializes all fields read before `piecesSide`,
+        // and `attacked_by[side][2..6]` is zeroed before use by `piecesSide`.
+        var ctx: EvalContext = undefined;
+        ctx.initInPlace(pos, pe, p);
         return ctx;
     }
 

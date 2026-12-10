@@ -1139,7 +1139,10 @@ pub fn evaluateRecorded(
         const r_mg: *[3]i32 = if (skip1) &rec.meta_full_rest_mg else &rec.meta.rest_mg;
         const r_eg: *[3]i32 = if (skip1) &rec.meta_full_rest_eg else &rec.meta.rest_eg;
 
-        var ctx = sf11_terms.EvalContext.init(pos, pe, p);
+        // SAFETY: `initInPlace` initializes all context fields read before
+        // `piecesSide`, which initializes `attacked_by[side][2..6]` before reads.
+        var ctx: sf11_terms.EvalContext = undefined;
+        ctx.initInPlace(pos, pe, p);
         const kn = Tapered.minus(ctx.piecesSide(.white, .knight), ctx.piecesSide(.black, .knight));
         const bi = Tapered.minus(ctx.piecesSide(.white, .bishop), ctx.piecesSide(.black, .bishop));
         const ro = Tapered.minus(ctx.piecesSide(.white, .rook), ctx.piecesSide(.black, .rook));

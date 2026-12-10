@@ -8,55 +8,61 @@
 const std = @import("std");
 const types = @import("../chess/types.zig");
 
-pub const Score2 = struct {
+pub const Score2 = extern struct {
     mg: i16 = 0,
     eg: i16 = 0,
+
+    pub inline fn toVec(self: Score2) @Vector(2, i32) {
+        return .{ self.mg, self.eg };
+    }
 };
 
-pub const Tapered = struct {
+pub const Tapered = extern struct {
     mg: i32 = 0,
     eg: i32 = 0,
 
+    pub inline fn toVec(self: Tapered) @Vector(2, i32) {
+        return .{ self.mg, self.eg };
+    }
+
+    pub inline fn fromVec(v: @Vector(2, i32)) Tapered {
+        return .{ .mg = v[0], .eg = v[1] };
+    }
+
     pub inline fn fromScore2(s: Score2) Tapered {
-        return .{ .mg = s.mg, .eg = s.eg };
+        return fromVec(s.toVec());
     }
 
     pub inline fn add(self: *Tapered, other: Tapered) void {
-        self.mg += other.mg;
-        self.eg += other.eg;
+        self.* = fromVec(self.toVec() + other.toVec());
     }
 
     pub inline fn sub(self: *Tapered, other: Tapered) void {
-        self.mg -= other.mg;
-        self.eg -= other.eg;
+        self.* = fromVec(self.toVec() - other.toVec());
     }
 
     pub inline fn addScore2(self: *Tapered, s: Score2) void {
-        self.mg += s.mg;
-        self.eg += s.eg;
+        self.* = fromVec(self.toVec() + s.toVec());
     }
 
     pub inline fn subScore2(self: *Tapered, s: Score2) void {
-        self.mg -= s.mg;
-        self.eg -= s.eg;
+        self.* = fromVec(self.toVec() - s.toVec());
     }
 
     pub inline fn addScaled(self: *Tapered, s: Score2, count: i32) void {
-        self.mg += @as(i32, s.mg) * count;
-        self.eg += @as(i32, s.eg) * count;
+        self.* = fromVec(self.toVec() + s.toVec() * @as(@Vector(2, i32), @splat(count)));
     }
 
     pub inline fn subScaled(self: *Tapered, s: Score2, count: i32) void {
-        self.mg -= @as(i32, s.mg) * count;
-        self.eg -= @as(i32, s.eg) * count;
+        self.* = fromVec(self.toVec() - s.toVec() * @as(@Vector(2, i32), @splat(count)));
     }
 
     pub inline fn plus(a: Tapered, b: Tapered) Tapered {
-        return .{ .mg = a.mg + b.mg, .eg = a.eg + b.eg };
+        return fromVec(a.toVec() + b.toVec());
     }
 
     pub inline fn minus(a: Tapered, b: Tapered) Tapered {
-        return .{ .mg = a.mg - b.mg, .eg = a.eg - b.eg };
+        return fromVec(a.toVec() - b.toVec());
     }
 };
 
