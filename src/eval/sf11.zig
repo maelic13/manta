@@ -75,6 +75,52 @@ inline fn oppositeBishops(pos: *const position.Position) bool {
     return oppositeColors(@intCast(@ctz(wb)), @intCast(@ctz(bb)));
 }
 
+inline fn generalScaleFactorCached(
+    pos: *const position.Position,
+    pe: *const sf11_pawns.PawnEntry,
+    mi: *const sf11_material.MaterialInfo,
+    strong: types.Color,
+) i32 {
+    const strong_idx = strong.index();
+    const flags = mi.sf_flags;
+    if (flags == 0) return mi.pawn_sf[strong_idx];
+
+    const s = sf11_params.structure_defaults;
+    if ((flags & sf11_material.sf_flag_one_bishop_each) != 0) {
+        const wb = pos.physical.pieces(.white, .bishop);
+        const bb = pos.physical.pieces(.black, .bishop);
+        if (oppositeColors(@intCast(@ctz(wb)), @intCast(@ctz(bb)))) {
+            if ((flags & sf11_material.sf_flag_pure_ocb) != 0) {
+                return s.sf_ocb_pure_base +
+                    s.sf_ocb_pure_passer * @as(i32, @intCast(@popCount(pe.passed_pawns[strong_idx])));
+            }
+            return s.sf_ocb_mixed_base +
+                s.sf_ocb_mixed_piece * @as(i32, @intCast(@popCount(pos.physical.by_color[strong_idx])));
+        }
+    }
+
+    if ((flags & sf11_material.sf_flag_pure_rook_each) != 0) {
+        const weak = strong.opposite();
+        const weak_idx = weak.index();
+        const strong_pawn_cnt: i32 = mi.pawn_count[strong_idx];
+        const weak_pawn_cnt: i32 = mi.pawn_count[weak_idx];
+        const strong_pawns = pos.physical.pieces(strong, .pawn);
+        const weak_pawns = pos.physical.pieces(weak, .pawn);
+        if (strong_pawn_cnt - weak_pawn_cnt <= 1 and
+            ((strong_pawns & sf11_terms.king_side) != 0) != ((strong_pawns & sf11_terms.queen_side) != 0) and
+            (attacks.king[pos.physical.king_square[weak_idx].index()] & weak_pawns) != 0)
+        {
+            return s.sf_rook_one_flank;
+        }
+    }
+
+    if ((flags & sf11_material.sf_flag_single_queen) != 0) {
+        return mi.single_queen_sf;
+    }
+
+    return mi.pawn_sf[strong_idx];
+}
+
 pub fn generalScaleFactor(
     pos: *const position.Position,
     pe: *const sf11_pawns.PawnEntry,
@@ -317,17 +363,22 @@ pub const Sf11 = struct {
 
     pub const State = struct {
         pawn_table: sf11_pawns.PawnTable = .{},
+        material_table: sf11_material.MaterialTable = .{},
 
         pub fn initHeap(self: *@This(), allocator: std.mem.Allocator) !void {
             try self.pawn_table.initHeap(allocator);
+            errdefer self.pawn_table.deinit(allocator);
+            try self.material_table.initHeap(allocator);
         }
 
         pub fn deinit(self: *@This(), allocator: std.mem.Allocator) void {
+            self.material_table.deinit(allocator);
             self.pawn_table.deinit(allocator);
         }
 
         pub fn clear(self: *@This()) void {
             self.pawn_table.clear();
+            self.material_table.clear();
         }
     };
 
@@ -365,23 +416,23 @@ pub const Sf11 = struct {
         const s = sf11_params.structure_defaults;
         const p = self.params_ptr;
 
-        // Early exit on exact-signature endgame `.value` override (omits sf_11 tempo).
-        const eg_known = endgame.recognize(pos);
-        if (eg_known) |recognized| switch (recognized) {
-            .value => |known| {
-                const stm_ov = if (pos.side_to_move == .white) known.white_value else -known.white_value;
-                const uncl = clampUnwinnable(pos, stm_ov);
-                const served = scaleByRuleFifty(uncl, pos.current.rule50);
-                if (comptime Sink != trace.Disabled) {
-                    sink.emit("phase", TraceValue{ .phase = 0 });
-                    sink.emit("total", TraceValue{ .total = served });
-                }
-                return score.Score.fromOrdinary(served) orelse unreachable;
-            },
-            .scale => {},
-        };
+        const mi = evaluator_state.material_table.probe(pos, p);
 
-        const mi = sf11_material.computeMaterialInfo(pos, p);
+        // Early exit on exact-signature endgame `.value` override (omits sf_11 tempo).
+        if (mi.endgame_dispatch == .value) {
+            @branchHint(.unlikely);
+            const recognized = endgame.recognize(pos) orelse unreachable;
+            const known = recognized.value;
+            const stm_ov = if (pos.side_to_move == .white) known.white_value else -known.white_value;
+            const uncl = clampUnwinnable(pos, stm_ov);
+            const served = scaleByRuleFifty(uncl, pos.current.rule50);
+            if (comptime Sink != trace.Disabled) {
+                sink.emit("phase", TraceValue{ .phase = 0 });
+                sink.emit("total", TraceValue{ .total = served });
+            }
+            return score.Score.fromOrdinary(served) orelse unreachable;
+        }
+
         const npm_total: i32 = @as(i32, mi.npm[0]) + @as(i32, mi.npm[1]);
         const psq = sf11_material.computePsq(pos, p);
         const imb = Tapered{ .mg = mi.imbalance, .eg = mi.imbalance };
@@ -442,7 +493,7 @@ pub const Sf11 = struct {
         const almost_unwinnable = outflanking < 0 and !pawns_both_flanks;
         const infiltration = (ksq_w >> 3) > 3 or (ksq_b >> 3) < 4;
 
-        const total_pawns: i32 = @intCast(@popCount(all_pawns));
+        const total_pawns: i32 = mi.total_pawns;
         const complexity = s.complexity_passed * pe.passedCount() +
             s.complexity_pawn * total_pawns +
             s.complexity_outflanking * outflanking +
@@ -466,19 +517,18 @@ pub const Sf11 = struct {
 
         const strong: types.Color = if (eg_adj > 0) .white else .black;
         var sf_applied: i32 = 64;
-        if (eg_known) |recognized| switch (recognized) {
-            .scale => |known| {
-                if (eg_adj != 0 and (known.strong_side == null or known.strong_side.? == strong)) {
-                    sf_applied = known.factor;
-                } else {
-                    const entry_sf: i32 = mi.factor[strong.index()];
-                    sf_applied = if (entry_sf != 64) entry_sf else generalScaleFactor(pos, pe, mi.npm, strong);
-                }
-            },
-            .value => unreachable,
+        if (mi.endgame_dispatch == .scale) {
+            @branchHint(.unlikely);
+            const known = (endgame.recognize(pos) orelse unreachable).scale;
+            if (eg_adj != 0 and (known.strong_side == null or known.strong_side.? == strong)) {
+                sf_applied = known.factor;
+            } else {
+                const entry_sf: i32 = mi.factor[strong.index()];
+                sf_applied = if (entry_sf != 64) entry_sf else generalScaleFactorCached(pos, pe, &mi, strong);
+            }
         } else {
             const entry_sf: i32 = mi.factor[strong.index()];
-            sf_applied = if (entry_sf != 64) entry_sf else generalScaleFactor(pos, pe, mi.npm, strong);
+            sf_applied = if (entry_sf != 64) entry_sf else generalScaleFactorCached(pos, pe, &mi, strong);
         }
 
         const ph: i32 = mi.phase;

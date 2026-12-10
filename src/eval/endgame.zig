@@ -103,6 +103,72 @@ const Material = struct {
     }
 };
 
+pub const DispatchKind = enum(u8) {
+    none = 0,
+    value = 1,
+    scale = 2,
+};
+
+/// Classifies purely from non-king piece counts whether `recognize` will hit a
+/// `.value` recognizer, a `.scale` recognizer, or neither.
+pub fn classifyMaterial(
+    wp: u8,
+    wn: u8,
+    wb: u8,
+    wr: u8,
+    wq: u8,
+    bp: u8,
+    bn: u8,
+    bb: u8,
+    br: u8,
+    bq: u8,
+) DispatchKind {
+    const non_king: u16 = @as(u16, wp) + wn + wb + wr + wq + bp + bn + bb + br + bq;
+    if (non_king > 5) return .none;
+    const white = Material{
+        .pawn = @intCast(wp),
+        .knight = @intCast(wn),
+        .bishop = @intCast(wb),
+        .rook = @intCast(wr),
+        .queen = @intCast(wq),
+    };
+    const black = Material{
+        .pawn = @intCast(bp),
+        .knight = @intCast(bn),
+        .bishop = @intCast(bb),
+        .rook = @intCast(br),
+        .queen = @intCast(bq),
+    };
+    const w_kind = classifySide(white, black);
+    if (w_kind != .none) return w_kind;
+    return classifySide(black, white);
+}
+
+fn classifySide(strong: Material, weak: Material) DispatchKind {
+    const key = materialKey(strong.code(), weak.code());
+    return switch (key) {
+        materialKey(signature(0, 1, 1, 0, 0), 0),
+        materialKey(signature(0, 2, 0, 0, 0), 0),
+        materialKey(signature(0, 2, 0, 0, 0), signature(1, 0, 0, 0, 0)),
+        materialKey(signature(1, 0, 0, 0, 0), 0),
+        materialKey(signature(0, 0, 0, 0, 1), signature(1, 0, 0, 0, 0)),
+        materialKey(signature(0, 0, 0, 0, 1), signature(0, 0, 0, 1, 0)),
+        materialKey(signature(0, 0, 0, 1, 0), signature(0, 0, 1, 0, 0)),
+        materialKey(signature(0, 0, 0, 1, 0), signature(0, 1, 0, 0, 0)),
+        materialKey(signature(0, 0, 0, 1, 0), signature(1, 0, 0, 0, 0)),
+        => .value,
+        materialKey(signature(1, 0, 1, 0, 0), signature(0, 0, 1, 0, 0)),
+        materialKey(signature(1, 0, 1, 0, 0), signature(0, 1, 0, 0, 0)),
+        materialKey(signature(2, 0, 1, 0, 0), signature(0, 0, 1, 0, 0)),
+        materialKey(signature(1, 0, 0, 0, 0), signature(1, 0, 0, 0, 0)),
+        materialKey(signature(1, 0, 0, 1, 0), signature(0, 0, 1, 0, 0)),
+        materialKey(signature(1, 0, 0, 1, 0), signature(0, 0, 0, 1, 0)),
+        materialKey(signature(2, 0, 0, 1, 0), signature(1, 0, 0, 1, 0)),
+        => .scale,
+        else => if (weak.bare() and kxkMaterial(strong)) .value else .none,
+    };
+}
+
 /// Returns the one exact-signature recognizer that owns this position.
 ///
 /// The seven-piece cutoff makes the common middlegame path a population count
