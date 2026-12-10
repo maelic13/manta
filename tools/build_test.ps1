@@ -46,6 +46,9 @@
 .PARAMETER Tune
     Expose tune-only parameter registries for SPSA binaries.
 
+.PARAMETER EvalRebuild
+    Pass `-Deval-rebuild=true` to build the rebuilt classical HCE candidate.
+
 .PARAMETER BenchDepth
     Depth for the verification bench. Default 13, the authoritative fingerprint
     depth (`bench 13 1`). Lower it for a quicker local smoke test; the node
@@ -77,6 +80,7 @@ param(
     [switch]$Portable,
     [switch]$Pgo,
     [switch]$Tune,
+    [switch]$EvalRebuild,
     [switch]$BuildOnly,
     [int]$BenchDepth = 13,
     [string]$TestEnginesDir = "$PSScriptRoot\test_engines",
@@ -182,7 +186,8 @@ try {
     $buildArgs = @("build", "-Dtier=$selectedTier")
     if ($Pgo) { $buildArgs += "-Dpgo" }
     if ($Tune) { $buildArgs += "-Dtune=true" }
-    $flavor = "$selectedTier$(if ($Pgo) { '-pgo' } else { '' })$(if ($Tune) { '-tune' } else { '' })"
+    if ($EvalRebuild) { $buildArgs += "-Deval-rebuild=true" }
+    $flavor = "$selectedTier$(if ($Pgo) { '-pgo' } else { '' })$(if ($Tune) { '-tune' } else { '' })$(if ($EvalRebuild) { '-eval-rebuild' } else { '' })"
 
     Write-Host ""
     Write-Host "Building Manta ($flavor) - suffix: $Suffix"

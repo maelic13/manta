@@ -15,6 +15,7 @@ sys.path.insert(0, str(TOOLS_DIR))
 sys.path.insert(0, str(TOOLS_DIR / "diag"))
 
 import harness_common  # noqa: E402
+import nps_build_pool  # noqa: E402
 import nps_positions  # noqa: E402
 import nps_read  # noqa: E402
 import profile_regions  # noqa: E402
@@ -117,6 +118,17 @@ class NpsReadTests(unittest.TestCase):
         self.assertAlmostEqual(parsed["ebf"], 2.832)
         self.assertEqual(len(parsed["runs"]), 2)
         self.assertEqual([r["nps"] for r in parsed["runs"]], [2233446, 2233323])
+
+    def test_nps_build_pool_validates_extra_build_args(self):
+        self.assertEqual(nps_build_pool.validate_build_args([]), [])
+        self.assertEqual(
+            nps_build_pool.validate_build_args(["-Deval-rebuild=true"]),
+            ["-Deval-rebuild=true"],
+        )
+        with self.assertRaises(harness_common.HarnessError):
+            nps_build_pool.validate_build_args(["--release=fast"])
+        with self.assertRaises(harness_common.HarnessError):
+            nps_build_pool.validate_build_args(["-Deval-rebuild=true -Dtune=true"])
 
 
 class ProfileRegionsTests(unittest.TestCase):

@@ -26,6 +26,7 @@ class HarnessCommonTests(unittest.TestCase):
     def test_build_contract_extracts_tier_and_pgo(self):
         self.assertEqual(hc.build_contract("pext-pgo"), "pext-pgo")
         self.assertEqual(hc.build_contract("pext-pgo-tune"), "pext-pgo")
+        self.assertEqual(hc.build_contract("pext-pgo-eval-rebuild"), "pext-pgo")
         self.assertEqual(hc.build_contract("sse42"), "sse42")
         with self.assertRaises(hc.HarnessError):
             hc.build_contract("unknown-flavor")
