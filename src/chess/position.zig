@@ -47,7 +47,8 @@ pub const PositionState = struct {
     cache_flags: u8 = 0,
 
     // Lazily populated per-node attack caches (32 bytes); valid only when the
-    // corresponding bit in `cache_flags` is set.
+    // corresponding bit in `cache_flags` is set. `pinned` caches all-color
+    // blockers for the side-to-move king (friendly pins are `pinned & by_color[stm]`).
     pinned: types.Bitboard = 0,
     blockers_for_enemy_king: types.Bitboard = 0,
     bishop_check_squares: types.Bitboard = 0,

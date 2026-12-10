@@ -3,6 +3,7 @@
 const std = @import("std");
 const attacks = @import("../chess/attacks.zig");
 const position = @import("../chess/position.zig");
+const queries = @import("../chess/queries.zig");
 const types = @import("../chess/types.zig");
 const sf11_params = @import("sf11_params.zig");
 const sf11_pawns = @import("sf11_pawns.zig");
@@ -73,16 +74,39 @@ pub const EvalContext = struct {
         self.pe = pe;
         self.p = p;
         self.mobility = .{ .{}, .{} };
-        self.blockers_for_king[0] = sliderBlockers(
+        const stm_idx = pos.side_to_move.index();
+        const opp_idx = stm_idx ^ 1;
+        // When not in check, no enemy slider has an empty ray to the side-to-move
+        // king, so `queries.kingBlockersForStm` is identical to `sliderBlockers`
+        // and shares `PositionState.pinned` two ways with `isLegal`.
+        const stm_blockers = if (pos.current.checkers == 0) blk: {
+            const cached = queries.kingBlockersForStm(pos);
+            if (std.debug.runtime_safety) {
+                const exact = sliderBlockers(
+                    pos,
+                    pos.physical.by_color[opp_idx],
+                    pos.physical.king_square[stm_idx].index(),
+                );
+                std.debug.assert(cached == exact);
+            }
+            break :blk cached;
+        } else sliderBlockers(
             pos,
-            pos.physical.by_color[1],
-            pos.physical.king_square[0].index(),
+            pos.physical.by_color[opp_idx],
+            pos.physical.king_square[stm_idx].index(),
         );
-        self.blockers_for_king[1] = sliderBlockers(
+        const opp_blockers = sliderBlockers(
             pos,
-            pos.physical.by_color[0],
-            pos.physical.king_square[1].index(),
+            pos.physical.by_color[stm_idx],
+            pos.physical.king_square[opp_idx].index(),
         );
+        if (pos.side_to_move == .white) {
+            self.blockers_for_king[0] = stm_blockers;
+            self.blockers_for_king[1] = opp_blockers;
+        } else {
+            self.blockers_for_king[0] = opp_blockers;
+            self.blockers_for_king[1] = stm_blockers;
+        }
         self.initializeSide(.white);
         self.initializeSide(.black);
     }

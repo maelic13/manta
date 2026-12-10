@@ -83,8 +83,8 @@ pub fn isConsistent(value: *const position.Position) bool {
         return false;
     }
     if ((current.cache_flags & position.PositionState.cache_pinned) != 0) {
-        const expected_pinned = queries.computeSliderBlockers(value, value.side_to_move, value.side_to_move);
-        if (current.pinned != expected_pinned) return false;
+        const expected_blockers = queries.computeKingBlockers(value, value.side_to_move);
+        if (current.pinned != expected_blockers) return false;
     }
     if ((current.cache_flags & position.PositionState.cache_check_info) != 0) {
         const us = value.side_to_move;
